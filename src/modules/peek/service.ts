@@ -59,7 +59,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       title: `${e.personName} bei ${e.accountName}`,
       subtitle: e.title,
       status: engagementStatusLabel[e.status] ?? e.status,
-      tone: e.checkinOverdue || soon ? "bad" : e.status === "AKTIV" ? "ok" : null,
+      tone: e.status === "AKTIV" ? "ok" : null,
       facts: [
         ["Laufzeit", `${de(e.actualStart ?? e.plannedStart)} – ${e.plannedEnd ? `${de(e.plannedEnd)}${e.daysToEnd !== null ? ` (${e.daysToEnd} Tage)` : ""}` : "offen"}`],
         ["BD", e.bdName],

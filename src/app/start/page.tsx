@@ -222,13 +222,15 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <Feedback params={params} />
         <SosBanner sos={openSos} />
         <GfKpis o={o} />
-        {timeline}
+        {shownTasks.length > 0 && timeline}
         {arbeitsliste}
         <GfHeadsTrend o={o} />
         <GfExpiring o={o} />
         <GfCustomers o={o} />
         <GfPipeline o={o} />
         <GfTeam o={o} />
+        {/* e80: leerer Wochenplan steht bei der Geschäftsführung unten statt als erster Block */}
+        {shownTasks.length === 0 && timeline}
       </div>
     );
   }
@@ -285,7 +287,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           <KpiTile value={overdueMine} label={<>überfällige Aufgaben{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
         </KpiRow>
       )}
-      {timeline}
+      {!(leader && shownTasks.length === 0) && timeline}
       {personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />}
       {readOnly ? (
         <section className="card text-sm">
@@ -423,6 +425,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         </details>
       )}
 
+      {leader && shownTasks.length === 0 && timeline}
       {/* e68: alles Weitere eine Ebene tiefer – Start zeigt Kennzahlen, Zu erledigen, Wochenplan und Pipeline */}
       <details className="overview-more" id="uebersichten">
         <summary>
@@ -689,7 +692,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           </div>
           {d.bdPerformance.accounts.length > 0 && (
             <div className="table-wrap"><table className="list text-sm mt-3">
-              <thead><tr><th>Kunde</th><th>Eigene Aktivität</th><th>Aktive Chancen</th><th>Konvertiert</th></tr></thead>
+              <thead><tr><th>Kunde</th><th>Eigene Aktivität</th><th>Aktive Chancen</th><th>Beauftragt</th></tr></thead>
               <tbody>
                 {d.bdPerformance.accounts.map((a) => (
                   <tr key={a.accountId}>
@@ -804,7 +807,7 @@ function SalesOpsStart({ actor }: { actor: Actor }) {
 }
 
 /** e65: Start zeigt die Lage – was ansteht, mit Zählern und den nächsten fünf Punkten; abgearbeitet wird in „Meine Arbeit“. */
-function ToDoSummary({ counts, next, today }: { counts: { label: string; n: number; href: string }[]; next: TimelineTask[]; today: string }) {
+function ToDoSummary({ counts }: { counts: { label: string; n: number; href: string }[]; next?: TimelineTask[]; today?: string }) {
   const total = counts.reduce((s, c) => s + c.n, 0);
   return (
     <section className="card" id="arbeitsliste">
@@ -815,17 +818,6 @@ function ToDoSummary({ counts, next, today }: { counts: { label: string; n: numb
       <div className="flex flex-wrap gap-2 mt-2">
         {counts.filter((c) => c.n > 0).map((c) => <Link key={c.label} href={c.href} className="chip"><strong>{c.n}</strong> {c.label}</Link>)}
       </div>
-      {next.length > 0 && (
-        <ul className="todo-next">
-          {next.map((t) => (
-            <li key={t.key}>
-              <Link href={t.href}>{t.title}</Link>
-              <span className="muted text-xs">{t.context}</span>
-              <span className={`text-xs todo-due${t.due && t.due < today ? " tone-danger" : ""}`}>{t.due ? (t.due < today ? `überfällig seit ${fmtDate(t.due)}` : `fällig ${fmtDate(t.due)}`) : "ohne Termin"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

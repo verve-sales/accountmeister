@@ -84,6 +84,35 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   // e65: gleiche Erläuterung bei vielen Standardaufgaben nur einmal aufklappbar statt in jeder Zeile
   const agreementCount = new Map<string, number>();
   for (const a of actions) if (a.agreement) agreementCount.set(a.agreement, (agreementCount.get(a.agreement) ?? 0) + 1);
+  // e80: gleichlautende Aufgaben (gleicher Hintergrund) als eine aufklappbare Gruppe statt vieler Zeilen
+  const grouped = (a: (typeof actions)[number]) => !!a.agreement && (agreementCount.get(a.agreement) ?? 0) > 1;
+  const singleActions = actions.filter((a) => !grouped(a));
+  const actionRow = (a: (typeof actions)[number]) => (
+                <tr key={a.id}>
+                  <td>{others.length > 0 && <span className="chip" style={{ marginRight: 6 }}>Aufgabe</span>}{a.title}{a.agreement && agreementCount.get(a.agreement)! === 1 && <div className="muted text-sm">{a.agreement}</div>}</td>
+                  <td>{a.setupId ? <Link href={`/setups/${a.setupId}`}>{a.setupName}</Link> : "–"}</td>
+                  <td><Status label={actionStatusLabel[a.status] ?? a.status} /></td>
+                  <td>{fmtDate(a.dueDate)}</td>
+                  <td>
+                    <form action={changeActionStatusAction} className="row-actions">
+                      <input type="hidden" name="actionId" value={a.id} />
+                      <input type="hidden" name="version" value={a.version} />
+                      <input type="hidden" name="back" value={back} />
+                      {a.status === "VORGESCHLAGEN" ? <button className="btn btn-small" name="status" value="ANGENOMMEN">Annehmen</button> : <button className="btn btn-small" name="status" value="ERLEDIGT">Erledigt</button>}
+                      <details className="row-more">
+                        <summary className="btn btn-secondary btn-small" aria-label="Weitere Aktionen">Mehr</summary>
+                        <div className="row-more-menu">
+                          <input name="result" className="input" placeholder="Ergebnis / Blocker" aria-label="Ergebnis oder Blocker" />
+                          {(a.status === "ANGENOMMEN" || a.status === "BLOCKIERT") && <button className="btn btn-secondary btn-small" name="status" value="IN_ARBEIT">In Arbeit</button>}
+                          {(a.status === "ANGENOMMEN" || a.status === "IN_ARBEIT") && <button className="btn btn-secondary btn-small" name="status" value="BLOCKIERT">Blockiert</button>}
+                          {a.status !== "VORGESCHLAGEN" && <button className="btn btn-secondary btn-small" name="status" value="ERLEDIGT">Erledigt mit Ergebnis</button>}
+                          <button className="btn btn-secondary btn-small" name="status" value="VERWORFEN">Verwerfen</button>
+                        </div>
+                      </details>
+                    </form>
+                  </td>
+                </tr>
+  );
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Meine Arbeit</h1>
@@ -112,8 +141,12 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
           {[...agreementCount.entries()].filter(([, n]) => n > 1).map(([text, n]) => (
             <div key={text} className="callout text-sm mb-3" style={{ flexWrap: "wrap" }}>
               <details style={{ flex: "1 1 20rem" }}>
-                <summary><strong>{n} Aktionen mit gleichem Hintergrund</strong> <span className="muted">– worum es geht</span></summary>
-                <p className="mt-1">{text}</p>
+                <summary><strong>{n} gleichartige Aufgaben</strong> <span className="muted">– {actions.find((a) => a.agreement === text)?.title.replace(/[„"].*$/, "").replace(/[:\s]+$/, "") ?? "worum es geht"} · aufklappen</span></summary>
+                <p className="mt-1 muted">{text}</p>
+                <div className="table-wrap mt-2"><table className="list" data-nofilter data-noexport data-noview>
+                  <thead><tr><th>Aufgabe</th><th>Projekt · Kunde</th><th>Status</th><th>Fällig</th><th>Nächster Schritt</th></tr></thead>
+                  <tbody>{actions.filter((a) => a.agreement === text).map(actionRow)}</tbody>
+                </table></div>
               </details>
               {actions.some((a) => a.agreement === text && a.status === "VORGESCHLAGEN") && (
                 <form action={bulkActionStatusAction} className="flex gap-2 items-center">
@@ -125,7 +158,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
               )}
             </div>
           ))}
-          <div className="table-wrap"><table className="list">
+          {others.length + singleActions.length > 0 && <div className="table-wrap"><table className="list">
             <thead><tr><th>Aufgabe</th><th>Projekt · Kunde</th><th>Status</th><th>Fällig</th><th>Nächster Schritt</th></tr></thead>
             <tbody>
               {others.map((o) => (
@@ -137,34 +170,9 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
                   <td><Link href={o.href} className="btn btn-secondary btn-small">Öffnen</Link></td>
                 </tr>
               ))}
-              {actions.map((a) => (
-                <tr key={a.id}>
-                  <td><span className="chip" style={{ marginRight: 6 }}>Aktion</span>{a.title}{a.agreement && agreementCount.get(a.agreement)! === 1 && <div className="muted text-sm">{a.agreement}</div>}</td>
-                  <td>{a.setupId ? <Link href={`/setups/${a.setupId}`}>{a.setupName}</Link> : "–"}</td>
-                  <td><Status label={actionStatusLabel[a.status] ?? a.status} /></td>
-                  <td>{fmtDate(a.dueDate)}</td>
-                  <td>
-                    <form action={changeActionStatusAction} className="row-actions">
-                      <input type="hidden" name="actionId" value={a.id} />
-                      <input type="hidden" name="version" value={a.version} />
-                      <input type="hidden" name="back" value={back} />
-                      {a.status === "VORGESCHLAGEN" ? <button className="btn btn-small" name="status" value="ANGENOMMEN">Annehmen</button> : <button className="btn btn-small" name="status" value="ERLEDIGT">Erledigt</button>}
-                      <details className="row-more">
-                        <summary className="btn btn-secondary btn-small" aria-label="Weitere Aktionen">Mehr</summary>
-                        <div className="row-more-menu">
-                          <input name="result" className="input" placeholder="Ergebnis / Blocker" aria-label="Ergebnis oder Blocker" />
-                          {(a.status === "ANGENOMMEN" || a.status === "BLOCKIERT") && <button className="btn btn-secondary btn-small" name="status" value="IN_ARBEIT">In Arbeit</button>}
-                          {(a.status === "ANGENOMMEN" || a.status === "IN_ARBEIT") && <button className="btn btn-secondary btn-small" name="status" value="BLOCKIERT">Blockiert</button>}
-                          {a.status !== "VORGESCHLAGEN" && <button className="btn btn-secondary btn-small" name="status" value="ERLEDIGT">Erledigt mit Ergebnis</button>}
-                          <button className="btn btn-secondary btn-small" name="status" value="VERWORFEN">Verwerfen</button>
-                        </div>
-                      </details>
-                    </form>
-                  </td>
-                </tr>
-              ))}
+              {singleActions.map(actionRow)}
             </tbody>
-          </table></div>
+          </table></div>}
           </>
         )}
       </section>

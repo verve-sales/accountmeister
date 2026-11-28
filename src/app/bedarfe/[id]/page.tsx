@@ -506,7 +506,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
               {convs.length === 0 && <p className="mt-1 muted">Führt in sechs Schritten bis zur Beauftragung: Anfrage, Klärung, Besetzung, Angebot, Freelancer-Vertrag, Übergabe ans Backoffice. Sucht die Chance mehrere Personen, läuft je Position ein eigener Vorgang. Bereits Erledigtes wird übernommen.</p>}
             </div>
             {convs.length === 0 && (canEdit || actor.roles.has("CEO") || actor.roles.has("SALES_OPS")) && !closed && opp.status !== "ZURUECKGESTELLT" ? (
-              <form action={startConversionAction.bind(null, opp.id, undefined)}><PendingButton busy="Starte …">Konvertierungsvorgang starten</PendingButton></form>
+              <form action={startConversionAction.bind(null, opp.id, undefined)}><PendingButton busy="Starte …" className={opp.status === "BEAUFTRAGT" ? "btn btn-secondary" : "btn"}>Konvertierungsvorgang starten</PendingButton></form>
             ) : null}
           </div>
           {convs.length > 0 && (

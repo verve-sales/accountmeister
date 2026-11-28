@@ -58,7 +58,7 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
                       <span className="muted board-age" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} title="So lange steht die Chance schon in dieser Stufe – ab 14 Tagen gelb, ab 30 Tagen rot">seit {c.daysInStage} {c.daysInStage === 1 ? "Tag" : "Tagen"}</span>
                     </div>
                     <div className="muted text-xs">{c.ownerName}</div>
-                    {c.stageLag && <span className="chip" data-tone="warn" title="Der Einsatz läuft bereits – die Stufe der Chance ist noch nicht nachgezogen">Einsatz läuft – Stufe nachziehen</span>}
+                    {c.stageLag && <Link href={`/bedarfe/${c.id}?reiter=besetzung#auftrag`} className="chip" data-tone="warn" title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“">Einsatz läuft – Stufe nachziehen</Link>}
                   </article>
                 ))}
               </div>

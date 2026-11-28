@@ -603,3 +603,15 @@ main.page h1 { overflow-wrap: anywhere; }
 .board-meta { flex-wrap: wrap; gap: .05rem .6rem; }
 .board-meta > span { white-space: nowrap; }
 .board-card > .chip { white-space: normal; max-width: 100%; text-align: left; line-height: 1.25; }
+
+/* e80: Bearbeiten im Seitenblatt – per Klick geöffnete Aufklapper mit Formular (siehe CloseMenus.tsx) */
+details[data-sheet][open] { position: fixed; top: 0; right: 0; bottom: 0; width: min(30rem, 94vw); z-index: 70; margin: 0 !important; padding: 0 1.2rem 1.5rem !important; background: var(--surface); border: 0 !important; border-left: 1px solid var(--border) !important; border-radius: 0 !important; overflow-y: auto; box-shadow: 0 0 0 100vmax rgba(15, 23, 42, .2), -12px 0 32px rgba(15, 23, 42, .14); animation: peek-in .16s ease-out; text-align: left; font-size: .9rem; display: block; }
+details[data-sheet][open] > summary { position: sticky; top: 0; z-index: 2; display: flex !important; align-items: center; gap: .5rem; margin: 0 -1.2rem 1rem; padding: .85rem 1.2rem; background: var(--surface) !important; border: 0 !important; border-bottom: 1px solid var(--border) !important; border-radius: 0 !important; box-shadow: none !important; font-size: 1rem !important; font-weight: 650 !important; color: var(--text) !important; list-style: none; cursor: pointer; width: auto; }
+details[data-sheet][open] > summary::-webkit-details-marker { display: none; }
+details[data-sheet][open] > summary::before { content: none !important; }
+details[data-sheet][open] > summary::after { content: "✕"; margin-left: auto; font-weight: 400; color: var(--muted); transform: none !important; border: 0 !important; width: auto !important; height: auto !important; }
+details[data-sheet][open] form { display: flex !important; flex-direction: column; align-items: stretch !important; gap: .8rem; }
+details[data-sheet][open] form > div, details[data-sheet][open] form > label { width: 100%; grid-column: auto !important; }
+details[data-sheet][open] form .input, details[data-sheet][open] form .select, details[data-sheet][open] form .textarea, details[data-sheet][open] form select, details[data-sheet][open] form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100% !important; max-width: none !important; min-width: 0 !important; }
+details[data-sheet][open] form .btn { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { details[data-sheet][open] { animation: none; } }
