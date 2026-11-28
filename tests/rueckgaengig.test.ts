@@ -20,3 +20,23 @@ describe("e81 Rückgängig nach Erledigt", () => {
     await expect(undoActionDone(david, a!.id)).rejects.toThrow(/15 Minuten/);
   });
 });
+
+describe("e82 Ausblick und Ziele", () => {
+  it("Ziele speichert nur GF; Ausblick liefert sechs Monate und die gewichtete Pipeline", async () => {
+    await ensureSeed();
+    const { saveTargets, loadTargets } = await import("@/modules/settings/targets");
+    const { buildGfOverview, STAGE_WEIGHT } = await import("@/modules/overview/gf");
+    const gf = await actorFor("clemens");
+    await expect(saveTargets(await actorFor("david"), { revenueMonth: "1" })).rejects.toThrow(/Geschäftsführung/);
+    await saveTargets(gf, { revenueMonth: "250.000", heads: "15" });
+    expect(await loadTargets(gf.workspaceId)).toEqual({ revenueMonth: 250000, heads: 15 });
+    const o = await buildGfOverview(gf);
+    expect(o.outlook).toHaveLength(6);
+    expect(o.targets).toEqual({ revenueMonth: 250000, heads: 15 });
+    const expected = Math.round(o.pipeline.reduce((s, p) => s + (p.vkPerDay ?? 0) * (STAGE_WEIGHT[p.status] ?? 0), 0));
+    expect(o.kpis.pipelineWeighted).toBe(expected);
+    expect(o.outlook!.every((m) => m.secured >= 0 && m.open >= 0 && m.weighted >= 0)).toBe(true);
+    await saveTargets(gf, { revenueMonth: "", heads: "" });
+    expect(await loadTargets(gf.workspaceId)).toEqual({ revenueMonth: null, heads: null });
+  });
+});

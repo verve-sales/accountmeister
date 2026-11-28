@@ -26,12 +26,17 @@ export type GfCustomer = { accountId: string; name: string; ampel: "ROT" | "GELB
 export type GfPipeline = { opportunityId: string; title: string; accountId: string; accountName: string; status: string; daysInStage: number; owner: string; heads: number; vkPerDay: number | null; next: string | null; nextDue: string | null; overdue: boolean; stageLag: boolean };
 export type GfTeam = { userId: string; name: string; open: number; overdue: number; oldestOverdue: string | null; lastActive: string | null };
 export type GfOverview = {
+  /** e82: Umsatz-Ausblick je Monat – gesichert, mit offener Verlängerung, gewichtete Pipeline */
+  outlook?: { month: string; secured: number; open: number; weighted: number }[];
+  targets?: { revenueMonth: number | null; heads: number | null } | null;
+  /** e82: Tagesstände der letzten zwölf Wochen für den Verlauf */
+  history?: { day: string; values: Record<string, number | null> }[];
   /** e75: Vergleichsstand für Trends (etwa eine Woche alt, sonst der älteste vorhandene) */
   baseline?: { day: string; values: Record<string, number | null> } | null;
   windowDays: number;
   /** e65: Köpfe je Woche – 12 Wochen zurück (aus Start/Ende der Einsätze) und 12 Wochen voraus (geplante Enden) */
   headsTrend: { date: string; value: number; future: boolean }[];
-  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null };
+  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; pipelineWeighted?: number };
   expiring: GfExpiring[];
   customers: GfCustomer[];
   /** e66: gefährdete Kunden ohne laufenden Einsatz – stehen nicht in der Kundenrunde, sollen aber nicht fehlen */
@@ -205,11 +210,45 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     pipeline,
     team,
   };
+  // e82: gewichtete Pipeline, Umsatz-Ausblick über sechs Monate, Soll-Ist und Verlauf
+  result.kpis.pipelineWeighted = Math.round(pipeline.reduce((sum, p) => sum + (p.vkPerDay ?? 0) * (STAGE_WEIGHT[p.status] ?? 0), 0));
+  const rates = await engagementRates(engs.items.map((e) => e.id));
+  const undecided = new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId));
+  const posByOpp = new Map<string, { start: string | null; end: string | null }>();
+  for (const p of positions) if (!posByOpp.has(p.opportunityId)) posByOpp.set(p.opportunityId, { start: p.desiredStart ?? null, end: p.plannedEnd ?? null });
+  const t0 = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  result.outlook = Array.from({ length: 6 }, (_, k) => {
+    const from = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k, 1)).toISOString().slice(0, 10);
+    const to = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k + 1, 0)).toISOString().slice(0, 10);
+    let secured = 0;
+    let open = 0;
+    for (const e of engs.items) {
+      const r = rates.get(e.id);
+      const st = e.actualStart ?? e.plannedStart;
+      if (!r || (st && st > to)) continue;
+      if (e.plannedEnd && e.plannedEnd < from) continue;
+      // läuft der Einsatz in diesem Monat aus und ist die Verlängerung offen, zählt er ab dem Folgemonat nicht mehr
+      if (undecided.has(e.id) && e.plannedEnd && e.plannedEnd <= to) open += r * DAYS_PER_MONTH;
+      else secured += r * DAYS_PER_MONTH;
+    }
+    let weighted = 0;
+    for (const p of pipeline) {
+      const w = STAGE_WEIGHT[p.status] ?? 0;
+      const span = posByOpp.get(p.opportunityId);
+      const start = span?.start ?? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+      if (!p.vkPerDay || start > to || (span?.end && span.end < from)) continue;
+      weighted += p.vkPerDay * DAYS_PER_MONTH * w;
+    }
+    return { month: from.slice(0, 7), secured: Math.round(secured), open: Math.round(open), weighted: Math.round(weighted) };
+  });
+  const { loadTargets } = await import("@/modules/settings/targets");
+  result.targets = await loadTargets(ws).catch(() => null);
   // e75: Tagesstand merken und mit dem Stand vor etwa einer Woche vergleichen (Trend an den Kacheln)
   if (today === todayIso()) {
     const { recordSnapshot, baseline } = await import("./trend");
     await recordSnapshot(ws, today, result.kpis).catch(() => null);
     result.baseline = await baseline(ws, today).catch(() => null);
+    result.history = await (await import("./trend")).history(ws, today, 84).catch(() => []);
   }
   return result;
 }
@@ -219,6 +258,24 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
  * Verkaufssatz der laufenden Einsätze (Tag bzw. Stunde × 8, × 20 Arbeitstage) und der Teil davon, der in 8 Wochen ohne
  * Entscheidung ausläuft. Keine Prognose, nur Umrechnung vorhandener Sätze; EK und Spanne bleiben außen vor.
  */
+/** e82: Gewichtung der Pipeline je Stufe (Abschlusswahrscheinlichkeit) – fest, bewusst einfach. */
+export const STAGE_WEIGHT: Record<string, number> = { ANTIZIPIERT: 0.1, IN_KLAERUNG: 0.25, BESTAETIGT: 0.5, PROFIL_ANGEBOT_VORGESTELLT: 0.7, AUSWAHL_BESTELLUNG: 0.9 };
+
+/** e82: aktueller Verkaufssatz je Tag je Einsatz (jüngste gültige Periode). */
+export async function engagementRates(engagementIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!engagementIds.length) return out;
+  const today = todayIso();
+  const periods = await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, engagementIds), columns: { engagementId: true, vk: true, rateUnit: true, validFrom: true, validTo: true, supersededById: true } });
+  for (const id of engagementIds) {
+    const mine = periods.filter((p) => p.engagementId === id && !p.supersededById && p.vk != null).sort((a, b) => b.validFrom.localeCompare(a.validFrom));
+    const p = mine.find((x) => x.validFrom <= today && (!x.validTo || x.validTo >= today)) ?? mine[0];
+    const perDay = p ? Number(p.vk) * (p.rateUnit === "STUNDE" ? 8 : 1) : NaN;
+    if (Number.isFinite(perDay)) out.set(id, perDay);
+  }
+  return out;
+}
+
 export async function revenueKpis(engagementIds: string[], expiringIds: Set<string>): Promise<{ revenueMonth: number | null; expiringMonth: number | null }> {
   if (!engagementIds.length) return { revenueMonth: null, expiringMonth: null };
   const today = todayIso();

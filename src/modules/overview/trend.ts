@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, lte } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 
 /**
@@ -6,7 +6,7 @@ import { db, schema } from "@/db/client";
  * Hintergrunddienst täglich einen). Verglichen wird mit dem Stand vor sieben Tagen; gibt es den noch nicht, mit dem
  * ältesten vorhandenen (mindestens von gestern). Ohne Vergleichsstand zeigen die Kacheln keinen Trend.
  */
-const KEYS = ["persons", "heads", "endingUndecided", "pipelinePerDay", "pipelineCount", "red", "yellow", "teamOverdue", "revenueMonth", "expiringMonth"] as const;
+const KEYS = ["persons", "heads", "endingUndecided", "pipelinePerDay", "pipelineCount", "red", "yellow", "teamOverdue", "revenueMonth", "expiringMonth", "pipelineWeighted"] as const;
 
 async function merge(workspaceId: string, day: string, add: Record<string, number | null>): Promise<void> {
   const row = await db.query.kpiSnapshots.findFirst({ where: and(eq(schema.kpiSnapshots.workspaceId, workspaceId), eq(schema.kpiSnapshots.day, day)) });
@@ -61,4 +61,11 @@ export async function snapshotAll(): Promise<number> {
     n++;
   }
   return n;
+}
+
+/** e82: Tagesstände der letzten n Tage (aufsteigend) – nur die GF-Kennzahlen, ohne persönliche Schlüssel. */
+export async function history(workspaceId: string, today: string, days: number): Promise<{ day: string; values: Record<string, number | null> }[]> {
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+  const rows = await db.query.kpiSnapshots.findMany({ where: and(eq(schema.kpiSnapshots.workspaceId, workspaceId), gte(schema.kpiSnapshots.day, from)), orderBy: [asc(schema.kpiSnapshots.day)] });
+  return rows.map((r) => ({ day: r.day, values: Object.fromEntries(KEYS.map((k) => [k, r.values[k] ?? null])) }));
 }

@@ -13,7 +13,7 @@ import { buildDashboard, loadHat, viewLabel } from "@/modules/dashboard/service"
 import { canBrowsePortfolio } from "@/modules/portfolio/service";
 import { hasAnyContentRole, hasRole, isCoach, isReadOnlyActor, type Actor } from "@/modules/identity/actor";
 import { buildGfOverview } from "@/modules/overview/gf";
-import { GfCustomers, GfExpiring, GfHeadsTrend, GfKpis, GfPipeline, GfTeam, Trend } from "@/components/GfStart";
+import { GfCustomers, GfExpiring, GfHeadsTrend, GfKpis, GfOutlook, GfPipeline, GfTeam, Trend } from "@/components/GfStart";
 import { canEditSetup, loadSetupContext } from "@/modules/identity/authz";
 import { MATURITY, maturityLabel } from "@/modules/strategy/chancen";
 import { CHANCE_STEPS } from "@/lib/chanceStages";
@@ -33,7 +33,7 @@ import { ensureInitiativeRemindersSafe } from "@/modules/agenda/service";
 import { listOpenSosForActor } from "@/modules/sos/service";
 import { SosBanner } from "@/components/SosPanel";
 import { ensureOverdueNotificationsSafe, listMyWork } from "@/modules/work/service";
-import { createActionAction, createOpportunityAction } from "../actions";
+import { createActionAction, createOpportunityAction, saveTargetsAction } from "../actions";
 import { TaskTimeline, type TimelineTask } from "@/components/TaskTimeline";
 import { canSeeTeamTimeline, teamTimeline, type TimelineScope } from "@/modules/tasks/timeline";
 import { listMyCheckins } from "@/modules/engagements/care";
@@ -240,6 +240,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         {wins}
         {shownTasks.length > 0 && timeline}
         {arbeitsliste}
+        <GfOutlook o={o} saveAction={saveTargetsAction} />
         <GfHeadsTrend o={o} />
         <GfExpiring o={o} />
         <GfCustomers o={o} />

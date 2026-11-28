@@ -974,6 +974,14 @@ export async function refileCaseAction(fd: FormData) {
   }, "In SharePoint abgelegt.");
 }
 
+export async function saveTargetsAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/start#ausblick", async (actor) => {
+    const { saveTargets } = await import("@/modules/settings/targets");
+    await saveTargets(actor, data);
+  }, "Ziele gespeichert.");
+}
+
 export async function saveDeadlinesAction(fd: FormData) {
   const data = formToObject(fd);
   return run("/verwaltung#fristen", async (actor) => {
@@ -2504,13 +2512,25 @@ export async function bulkActionStatusAction(fd: FormData) {
   const status = String(fd.get("status") ?? "");
   const items = fd.getAll("item").map(String).filter(Boolean);
   return run(back, async (actor) => {
-    if (!["ANGENOMMEN", "VERWORFEN"].includes(status)) throw new ValidationError("Unbekannte Sammelaktion.");
-    if (!items.length) throw new ValidationError("Keine Aktionen ausgewählt.");
+    if (!["ANGENOMMEN", "VERWORFEN", "ERLEDIGT"].includes(status)) throw new ValidationError("Unbekannte Sammelaktion.");
+    if (!items.length) throw new ValidationError("Bitte zuerst Aufgaben ankreuzen.");
+    // e82: Sammelaktion auf ausgewählte Aufgaben – was im aktuellen Stand nicht geht (z. B. „annehmen“ bei schon angenommenen), wird übersprungen
+    let ok = 0;
+    let skipped = 0;
     for (const it of items.slice(0, 100)) {
       const [id, version] = it.split(":");
-      await changeActionStatus(actor, id ?? "", { status, version: version ?? "", result: status === "VERWORFEN" ? "Sammelweise verworfen." : "" });
+      try {
+        await changeActionStatus(actor, id ?? "", { status, version: version ?? "", result: status === "VERWORFEN" ? "Sammelweise verworfen." : "" });
+        ok++;
+      } catch (e) {
+        if (!(e instanceof DomainError)) throw e;
+        skipped++;
+      }
     }
-  }, status === "ANGENOMMEN" ? `${items.length} Aktionen angenommen.` : `${items.length} Aktionen verworfen.`);
+    if (!ok) throw new ValidationError("Für die ausgewählten Aufgaben ist das im aktuellen Stand nicht möglich.");
+    const word = status === "ANGENOMMEN" ? "angenommen" : status === "ERLEDIGT" ? "erledigt" : "verworfen";
+    throw new PendingInfo(`${ok} ${ok === 1 ? "Aufgabe" : "Aufgaben"} ${word}${skipped ? ` · ${skipped} übersprungen (Stand passt nicht)` : ""}.`);
+  }, "Erledigt.");
 }
 
 /**

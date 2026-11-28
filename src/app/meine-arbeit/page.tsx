@@ -89,7 +89,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   const singleActions = actions.filter((a) => !grouped(a));
   const actionRow = (a: (typeof actions)[number]) => (
                 <tr key={a.id}>
-                  <td>{others.length > 0 && <span className="chip" style={{ marginRight: 6 }}>Aufgabe</span>}{a.title}{a.agreement && agreementCount.get(a.agreement)! === 1 && <div className="muted text-sm">{a.agreement}</div>}</td>
+                  <td>{actions.length > 1 && <input type="checkbox" name="item" value={`${a.id}:${a.version}`} form="bulk-aufgaben" aria-label={`${a.title} auswählen`} className="bulk-check" />}{others.length > 0 && <span className="chip" style={{ marginRight: 6 }}>Aufgabe</span>}{a.title}{a.agreement && agreementCount.get(a.agreement)! === 1 && <div className="muted text-sm">{a.agreement}</div>}</td>
                   <td>{a.setupId ? <Link href={`/setups/${a.setupId}`}>{a.setupName}</Link> : "–"}</td>
                   <td><Status label={actionStatusLabel[a.status] ?? a.status} /></td>
                   <td>{fmtDate(a.dueDate)}</td>
@@ -158,7 +158,16 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
               )}
             </div>
           ))}
-          {others.length + singleActions.length > 0 && <div className="table-wrap"><table className="list">
+          {actions.length > 1 && (
+            <form id="bulk-aufgaben" action={bulkActionStatusAction} className="bulk-bar">
+              <input type="hidden" name="back" value="/meine-arbeit#aktionen" />
+              <span className="muted">Angekreuzte Aufgaben:</span>
+              <button className="btn btn-secondary btn-small" name="status" value="ANGENOMMEN">annehmen</button>
+              <button className="btn btn-secondary btn-small" name="status" value="ERLEDIGT">als erledigt markieren</button>
+              <button className="btn btn-secondary btn-small" name="status" value="VERWORFEN">verwerfen</button>
+            </form>
+          )}
+          {others.length + singleActions.length > 0 && <div className="table-wrap"><table className="list" data-noview>
             <thead><tr><th>Aufgabe</th><th>Projekt · Kunde</th><th>Status</th><th>Fällig</th><th>Nächster Schritt</th></tr></thead>
             <tbody>
               {others.map((o) => (

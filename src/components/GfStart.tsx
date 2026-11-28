@@ -42,7 +42,7 @@ export function GfKpis({ o }: { o: GfOverview }) {
       <KpiTile value={k.persons} label={<>Köpfe im Einsatz<span className="muted"> · {k.heads} Einsätze</span>{t("persons", true)}<Sparkline values={o.headsTrend.map((p) => p.value)} futureFrom={13} /></>} href="#koepfe" />
       <Kpi value={k.endingUndecided} label={`enden in ${EXPIRY_WINDOW_LABEL}, offen`} href="#laeuft-aus" warn={k.endingUndecided > 0} trend={t("endingUndecided", false)} />
       {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}`} href="#laeuft-aus" trend={t("revenueMonth", true, true)} />}
-      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen`} href="#pipeline" trend={t("pipelinePerDay", true, true, 20)} />
+      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}`} href="#pipeline" trend={t("pipelinePerDay", true, true, 20)} />
       <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span><span className="muted text-sm font-normal"> · {k.yellow} beobachten</span></>} label="Kunden mit Handlungsbedarf" href="#kunden" warn={k.red > 0} trend={t("red", false)} />
       <Kpi value={k.teamOverdue} label="überfällig im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
@@ -202,6 +202,93 @@ export function GfHeadsTrend({ o, title = "Köpfe im Einsatz – Verlauf und Aus
         <TrendChart title="Köpfe im Einsatz je Woche" points={t.map((p) => ({ label: dm(p.date), value: p.value, future: p.future }))} min={0} />
       </div>
       <Hint>Gestrichelt: Stand nach den heute geplanten Enden – jede bestätigte Verlängerung hebt die Linie.</Hint>
+    </section>
+  );
+}
+
+/**
+ * e82: Ausblick für die Führung – Soll-Ist gegen die eingestellten Ziele, Umsatz der nächsten sechs Monate
+ * (gesichert, mit offener Verlängerung, gewichtete Pipeline) und der Verlauf der letzten zwölf Wochen.
+ */
+export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: FormData) => Promise<void> }) {
+  const out = o.outlook ?? [];
+  const k = o.kpis;
+  const t = o.targets ?? { revenueMonth: null, heads: null };
+  const max = Math.max(1, t.revenueMonth ?? 0, ...out.map((m) => m.secured + m.open + m.weighted));
+  const pct = (n: number) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
+  const mon = (ym: string) => ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"][Number(ym.slice(5, 7)) - 1] + " " + ym.slice(2, 4);
+  const hist = (o.history ?? []).filter((h) => h.values.revenueMonth != null || h.values.persons != null);
+  const series = (key: string) => hist.map((h) => h.values[key]).filter((v): v is number => v != null);
+  const sollIst = [
+    { label: "Umsatz je Monat (laufend)", ist: k.revenueMonth, soll: t.revenueMonth, money: true },
+    { label: "Köpfe im Einsatz", ist: k.persons, soll: t.heads, money: false },
+  ];
+  return (
+    <section className="card" id="ausblick">
+      <div className="flex flex-wrap items-baseline gap-3 mb-3">
+        <h2 className="font-semibold">Ausblick und Zielvergleich</h2>
+        <span className="muted text-sm">gewichtete Pipeline {k.pipelineWeighted ? eur(k.pipelineWeighted * 20) : "–"} je Monat</span>
+        <details className="ml-auto">
+          <summary>Ziele einstellen</summary>
+          <form action={saveAction} className="grid gap-3 mt-2">
+            <div><label className="label" htmlFor="tg-rev">Ziel Umsatz je Monat (€, laufende Einsätze)</label><input id="tg-rev" name="revenueMonth" className="input" inputMode="numeric" defaultValue={t.revenueMonth ?? ""} placeholder="z. B. 250000" /></div>
+            <div><label className="label" htmlFor="tg-heads">Ziel Köpfe im Einsatz</label><input id="tg-heads" name="heads" className="input" inputMode="numeric" defaultValue={t.heads ?? ""} placeholder="z. B. 15" /></div>
+            <p className="muted text-xs">Leer lassen = kein Ziel. Der Umsatz rechnet mit Verkaufssatz × 20 Tagen je laufendem Einsatz.</p>
+            <button className="btn" type="submit">Speichern</button>
+          </form>
+        </details>
+      </div>
+      <div className="grid md:grid-cols-2 gap-x-8 gap-y-3 mb-4">
+        {sollIst.map((x) => (
+          <div key={x.label} className="sollist">
+            <div className="flex items-baseline gap-2"><span className="text-sm">{x.label}</span><strong className="ml-auto">{x.ist == null ? "–" : x.money ? eur(x.ist) : x.ist}</strong>{x.soll ? <span className="muted text-sm">von {x.money ? eur(x.soll) : x.soll}</span> : <span className="muted text-xs">kein Ziel eingestellt</span>}</div>
+            {x.soll && x.ist != null ? (
+              <>
+                <div className="sollist-bar" role="progressbar" aria-valuemin={0} aria-valuemax={x.soll} aria-valuenow={x.ist} aria-label={`${x.label}: Ist gegen Ziel`}><span data-tone={x.ist >= x.soll ? "ok" : x.ist >= x.soll * 0.85 ? "warn" : "bad"} style={{ width: `${Math.min(100, Math.round((x.ist / x.soll) * 100))}%` }} /></div>
+                <div className="muted text-xs mt-1">{Math.round((x.ist / x.soll) * 100)} % des Ziels{x.ist < x.soll ? ` · es fehlen ${x.money ? eur(x.soll - x.ist) : x.soll - x.ist}` : " · Ziel erreicht"}</div>
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <h3 className="font-medium text-sm mb-1">Umsatz der nächsten sechs Monate</h3>
+      <div className="outlook" role="img" aria-label={`Umsatz-Ausblick: ${out.map((m) => `${mon(m.month)} gesichert ${eur(m.secured)}, offene Verlängerung ${eur(m.open)}, gewichtete Pipeline ${eur(m.weighted)}`).join("; ")}`}>
+        {out.map((m) => (
+          <div key={m.month} className="outlook-row" title={`${mon(m.month)}: gesichert ${eur(m.secured)} · Verlängerung offen ${eur(m.open)} · Pipeline gewichtet ${eur(m.weighted)}`}>
+            <span className="outlook-month">{mon(m.month)}</span>
+            <span className="outlook-track">
+              <span className="outlook-seg" data-kind="secured" style={{ width: pct(m.secured) }} />
+              <span className="outlook-seg" data-kind="open" style={{ width: pct(m.open) }} />
+              <span className="outlook-seg" data-kind="weighted" style={{ width: pct(m.weighted) }} />
+              {t.revenueMonth ? <span className="outlook-target" style={{ left: pct(t.revenueMonth) }} /> : null}
+            </span>
+            <span className="outlook-sum">{eur(m.secured + m.open + m.weighted)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="muted text-xs mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        <span><span className="outlook-key" data-kind="secured" /> gesichert (laufende Einsätze)</span>
+        <span><span className="outlook-key" data-kind="open" /> endet in dem Monat, Verlängerung offen</span>
+        <span><span className="outlook-key" data-kind="weighted" /> Pipeline, gewichtet nach Stufe (10 / 25 / 50 / 70 / 90 %)</span>
+        {t.revenueMonth ? <span><span className="outlook-key" data-kind="target" /> Ziel</span> : null}
+      </p>
+      <h3 className="font-medium text-sm mt-4 mb-1">Verlauf der letzten zwölf Wochen</h3>
+      {hist.length < 2 ? <p className="muted text-sm">Der Verlauf entsteht aus den täglichen Ständen – ab dem zweiten Tag erscheint hier die Linie für Umsatz, gewichtete Pipeline und Köpfe.</p> : (
+        <div className="grid sm:grid-cols-3 gap-4 text-sm">
+          {[{ key: "revenueMonth", label: "Umsatz je Monat", money: true, f: 1 }, { key: "pipelineWeighted", label: "Pipeline gewichtet je Monat", money: true, f: 20 }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
+            const v = series(c.key).map((n) => n * c.f);
+            if (v.length < 2) return <div key={c.key}><div className="muted">{c.label}</div><div className="muted text-xs">noch zu wenig Stände</div></div>;
+            const d = v[v.length - 1]! - v[0]!;
+            return (
+              <div key={c.key}>
+                <div className="muted">{c.label}</div>
+                <Sparkline values={v} />
+                <div className="text-xs"><span style={{ color: d > 0 ? "#1f6b3a" : d < 0 ? "var(--danger)" : undefined, fontWeight: 600 }}>{d > 0 ? "↑" : d < 0 ? "↓" : "→"} {c.money ? eur(Math.abs(d)) : Math.abs(d)}</span> <span className="muted">seit {hist[0]!.day.split("-").reverse().slice(0, 2).join(".")}.</span></div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
