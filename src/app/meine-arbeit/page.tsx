@@ -119,7 +119,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       <Feedback params={params} />
       {/* e73: drei Reiter statt einer langen Seite – Zu tun (alles, was an mich geht), Vorgänge, Mein Bestand */}
       <DetailTabsBar initial={initialTab} label="Bereiche von Meine Arbeit" tabs={[
-        { key: "zutun", label: "Zu tun", count: actions.length + others.length + renewalCards.filter((c) => c.forMe).length || null },
+        { key: "zutun", label: "Zu tun", count: actions.length + others.length + renewalCards.filter((c) => c.forMe).length + checkins.length || null },
         { key: "vorgaenge", label: "Vorgänge", count: work.counts.requested + outgoing.length || null },
         { key: "bestand", label: "Mein Bestand", count: null },
       ]} />

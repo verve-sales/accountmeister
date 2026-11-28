@@ -615,3 +615,24 @@ details[data-sheet][open] form > div, details[data-sheet][open] form > label { w
 details[data-sheet][open] form .input, details[data-sheet][open] form .select, details[data-sheet][open] form .textarea, details[data-sheet][open] form select, details[data-sheet][open] form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100% !important; max-width: none !important; min-width: 0 !important; }
 details[data-sheet][open] form .btn { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { details[data-sheet][open] { animation: none; } }
+
+/* e81: Bearbeiten-Auslöser als erkennbare Schaltfläche (Aufklapper mit genau einem Formular öffnen als Seitenblatt) */
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn) {
+  display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font-size: .84rem; font-weight: 550; box-shadow: var(--shadow-sm); }
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn):hover { background: var(--surface-2); color: var(--text); border-color: #b5bcc7; }
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn)::before { content: "✎"; border: 0; width: auto; height: auto; transform: none; opacity: .7; font-size: .85em; margin: 0; }
+
+/* e81: Erfolgsmoment */
+.success-moment { display: flex; align-items: center; gap: .65rem; font-weight: 550; animation: success-in .28s ease-out; }
+.success-check { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: #2f8a4a; color: #fff; font-size: .85rem; flex-shrink: 0; }
+.success-undo { border: 1px solid #bfe0c8; background: #fff; color: #1f6b3a; border-radius: 7px; padding: .2rem .6rem; font: inherit; font-size: .82rem; font-weight: 550; cursor: pointer; }
+.success-undo:hover { background: #f1faf4; }
+@keyframes success-in { from { transform: translateY(-.35rem); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .success-moment { animation: none; } }
+.wins { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; border: 1px solid #bfe0c8; background: #f4fbf6; border-radius: 12px; padding: .7rem 1rem; font-size: .9rem; }
+.wins-title { font-weight: 650; color: #1f6b3a; }
+.wins strong { font-variant-numeric: tabular-nums; }
+
+/* e81: Hinweis, wenn eine Tabelle seitlich weitergeht */
+.table-more { display: none; font-size: .74rem; color: var(--muted); text-align: right; margin-top: .25rem; }
+.table-wrap.is-scrollable + .table-more { display: block; }

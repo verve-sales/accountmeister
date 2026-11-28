@@ -26,6 +26,8 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
     const openActions = d.linked.actions.filter((a) => a.status !== "ERLEDIGT" && a.status !== "VERWORFEN").sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
     const days = Math.max(0, Math.floor((Date.now() - o.updatedAt.getTime()) / 86400000));
     const pos = positions.find((p) => p.status !== "ABGEBROCHEN");
+    const { NEXT_CHANCE_STEP } = await import("@/lib/chanceStages");
+    const stageNext = NEXT_CHANCE_STEP[o.status]?.label ?? null;
     const rate = pos?.vkMax ?? pos?.vkMin;
     return {
       kind: "Chance",
@@ -42,7 +44,8 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
         ["Buying Center", `${d.participations.length} ${d.participations.length === 1 ? "Person" : "Personen"}`],
         ...(engs.length ? ([["Einsatz", `läuft${engs[0]!.plannedEnd ? ` bis ${de(engs[0]!.plannedEnd)}` : ""}`]] as [string, string][]) : []),
       ],
-      next: openActions[0] ? `${openActions[0].title}${openActions[0].dueDate ? ` (fällig ${de(openActions[0].dueDate)})` : ""}` : engs.length && o.status !== "BEAUFTRAGT" ? "Einsatz läuft bereits – Stufe nachziehen." : "Kein nächster Schritt geplant.",
+      // dieselbe Quelle wie die Chance-Seite: der nächste Schritt der Stufe; eine geplante Aufgabe steht dahinter
+      next: engs.length && o.status !== "BEAUFTRAGT" ? "Einsatz läuft bereits – Beauftragung an der Chance erfassen." : [stageNext, openActions[0] ? `Geplant: ${openActions[0].title}${openActions[0].dueDate ? ` (fällig ${de(openActions[0].dueDate)})` : ""}` : null].filter(Boolean).join(" · ") || null,
       href: `/bedarfe/${id}`,
       links: [{ label: "Kunde", href: `/kunden/${d.ctx.account.id}` }, { label: "Projekt", href: `/setups/${d.ctx.setup.id}` }, ...engs.slice(0, 1).map((e) => ({ label: "Einsatz", href: `/einsaetze/${e.id}` }))],
     };

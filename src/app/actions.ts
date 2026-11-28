@@ -78,7 +78,10 @@ function withFeedback(target: string, kind: "fehler" | "ok", message: string): n
 }
 
 /** Kein Fehler, sondern ein Beobachtung, der die Erfolgsmeldung ersetzt (z. B. „Zustimmung gespeichert, noch nicht vereinbart“). */
-class PendingInfo extends Error {}
+class PendingInfo extends Error {
+  /** e81: optional anderes Ziel für die Rückmeldung (z. B. mit „Rückgängig“-Kennung) */
+  constructor(message: string, readonly target?: string) { super(message); }
+}
 
 async function run(back: string, fn: (actor: Actor) => Promise<string | void>, okMessage: string): Promise<never> {
   const actor = await requireActor();
@@ -91,7 +94,7 @@ async function run(back: string, fn: (actor: Actor) => Promise<string | void>, o
   } catch (e) {
     if (e instanceof PendingInfo) {
       revalidatePath("/", "layout");
-      withFeedback(back, "ok", e.message);
+      withFeedback(e.target ?? back, "ok", e.message);
     }
     const msg = e instanceof DomainError ? e.message : "Unerwarteter Fehler. Die Änderung wurde nicht gespeichert.";
     if (!(e instanceof DomainError)) console.error(e);
@@ -343,8 +346,23 @@ export async function planActionAction(fd: FormData) {
 export async function changeActionStatusAction(fd: FormData) {
   const data = formToObject(fd);
   return run(data.back ?? "/meine-arbeit", async (actor) => {
-    await changeActionStatus(actor, data.actionId ?? "", data);
-  }, "Aktions-Status geändert.");
+    const a = await changeActionStatus(actor, data.actionId ?? "", data);
+    // e81: Erfolgsmoment mit „Rückgängig“ statt neutraler Statusmeldung
+    if (a.status === "ERLEDIGT") {
+      const u = new URL(data.back ?? "/meine-arbeit", "http://local");
+      u.searchParams.set("erledigt", a.id);
+      throw new PendingInfo(`Erledigt: ${a.title.slice(0, 80)}`, u.pathname + u.search + u.hash);
+    }
+    if (a.status === "ANGENOMMEN") throw new PendingInfo("Angenommen – steht jetzt in deinem Wochenplan.");
+  }, "Status geändert.");
+}
+
+export async function undoActionDoneAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(data.back ?? "/meine-arbeit", async (actor) => {
+    const { undoActionDone } = await import("@/modules/actions/service");
+    await undoActionDone(actor, data.actionId ?? "");
+  }, "Zurückgenommen – die Aufgabe ist wieder offen.");
 }
 
 // --- Personen & Zugang ------------------------------------------------------

@@ -7,6 +7,7 @@ import { HealthBadge } from "@/components/HealthBadge";
 import { fmtDate, opportunityStatusLabel } from "@/lib/labels";
 import { EXPIRY_WINDOW_LABEL } from "@/lib/window";
 import { KpiTile } from "@/components/Kpi";
+import { NEXT_CHANCE_STEP } from "@/lib/chanceStages";
 import { BarChart, CHART_COLORS } from "@/components/charts/BarChart";
 import { Sparkline, TrendChart } from "@/components/charts/TrendChart";
 import { CHANCE_STEPS } from "@/lib/chanceStages";
@@ -148,7 +149,7 @@ export function GfPipeline({ o }: { o: GfOverview }) {
                 <td>{p.owner}</td>
                 <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.heads}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{p.vkPerDay ? eur(p.vkPerDay) : <span className="muted">–</span>}</td>
-                <td style={{ color: p.overdue ? "var(--danger)" : undefined }}>{p.next ? <>{p.next}{p.nextDue ? <span className="muted"> · {fmtDate(p.nextDue)}</span> : null}</> : <span className="muted" style={{ whiteSpace: "nowrap" }}>keiner geplant</span>}</td>
+                <td style={{ color: p.overdue ? "var(--danger)" : undefined }}>{p.next ? <>{p.next}{p.nextDue ? <span className="muted"> · {fmtDate(p.nextDue)}</span> : null}</> : <span className="muted" title="Kein Termin geplant – das ist der nächste Schritt der Stufe">{NEXT_CHANCE_STEP[p.status]?.label ?? "keiner geplant"}</span>}</td>
               </tr>
             ))}
           </tbody>

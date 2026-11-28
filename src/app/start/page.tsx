@@ -193,8 +193,22 @@ export default async function StartPage({ searchParams }: { searchParams: Search
     const { and: andp, eq: eqp, gte: gtep } = await import("drizzle-orm");
     const done = (await dbp.query.actions.findMany({ where: andp(eqp(sp2.actions.ownerUserId, actor.userId), eqp(sp2.actions.status, "ERLEDIGT"), gtep(sp2.actions.updatedAt, monday)), columns: { id: true } })).length;
     const openThisWeek = shownTasks.filter((x) => x.due && x.due <= sunday).length;
-    return { done, total: done + openThisWeek };
+    // e81: was diese Woche geschafft wurde – Check-ins, die ich geführt habe, und Beauftragungen, die ich bestätigt habe
+    const checkinsDone = (await dbp.query.checkins.findMany({ where: andp(eqp(sp2.checkins.ownerUserId, actor.userId), eqp(sp2.checkins.status, "ERLEDIGT"), gtep(sp2.checkins.heldAt, monday)), columns: { id: true } })).length;
+    const orders = (await dbp.query.orderCases.findMany({ where: andp(eqp(sp2.orderCases.workspaceId, actor.workspaceId), eqp(sp2.orderCases.status, "BEAUFTRAGT"), gtep(sp2.orderCases.updatedAt, monday)), columns: { id: true, createdBy: true, opportunityId: true } }));
+    const myOpps = orders.length ? new Set((await dbp.query.opportunities.findMany({ where: eqp(sp2.opportunities.ownerUserId, actor.userId), columns: { id: true } })).map((o) => o.id)) : new Set<string>();
+    const won = orders.filter((o) => o.createdBy === actor.userId || (o.opportunityId && myOpps.has(o.opportunityId))).length;
+    return { done, total: done + openThisWeek, checkinsDone, won };
   })().catch(() => null) : null;
+  const wins = weekProgress && weekProgress.done + weekProgress.checkinsDone + weekProgress.won > 0 ? (
+    <section className="wins" aria-label="Diese Woche geschafft">
+      <span className="wins-title">Diese Woche geschafft</span>
+      {weekProgress.won > 0 && <span><strong>{weekProgress.won}</strong> {weekProgress.won === 1 ? "Beauftragung" : "Beauftragungen"}</span>}
+      {weekProgress.done > 0 && <span><strong>{weekProgress.done}</strong> {weekProgress.done === 1 ? "Aufgabe erledigt" : "Aufgaben erledigt"}</span>}
+      {weekProgress.checkinsDone > 0 && <span><strong>{weekProgress.checkinsDone}</strong> {weekProgress.checkinsDone === 1 ? "Check-in geführt" : "Check-ins geführt"}</span>}
+      {weekProgress.total > 0 && weekProgress.done >= weekProgress.total && <span className="wins-title">· Wochenplan geschafft</span>}
+    </section>
+  ) : null;
   const timeline = !readOnly && hasAnyContentRole(actor) && <TaskTimeline progress={weekProgress} tasks={shownTasks} today={today} title={scope === "team" ? (hat === "CEO" ? "Aufgaben im Team" : "Aufgaben an meinen Kunden") : undefined}>{scopeSwitch}{scope === "mine" ? taskEntry : null}</TaskTimeline>;
 
   if (!d) {
@@ -203,6 +217,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <h1 className="text-2xl font-semibold">Start</h1>
         <Feedback params={params} />
         {actor.roles.has("SALES_OPS") && <SalesOpsKpis actor={actor} />}
+        {wins}
         {timeline}
         {arbeitsliste}
         {actor.roles.has("SALES_OPS") ? (
@@ -222,6 +237,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <Feedback params={params} />
         <SosBanner sos={openSos} />
         <GfKpis o={o} />
+        {wins}
         {shownTasks.length > 0 && timeline}
         {arbeitsliste}
         <GfHeadsTrend o={o} />
@@ -287,6 +303,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           <KpiTile value={overdueMine} label={<>überfällige Aufgaben{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
         </KpiRow>
       )}
+      {wins}
       {!(leader && shownTasks.length === 0) && timeline}
       {personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />}
       {readOnly ? (

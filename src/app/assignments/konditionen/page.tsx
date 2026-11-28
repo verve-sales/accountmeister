@@ -26,7 +26,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
     .sort((a, b) => (a.end ?? "9999").localeCompare(b.end ?? "9999"));
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">Einsätze</h1><EinsatzViews active="konditionen" asg />
         <form method="get" className="flex gap-2 items-end ml-auto text-sm">
           <select name="wer" className="select" defaultValue={wer} aria-label="Wer" style={{ width: "9rem" }}><option value="alle">alle</option><option value="freelancer">Freelancer</option><option value="intern">Interne</option></select>

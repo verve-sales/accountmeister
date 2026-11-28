@@ -32,9 +32,11 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
       router.refresh();
     });
   };
+  const lagging = local.filter((c) => c.stageLag).length;
   return (
     <div>
       <p className="muted text-xs mb-2" aria-live="polite">{pending ? "Speichere …" : msg ? <span style={{ color: msg.ok ? "var(--ok, #1f6b3a)" : "var(--danger)" }}>{msg.text}</span> : "Karte in eine andere Spalte ziehen, um die Stufe zu ändern. „Vorgestellt“ und „beauftragt“ entstehen über Angebot und Bestellung."}</p>
+      {lagging >= 3 && <p className="text-sm muted mb-2">Bei {lagging} Chancen läuft der Einsatz schon – dort fehlt nur die Beauftragung an der Chance (Marke „nachziehen“ an der Karte).</p>}
       {/* e73: alle Stufen nebeneinander – leere Spalten schmal, damit bei normaler Breite nichts waagerecht scrollt */}
       <div className="board" role="list" style={{ ["--board-cols" as string]: stages.map(() => "minmax(0, 1fr)").join(" ") }}>
         {stages.map((s) => {
@@ -58,7 +60,7 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
                       <span className="muted board-age" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} title="So lange steht die Chance schon in dieser Stufe – ab 14 Tagen gelb, ab 30 Tagen rot">seit {c.daysInStage} {c.daysInStage === 1 ? "Tag" : "Tagen"}</span>
                     </div>
                     <div className="muted text-xs">{c.ownerName}</div>
-                    {c.stageLag && <Link href={`/bedarfe/${c.id}?reiter=besetzung#auftrag`} className="chip" data-tone="warn" title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“">Einsatz läuft – Stufe nachziehen</Link>}
+                    {c.stageLag && <Link href={`/bedarfe/${c.id}?reiter=besetzung#auftrag`} className="chip" data-tone={lagging >= 3 ? undefined : "warn"} title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“">{lagging >= 3 ? "↻ nachziehen" : "Einsatz läuft – Stufe nachziehen"}</Link>}
                   </article>
                 ))}
               </div>

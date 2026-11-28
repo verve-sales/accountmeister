@@ -64,7 +64,14 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
       </section>
       <Hint>In der Runde: Kunden mit laufenden Einsätzen, ohne Nebengeschäft. Rot: Health-Check gefährdet oder Einsatz endet in höchstens 4 Wochen ohne Klärung. Gelb: wackelig, zu wenig Daten, Ende in 8 Wochen offen oder weniger Köpfe als bei der letzten Runde. Alles ist aus dem Tool vorbefüllt – die Verantwortlichen bestätigen je Kunde.</Hint>
 
-      {r.groups.length === 0 && <p className="card muted text-sm">Keine Bestandskunden in deiner Verantwortung.</p>}
+      {r.groups.length === 0 && (
+        <section className="card empty-state">
+          <div>
+            <h2 className="font-semibold">Noch keine Bestandskunden in deiner Verantwortung</h2>
+            <p className="muted text-sm mt-1">Die Kundenrunde zeigt die Kunden, für die du als Principal oder Account Lead eingetragen bist – nicht alle Kunden deiner BDs. Die Zuordnung je Kunde macht die Geschäftsführung unter „Kundenverantwortliche“. Bis dahin findest du deine Kunden unter <Link href="/kunden">Kunden</Link> und <Link href="/meine-bds">Meine BDs</Link>.</p>
+          </div>
+        </section>
+      )}
       {r.groups.map((g) => {
         const attention = g.accounts.filter((a) => a.ampel !== "GRUEN");
         const green = g.accounts.filter((a) => a.ampel === "GRUEN");

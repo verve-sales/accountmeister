@@ -49,7 +49,7 @@ export function TaskTimeline({ tasks, today, title, children, progress }: { task
   return (
     <section className="card" id="zeitleiste" aria-label="Zeitleiste meiner Aufgaben">
       <div className="flex flex-wrap items-baseline gap-3 mb-2">
-        <h2 className="font-semibold">{title ?? "Wochenplan"} ({tasks.length})</h2>
+        <h2 className="font-semibold">{title ?? "Wochenplan"} <span className="muted text-sm font-normal">· {tasks.length} mit Termin</span></h2>
         {overdue > 0 && <span className="text-sm" style={{ color: "var(--danger)", fontWeight: 600 }}>{overdue} überfällig</span>}
         {progress && progress.total > 0 && (
           <span className="progress" data-done={progress.done >= progress.total ? "" : undefined} title="Aufgaben mit Fälligkeit in dieser Woche: erledigt von insgesamt">

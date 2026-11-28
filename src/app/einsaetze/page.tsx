@@ -60,19 +60,23 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   // e77: betrifft eine Warnung fast alle Zeilen, steht sie einmal über der Tabelle statt orange in jeder Zeile
   const noContact = items.filter((e) => !e.contacts.renewal).length;
   const noContactShare = items.length >= 4 ? noContact / items.length : 0;
+  // e81: dasselbe für „Verlängerung anstoßen“ – einmal als Sammelzeile, in der Zeile dann als ruhiger Link
+  const toStart = items.filter((e) => (!e.renewalStatus || e.renewalStatus === "ZU_KLAEREN") && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)).length;
+  const toStartShare = items.length >= 4 ? toStart / items.length : 0;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Einsätze</h1>
-        <span className="muted text-sm">Wer ist wo bis wann – mit Stimmung aus den Check-ins und Stand der Verlängerung. Stundenzettel bleiben in Moco.</span>
+        <EinsatzViews active="liste" asg={!!asg} />
+        {!asg && <Segmented label="Ansicht der Einsätze" items={[{ href: `/einsaetze?f=${filter}${qs}`, label: "Liste", active: !asTimeline }, { href: `/einsaetze?f=${filter}${qs}&ansicht=zeitleiste`, label: "Zeitleiste", active: asTimeline }]} />}
         <span className="flex gap-3 ml-auto text-sm">
           {asg && <Link href="/vertragsbuero#erfassen">Von Hand erfassen</Link>}
           <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>
         </span>
       </div>
-      <EinsatzViews active="liste" asg={!!asg} />
-      {!asg && <Segmented label="Ansicht der Einsätze" items={[{ href: `/einsaetze?f=${filter}${qs}`, label: "Liste", active: !asTimeline }, { href: `/einsaetze?f=${filter}${qs}&ansicht=zeitleiste`, label: "Zeitleiste", active: asTimeline }]} />}
+      <p className="muted text-sm">Wer ist wo bis wann – mit Stimmung aus den Check-ins und Stand der Verlängerung.</p>
       <Feedback params={sp} />
+      {toStartShare >= 0.6 && <p className="text-sm muted">Bei {toStart} von {items.length} Einsätzen ist die Verlängerung noch zu klären – dringend sind die mit rotem Rand (Ende in 30 Tagen oder Check-in überfällig). <Link href="/einsaetze?f=enden_8w">Enden in 8 Wochen zeigen</Link>.</p>}
       {noContactShare >= 0.6 && <p className="text-sm muted">Bei {noContact} von {items.length} Einsätzen ist noch kein Ansprechpartner für die Verlängerung hinterlegt – <Link href="/einsaetze?f=ohne_ansprechpartner">nur diese zeigen</Link>.</p>}
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">
         <input type="hidden" name="f" value={filter} />
@@ -126,7 +130,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
                     <td className="text-xs">
                       {e.renewalStatus ? <>{renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}{e.renewalTo && e.renewalStatus !== "ZU_KLAEREN" ? <> bis {fmtDate(e.renewalTo)}</> : null}</> : <span className="muted">–</span>}
                       <div>{e.contacts.renewal ? <span title={[e.contacts.renewal.role, e.contacts.renewal.email, e.contacts.renewal.phone].filter(Boolean).join(" · ") || undefined}>{e.contacts.renewal.name}</span> : <span className={noContactShare >= 0.6 ? "muted" : undefined} style={noContactShare >= 0.6 ? undefined : { color: "#b7791f" }}>Ansprechpartner offen</span>}{e.contacts.approach ? <span className="muted"> · spricht an: {approachLabel[e.contacts.approach]}</span> : null}</div>
-                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>}
+                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className={toStartShare >= 0.6 ? "text-xs" : "btn btn-small btn-quiet"}>{toStartShare >= 0.6 ? "anstoßen" : "Verlängerung anstoßen"}</Link></div>}
                     </td>
                     <td className="text-xs">{e.careNames.length ? e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ") : <span style={{ color: "#b7791f" }}>offen</span>}</td>
                   </tr>

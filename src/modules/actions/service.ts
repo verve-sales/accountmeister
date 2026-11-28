@@ -122,6 +122,26 @@ export const changeActionStatusInput = z.object({
   result: z.string().trim().max(4000).optional().or(z.literal("")),
 });
 
+/**
+ * e81: „Rückgängig“ direkt nach „Erledigt“ – innerhalb von 15 Minuten, nur für die Person, die erledigt hat bzw. verantwortlich
+ * ist, und nicht für Schritte eines Vorgehensmusters (dort ist das Vorgehen schon weitergerückt).
+ */
+export async function undoActionDone(actor: Actor, actionId: string) {
+  const action = await db.query.actions.findFirst({ where: and(eq(schema.actions.id, actionId), eq(schema.actions.workspaceId, actor.workspaceId)) });
+  if (!action) throw new NotFoundError("Aktion");
+  const ctx = action.setupId ? await loadSetupContext(actor, action.setupId) : null;
+  if (!canViewAction(actor, action, ctx)) throw new NotFoundError("Aktion");
+  if (!canEditAction(actor, action, ctx)) throw new ForbiddenError();
+  if (action.status !== "ERLEDIGT") throw new ValidationError("Die Aufgabe ist nicht (mehr) erledigt.");
+  if (Date.now() - action.updatedAt.getTime() > 15 * 60 * 1000) throw new ValidationError("„Rückgängig“ geht nur in den ersten 15 Minuten.");
+  const step = await db.query.playbookRunSteps.findFirst({ where: eq(schema.playbookRunSteps.actionId, action.id) });
+  if (step) throw new ValidationError("Diese Aufgabe gehört zu einem Vorgehensmuster – dort ist der nächste Schritt schon angelegt.");
+  const [updated] = await db.update(schema.actions).set({ status: "ANGENOMMEN", version: action.version + 1, updatedAt: new Date() }).where(and(eq(schema.actions.id, actionId), eq(schema.actions.version, action.version))).returning();
+  if (!updated) throw new ConflictError();
+  await recordAudit(db, actor, "action.status_changed", "ACTION", actionId, { von: "ERLEDIGT", nach: "ANGENOMMEN", rueckgaengig: true });
+  return updated;
+}
+
 export async function changeActionStatus(actor: Actor, actionId: string, raw: unknown) {
   const parsed = changeActionStatusInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));

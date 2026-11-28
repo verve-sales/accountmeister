@@ -225,6 +225,17 @@ function enhance(table: HTMLTableElement) {
     const anchor = table.closest(".table-wrap") ?? table;
     anchor.parentElement?.insertBefore(wrap, anchor);
   }
+  // e81: geht die Tabelle seitlich weiter, steht das darunter (der Randschatten allein wird leicht übersehen)
+  const tw = table.closest<HTMLElement>(".table-wrap");
+  if (tw && !tw.nextElementSibling?.classList.contains("table-more")) {
+    const hint = document.createElement("div");
+    hint.className = "table-more";
+    hint.textContent = "→ weitere Spalten: seitlich scrollen oder über „Ansicht“ ausblenden";
+    tw.insertAdjacentElement("afterend", hint);
+    const check = () => tw.classList.toggle("is-scrollable", tw.scrollWidth > tw.clientWidth + 4);
+    check();
+    new ResizeObserver(check).observe(tw);
+  }
 }
 
 export function TableTools() {
