@@ -53,12 +53,19 @@ function Fold({ items, label }: { items: ReactNode[]; label: string }) {
   );
 }
 
-export function CheckinRow({ c, back }: { c: CheckinItem; back: string }) {
+/** e83: Check-ins desselben Einsatzes (Kunde und Freelancer) stehen als ein Block – der Name nur in der ersten Zeile. */
+export function groupCheckins<T extends { engagementId: string }>(rows: T[]): { c: T; follow: boolean }[] {
+  const order = [...new Set(rows.map((r) => r.engagementId))];
+  const sorted = [...rows].sort((a, b) => order.indexOf(a.engagementId) - order.indexOf(b.engagementId));
+  return sorted.map((c, i) => ({ c, follow: i > 0 && sorted[i - 1]!.engagementId === c.engagementId }));
+}
+
+export function CheckinRow({ c, back, follow = false }: { c: CheckinItem; back: string; follow?: boolean }) {
   return (
-    <li className="flex flex-wrap items-center gap-2 text-sm" style={{ borderLeft: `3px solid ${c.overdue ? RED : AMBER}`, paddingLeft: ".6rem" }}>
+    <li className="flex flex-wrap items-center gap-2 text-sm" style={{ borderLeft: `3px solid ${c.overdue ? RED : AMBER}`, paddingLeft: ".6rem", marginTop: follow ? "-.25rem" : undefined }}>
       <div style={{ minWidth: "16rem", flex: "1 1 16rem" }}>
-        <Link href={`/einsaetze/${c.engagementId}#checkins`}><strong>{c.personName}</strong></Link> <span className="muted">bei {c.accountName}</span>
-        <div className="muted text-xs">Check-in {c.side === "KUNDE" ? "Kunde" : "Freelancer"} · {c.engagementTitle} · fällig {fmtDate(c.dueDate)}{c.overdue ? " (überfällig)" : ""}</div>
+        {!follow && <><Link href={`/einsaetze/${c.engagementId}#checkins`}><strong>{c.personName}</strong></Link> <span className="muted">bei {c.accountName}</span></>}
+        <div className="muted text-xs">Check-in {c.side === "KUNDE" ? "Kunde" : "Freelancer"}{follow ? "" : ` · ${c.engagementTitle}`} · fällig {fmtDate(c.dueDate)}{c.overdue ? " (überfällig)" : ""}</div>
       </div>
       <form action={checkinAction} className="flex flex-wrap gap-1 items-center">
         <input type="hidden" name="checkinId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="back" value={back} /><input type="hidden" name="action" value="ERLEDIGEN" />

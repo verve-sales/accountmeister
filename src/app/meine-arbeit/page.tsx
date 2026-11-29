@@ -26,7 +26,7 @@ import { listMyWork, workFilterValues, workTargets, ensureOverdueNotificationsSa
 import { WorkList } from "@/components/Work";
 import { listMyCheckins, listRenewalCards } from "@/modules/engagements/care";
 import { RenewalCards } from "@/components/Renewal";
-import { CheckinRow } from "@/components/Arbeitsliste";
+import { CheckinRow, groupCheckins } from "@/components/Arbeitsliste";
 import { plusDaysIso } from "@/modules/work/calendar";
 import { getConfig } from "@/lib/config";
 import { WorkCreateForm } from "@/components/WorkCreateForm";
@@ -220,11 +220,11 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
             <details open={soon.length > 0}>
               <summary className="font-semibold">Meine Check-ins ({checkins.length}){soon.length ? ` – ${soon.length} fällig bis ${fmtDate(plusDaysIso(today, 7))}` : " – nichts in den nächsten 7 Tagen"}</summary>
               <Hint>Ein Klick auf die Stimmung erledigt den Check-in mit heutigem Datum; der nächste wird automatisch nach dem eingestellten Abstand (Standard 6 Wochen) fällig. Details (Termin, Ergebnis, Sales-Hinweis) über „mehr“.</Hint>
-              <ul className="space-y-2 text-sm">{soon.map((c) => <CheckinRow key={c.id} c={c} back="/meine-arbeit#checkins" />)}</ul>
+              <ul className="space-y-2 text-sm">{groupCheckins(soon).map(({ c, follow }) => <CheckinRow key={c.id} c={c} follow={follow} back="/meine-arbeit#checkins" />)}</ul>
               {later.length > 0 && (
                 <details className="mt-2">
                   <summary className="text-sm muted">Später fällig ({later.length})</summary>
-                  <ul className="space-y-2 text-sm mt-2">{later.map((c) => <CheckinRow key={c.id} c={c} back="/meine-arbeit#checkins" />)}</ul>
+                  <ul className="space-y-2 text-sm mt-2">{groupCheckins(later).map(({ c, follow }) => <CheckinRow key={c.id} c={c} follow={follow} back="/meine-arbeit#checkins" />)}</ul>
                 </details>
               )}
             </details>

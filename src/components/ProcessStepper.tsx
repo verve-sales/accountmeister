@@ -15,7 +15,10 @@ export function ProcessStepper({
   endState,
   note,
   variant = "full",
+  skipped = [],
 }: {
+  /** e83: Stufen, die ohne Nachweis übersprungen wurden (z. B. beauftragt ohne dokumentierte Bestätigung) */
+  skipped?: string[];
   steps: ProcessStep[];
   currentKey: string;
   endState?: ProcessEndState | null;
@@ -43,16 +46,17 @@ export function ProcessStepper({
     <div className="pstepper">
       <ol className="pstepper-row" aria-label="Prozessstufe">
         {steps.map((s, i) => {
-          const state = i < idx ? "done" : i === idx ? "current" : "todo";
+          const last = i === steps.length - 1;
+          const state = i < idx ? (skipped.includes(s.key) ? "skipped" : "done") : i === idx ? (last ? "done" : "current") : "todo";
           return (
             <li key={s.key} className="pstepper-step" aria-current={i === idx ? "step" : undefined}>
               {i > 0 && <span className="pstepper-line" data-filled={i <= idx} />}
               <span className="pstepper-dot" data-state={state} aria-hidden="true">
-                {state === "done" ? "✓" : i + 1}
+                {state === "done" ? "✓" : state === "skipped" ? "–" : i + 1}
               </span>
-              <span className={state === "current" ? "pstepper-label pstepper-label-current" : state === "done" ? "pstepper-label" : "pstepper-label muted"}>
-                {s.label}
-                <span className="sr-only">{state === "done" ? " – erledigt" : state === "current" ? " – aktueller Schritt" : " – noch offen"}</span>
+              <span className={state === "current" || (i === idx && last) ? "pstepper-label pstepper-label-current" : state === "done" ? "pstepper-label" : "pstepper-label muted"} title={state === "skipped" ? "Diese Stufe wurde ohne Nachweis übersprungen" : undefined}>
+                {s.label}{state === "skipped" ? <span className="text-xs"> (übersprungen)</span> : null}
+                <span className="sr-only">{state === "done" ? " – erledigt" : state === "skipped" ? " – übersprungen" : state === "current" ? " – aktueller Schritt" : " – noch offen"}</span>
               </span>
             </li>
           );

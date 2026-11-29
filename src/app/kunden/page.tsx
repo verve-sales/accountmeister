@@ -41,7 +41,8 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
   for (const a of active) nameCount.set(normName(a.name), (nameCount.get(normName(a.name)) ?? 0) + 1);
   const mayClean = canClean(actor);
   // e68: „Meine BDs“ als Filter und Spalten der Kundenliste (Principal, GF, Coach); die Kurzfassung je Kunde bleibt
-  const portfolio = canBrowsePortfolio(actor) ? await buildPortfolio(actor).catch(() => null) : null;
+  // e83: der BD sieht für seine eigenen Kunden dieselben Spalten wie die Führung
+  const portfolio = canBrowsePortfolio(actor) ? await buildPortfolio(actor).catch(() => null) : await buildPortfolio(actor, { own: true }).then((r) => (r.rows.length ? r : null)).catch(() => null);
   const pf = new Map((portfolio?.rows ?? []).map((r) => [r.accountId, r]));
   const bdChoices = [...new Map(active.filter((a) => a.responsibleBdUserId).map((a) => [a.responsibleBdUserId!, bdNames.get(a.responsibleBdUserId!) ?? "?"])).entries()].sort((x, y) => x[1].localeCompare(y[1], "de"));
   const shown = params.bd ? active.filter((a) => (params.bd === "offen" ? !a.responsibleBdUserId : a.responsibleBdUserId === params.bd)) : active;

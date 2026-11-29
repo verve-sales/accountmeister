@@ -657,3 +657,18 @@ main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-
 .outlook-key[data-kind="target"] { width: 2px; background: var(--text); }
 .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: .85rem; margin-bottom: .5rem; }
 .bulk-check { margin-right: .55rem; vertical-align: -2px; width: 1rem; height: 1rem; accent-color: var(--accent); }
+.pstepper-dot[data-state="skipped"] { border-style: dashed; color: var(--muted); background: var(--surface); }
+
+/* e83: „Heute zuerst“ auf dem Start */
+.first-up { margin-top: .85rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.first-up-title { font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--accent-ink); }
+.first-up ol { list-style: none; counter-reset: fu; margin: .35rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.first-up li { counter-increment: fu; display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto auto; gap: .6rem; align-items: baseline; padding: .3rem 0; font-size: .9rem; }
+.first-up li::before { content: counter(fu); font-weight: 700; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .first-up li { grid-template-columns: 1.4rem minmax(0, 1fr); } .first-up li > span { grid-column: 2; } }
+.hint-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
+
+/* e83: Bearbeiten-Auslöser ruhiger – ein Stift-Link statt vieler gleich schwerer Schaltflächen; die Hauptaktion der Seite bleibt die einzige gefüllte */
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn) {
+  border-color: transparent; background: transparent; box-shadow: none; padding: .2rem .35rem; margin-left: -.35rem; color: var(--accent-ink); font-weight: 500; }
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn):hover { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }

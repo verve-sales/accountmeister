@@ -53,8 +53,9 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const asTimeline = !asg && (sp as { ansicht?: string }).ansicht === "zeitleiste";
   const todayStr = new Date().toISOString().slice(0, 10);
   const tlItems: AsgEngagement[] = asTimeline ? items.map((e) => {
-    const renewing = !!e.renewalStatus && ["IN_ABSTIMMUNG", "ANGEBOTEN", "MOEGLICH"].includes(e.renewalStatus);
-    const state: AsgState = ["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status) ? "BEENDET" : e.status === "GEPLANT" ? "GEPLANT" : e.daysToEnd !== null && e.daysToEnd < 0 ? "UEBERSCHRITTEN" : renewing ? "VERLAENGERUNG" : e.daysToEnd !== null && e.daysToEnd <= 28 ? "DRINGEND" : e.daysToEnd !== null && e.daysToEnd <= 56 ? "ENDET_BALD" : "LAEUFT";
+    // e83: dieselbe Regel wie in der Zeitleiste der Geschäftsführung (assignments/service) – „möglich“ ist noch keine laufende Verlängerung
+    const renewing = !!e.renewalStatus && ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus) && !!e.renewalTo;
+    const state: AsgState = ["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status) ? "BEENDET" : ["VORBEREITUNG", "GEPLANT"].includes(e.status) ? "GEPLANT" : e.daysToEnd !== null && e.daysToEnd < 0 ? "UEBERSCHRITTEN" : renewing ? "VERLAENGERUNG" : e.daysToEnd !== null && e.daysToEnd <= 28 && e.status !== "ENDET" ? "DRINGEND" : e.daysToEnd !== null && e.daysToEnd <= 56 && e.status !== "ENDET" ? "ENDET_BALD" : "LAEUFT";
     return { id: e.id, personId: e.freelancerId ? `fl:${e.freelancerId}` : `u:${e.internalUserId ?? e.id}`, person: e.personName, kind: e.internalUserId ? "INTERN" : "FREELANCER", accountId: e.accountId, accountName: e.accountName, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.plannedEnd, daysToEnd: e.daysToEnd, state, renewalStatus: e.renewalStatus ?? null, renewalTo: e.renewalTo ?? null, offerNumber: null, orderReference: e.orderReference, mocoProjectId: null, ek: null, vk: null, rateUnit: "TAG", scope: null, contract: null, orderDoc: false, bdName: e.bdName, nextCheckin: null, checkinDots: [] };
   }) : [];
   // e77: betrifft eine Warnung fast alle Zeilen, steht sie einmal über der Tabelle statt orange in jeder Zeile
@@ -74,10 +75,16 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
           <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>
         </span>
       </div>
-      <p className="muted text-sm">Wer ist wo bis wann – mit Stimmung aus den Check-ins und Stand der Verlängerung.</p>
+
       <Feedback params={sp} />
-      {toStartShare >= 0.6 && <p className="text-sm muted">Bei {toStart} von {items.length} Einsätzen ist die Verlängerung noch zu klären – dringend sind die mit rotem Rand (Ende in 30 Tagen oder Check-in überfällig). <Link href="/einsaetze?f=enden_8w">Enden in 8 Wochen zeigen</Link>.</p>}
-      {noContactShare >= 0.6 && <p className="text-sm muted">Bei {noContact} von {items.length} Einsätzen ist noch kein Ansprechpartner für die Verlängerung hinterlegt – <Link href="/einsaetze?f=ohne_ansprechpartner">nur diese zeigen</Link>.</p>}
+      {(toStartShare >= 0.6 || noContactShare >= 0.6) && (
+        <p className="text-sm hint-line">
+          <span className="muted">Betrifft die meisten Einsätze:</span>
+          {toStartShare >= 0.6 && <Link href="/einsaetze?f=enden_8w" className="pill">Verlängerung zu klären<span className="pill-count">{toStart}</span></Link>}
+          {noContactShare >= 0.6 && <Link href="/einsaetze?f=ohne_ansprechpartner" className="pill">ohne Verlängerungs-Ansprechpartner<span className="pill-count">{noContact}</span></Link>}
+        </p>
+      )}
+
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">
         <input type="hidden" name="f" value={filter} />
         <input name="q" className="input" defaultValue={q} placeholder="Kunde, Person oder Einsatz suchen …" aria-label="Suchen" style={{ width: 360 }} />

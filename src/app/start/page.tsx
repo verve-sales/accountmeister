@@ -825,7 +825,7 @@ function SalesOpsStart({ actor }: { actor: Actor }) {
 }
 
 /** e65: Start zeigt die Lage – was ansteht, mit Zählern und den nächsten fünf Punkten; abgearbeitet wird in „Meine Arbeit“. */
-function ToDoSummary({ counts }: { counts: { label: string; n: number; href: string }[]; next?: TimelineTask[]; today?: string }) {
+function ToDoSummary({ counts, next = [], today = "" }: { counts: { label: string; n: number; href: string }[]; next?: TimelineTask[]; today?: string }) {
   const total = counts.reduce((s, c) => s + c.n, 0);
   return (
     <section className="card" id="arbeitsliste">
@@ -836,6 +836,21 @@ function ToDoSummary({ counts }: { counts: { label: string; n: number; href: str
       <div className="flex flex-wrap gap-2 mt-2">
         {counts.filter((c) => c.n > 0).map((c) => <Link key={c.label} href={c.href} className="chip"><strong>{c.n}</strong> {c.label}</Link>)}
       </div>
+      {/* e83: „Heute zuerst“ – die drei dringendsten Punkte (überfällig, dann nächste Fälligkeit); alles Weitere in Meine Arbeit */}
+      {next.length > 0 && (
+        <div className="first-up">
+          <span className="first-up-title">Heute zuerst</span>
+          <ol>
+            {[...next].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || (a.priority === "HOCH" ? -1 : 1)).slice(0, 3).map((t) => (
+              <li key={t.key}>
+                <Link href={t.href}>{t.title}</Link>
+                <span className="muted text-xs">{t.context}</span>
+                <span className={`text-xs${t.due && t.due < today ? " tone-danger" : ""}`}>{t.due ? (t.due < today ? `überfällig seit ${fmtDate(t.due)}` : t.due === today ? "heute fällig" : `fällig ${fmtDate(t.due)}`) : "ohne Termin"}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </section>
   );
 }

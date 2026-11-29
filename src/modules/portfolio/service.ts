@@ -70,9 +70,10 @@ async function teamFor(workspaceId: string, accountIds: string[]) {
   return out;
 }
 
-export async function buildPortfolio(actor: Actor): Promise<{ rows: PortfolioRow[]; byBd: { bdName: string; bdUserId: string | null; rows: PortfolioRow[] }[] }> {
-  if (!canBrowsePortfolio(actor)) throw new ForbiddenError("„Meine BDs“ sehen Principal, CEO und Coach.");
-  const d = await buildDashboard(actor, portfolioView(actor));
+export async function buildPortfolio(actor: Actor, opts: { own?: boolean } = {}): Promise<{ rows: PortfolioRow[]; byBd: { bdName: string; bdUserId: string | null; rows: PortfolioRow[] }[] }> {
+  // e83: `own` – dieselben Kennwerte für die eigenen Kunden eines BD (Kundenliste); keine neuen Rechte, nur die Kunden seiner BD-Sicht
+  if (!opts.own && !canBrowsePortfolio(actor)) throw new ForbiddenError("„Meine BDs“ sehen Principal, CEO und Coach.");
+  const d = await buildDashboard(actor, opts.own ? "BD" : portfolioView(actor));
   const cards: AccountCard[] = d?.accounts ?? [];
   if (!cards.length) return { rows: [], byBd: [] };
   const ids = cards.map((c) => c.accountId);

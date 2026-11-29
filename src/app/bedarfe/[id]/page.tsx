@@ -200,6 +200,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         <ProcessStepper
           steps={VERLAUF.map((s) => ({ key: s, label: opportunityStatusLabel[s] ?? s }))}
           currentKey={isSideBranch ? "" : opp.status}
+          skipped={opp.confirmedAt ? [] : ["BESTAETIGT"]}
           endState={isSideBranch ? { label: opportunityStatusLabel[opp.status] ?? opp.status, reason: opp.statusReason, tone: opp.status === "ZURUECKGESTELLT" ? "warn" : "muted" } : null}
         />
         {canEdit && NEXT_CHANCE_STEP[opp.status] && (
