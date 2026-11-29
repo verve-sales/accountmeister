@@ -77,6 +77,10 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const renewalCard = (await listRenewalCards(actor)).find((c) => c.engagementId === e.id) ?? null;
   // e49c: maßgeblich ist die jüngste nicht abgelöste Periode (nicht mehr „die letzte bestätigte“ – die kann abgelöst sein)
   const lastPeriod = currentPeriod(d.periods);
+  // e92: Timesheets der letzten Monate (Stand und Menge, ohne Sätze)
+  const tsMod = await import("@/modules/timesheets/service");
+  const [tsRows, tsBoard] = await Promise.all([tsMod.timesheetsOfEngagement(e.id), tsMod.canUseBoard(actor)]);
+  const tsOwn = (e as { internalUserId?: string | null }).internalUserId === actor.userId;
   const [chSetup, chOpp, chPos] = await Promise.all([
     db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, e.setupId), columns: { name: true } }),
     db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, e.opportunityId), columns: { title: true } }),
@@ -260,6 +264,23 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           )}
           </div>
         </details>
+      )}
+
+      {/* e92: Timesheets */}
+      {(tsRows.length > 0 || tsOwn || tsBoard) && (
+        <section className="card" id="timesheets">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="font-semibold">Timesheets</h2>
+            {(tsOwn || tsBoard) && <Link href={tsBoard && !tsOwn ? "/abrechnung" : "/timesheets"} className="link text-sm ml-auto">{tsBoard && !tsOwn ? "Zur Monatstafel" : "Timesheet hochladen"}</Link>}
+          </div>
+          {tsRows.length === 0 ? <p className="empty text-sm">Noch kein Timesheet hochgeladen.</p> : (
+            <ul className="text-sm mt-1 space-y-1">
+              {tsRows.map((t) => (
+                <li key={t.id}>{tsMod.monthLabel(t.month)}: <span className="status" data-tone={t.status === "BESTAETIGT" ? "ok" : "warn"}>{t.billedAt ? "abgerechnet" : tsMod.statusLabel[t.status] ?? t.status}</span> {t.confirmedHours ?? t.readHours ? <span className="muted">· {Number(t.confirmedHours ?? t.readHours).toLocaleString("de-DE")} h</span> : null}{t.spWebUrl ? <> · <a href={t.spWebUrl} className="link" target="_blank" rel="noreferrer">SharePoint</a></> : null}</li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {/* Betreuung */}

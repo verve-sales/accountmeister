@@ -104,6 +104,22 @@ export function looksLikeOrder(subject: string, body: string, fileName: string):
   return /bestellung|bestellnummer|purchase order|\bPO\b|auftragsbest|beauftragung|abruf(?!bar|en\b)/i.test(`${subject}\n${fileName}\n${body.slice(0, 2000)}`);
 }
 
+/**
+ * e92: bestätigtes Timesheet nach Timesheets › JJJJ-MM legen – „Nachname, Vorname – Kunde – JJJJ-MM.pdf“, damit das
+ * Backoffice es für das Hays-Lieferantenportal findet. Fehlt die Bibliothek, wird sie angelegt.
+ */
+export async function fileTimesheet(input: { month: string; fileName: string; bytes: ArrayBuffer; fields: Record<string, string | null> }, deps: Deps = {}): Promise<{ webUrl: string; driveId: string; itemId: string } | null> {
+  const client = await clientOf(deps);
+  if (!client) return null;
+  const libs = await libraryMap(client);
+  const listId = libs.get(LIB.TIMESHEETS) ?? (await client.createLibrary(LIB.TIMESHEETS)).id;
+  const drive = await client.driveOf(listId);
+  const item = await client.upload(drive, [input.month], input.fileName, input.bytes);
+  // Spalten kommen mit „SharePoint einrichten“; in einer frisch angelegten Bibliothek fehlen sie – die Datei liegt trotzdem richtig
+  await setFieldsSafe(client, drive, item.id, { Dokumentart: "Nachweis", ...input.fields }).catch(() => undefined);
+  return { webUrl: item.webUrl, driveId: drive, itemId: item.id };
+}
+
 /** Kundenbestellung (Mail-Anhang) nach Kunden › Kunde › Bestellungen legen. */
 export async function fileCustomerOrder(input: { accountName: string; fileName: string; bytes: ArrayBuffer; reference: string | null }, deps: Deps = {}): Promise<{ webUrl: string; driveId: string; itemId: string } | null> {
   const client = await clientOf(deps);

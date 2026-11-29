@@ -50,9 +50,10 @@ describe("e45: SharePoint-Ablage", () => {
     expect(before.libraries.every((l) => !l.present)).toBe(true);
     const r1 = await setupSite(ceo, { client: new FixtureSpClient() });
     expect(r1.errors).toEqual([]);
-    expect(r1.steps.find((s) => s.what === "Bibliotheken")).toMatchObject({ created: 3, existing: 0 });
-    expect(r1.steps.find((s) => s.what === "Spalten")).toMatchObject({ created: COLUMNS.length * 2, existing: 0 });
+    expect(r1.steps.find((s) => s.what === "Bibliotheken")).toMatchObject({ created: 4, existing: 0 });
+    expect(r1.steps.find((s) => s.what === "Spalten")).toMatchObject({ created: COLUMNS.length * 3, existing: 0 });
     expect(r1.steps.find((s) => s.what === "Ordner")!.created).toBeGreaterThan(0);
+    expect(r1.steps.find((s) => s.what === "Bibliotheken")).toBeTruthy(); // e92: dazu „Timesheets“
     expect(r1.folders).toEqual(expect.arrayContaining(["Kunden/Beispielkonzern AG (fiktiv)", "Vorlagen/Vertrag", "Vorlagen/Angebot Kunde"]));
     expect(r1.folders).toContain(`Freelancer/${freelancerFolder(fname)}`);
     const paths = [...fixtureState().items.values()].map((i) => i.path);

@@ -8,7 +8,7 @@ import type { AIProvider, AnalyzeDocumentInput, AssistantInput, BuyingCenterAdvi
 import type { AssistantItem, BuyingCenterProposal, FormSuggestion, IntakeProposal, InterviewNext, StrategyProposal, StructuredItem, StructureNoteOutput } from "../schemas";
 import { ruleBasedStepDrafts, type StepDrafts } from "@/modules/playbooks/drafts";
 import { ruleBasedStaffingAd, ruleBasedStaffingText } from "@/modules/staffing/drafts";
-import type { StaffingAdInput, StaffingTextInput, OrderDocumentInput } from "../provider";
+import type { StaffingAdInput, StaffingTextInput, OrderDocumentInput, TimesheetReadInput } from "../provider";
 import { parseDocument } from "@/modules/o2o/parse";
 import type { PlaybookStepDraftInput } from "../provider";
 import { ASSISTANT_CARDS_MARKER, decisionRoleValues, interviewTopicValues } from "../schemas";
@@ -565,6 +565,12 @@ export class TestProvider implements AIProvider {
   }
 
   /** e68: Testanbieter liest mit den Regeln und liefert das KI-Format (Wert + wörtliche Textstelle). */
+  /** Test: Zeilen „TT.MM.JJJJ: 8 h“ – jede mit sich selbst als Beleg. */
+  async readTimesheet(input: TimesheetReadInput) {
+    const entries = [...input.text.matchAll(/^(\d{2})\.(\d{2})\.(\d{4}):\s*(\d+(?:,\d+)?)\s*h\b.*$/gm)].map((m) => ({ date: `${m[3]}-${m[2]}-${m[1]}`, hours: Number(m[4]!.replace(",", ".")), approved: null, note: "", evidence: m[0].trim() }));
+    return { granularity: entries.length ? "TAG" : "UNBEKANNT", entries, statedHours: null, orderNumbers: [] };
+  }
+
   async readOrderDocument(input: OrderDocumentInput) {
     const p = parseDocument(input.text, input.fileName, { knownPersons: input.knownPersons, ownNames: input.ownCompany });
     const flat = input.text.replace(/\s+/g, " ");

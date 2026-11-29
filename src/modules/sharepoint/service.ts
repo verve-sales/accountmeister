@@ -13,8 +13,8 @@ import { defaultSpClient, sharePointEnabled, type SpClient, type SpColumn } from
  * je Kunde und je Freelancer ein Ordner mit festen Unterordnern. Rechte und Ansichten setzt der Besitzer der Site.
  */
 
-export const LIB = { KUNDEN: "Kunden", FREELANCER: "Freelancer", VORLAGEN: "Vorlagen" } as const;
-export const LIBRARIES = [LIB.KUNDEN, LIB.FREELANCER, LIB.VORLAGEN] as const;
+export const LIB = { KUNDEN: "Kunden", FREELANCER: "Freelancer", VORLAGEN: "Vorlagen", TIMESHEETS: "Timesheets" } as const;
+export const LIBRARIES = [LIB.KUNDEN, LIB.FREELANCER, LIB.VORLAGEN, LIB.TIMESHEETS] as const;
 export const KUNDE_SUB = ["Rahmen und Einkauf", "Angebote", "Bestellungen"] as const;
 export const FREELANCER_SUB = ["Verträge", "Nachweise"] as const;
 export const VORLAGEN_SUB = ["Vertrag", "Angebot Kunde"] as const;
@@ -126,7 +126,7 @@ export async function setupSite(actor: Actor, deps: { client?: SpClient } = {}):
   }
   res.steps.push(libStep);
   const colStep = { what: "Spalten", created: 0, existing: 0 };
-  for (const name of [LIB.KUNDEN, LIB.FREELANCER]) {
+  for (const name of [LIB.KUNDEN, LIB.FREELANCER, LIB.TIMESHEETS]) {
     const listId = libs.get(name)!;
     const have = new Set(await client.columns(listId));
     for (const c of COLUMNS) {

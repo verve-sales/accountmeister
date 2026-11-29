@@ -2785,3 +2785,57 @@ export const knowledgeAsks = pgTable(
   },
   (t) => [uniqueIndex("knowledge_asks_uq").on(t.weekStart, t.userId, t.kind, t.subjectId), index("knowledge_asks_user_idx").on(t.userId, t.status), index("knowledge_asks_account_idx").on(t.accountId)],
 );
+
+/**
+ * e92: Timesheets – genau ein Vorgang je Einsatz und Abrechnungsmonat. Der Berater (bzw. das Backoffice für Freelancer)
+ * lädt hoch, die Anwendung liest Tage und Stunden, der Hochladende bestätigt die Summe, dann geht das Original nach
+ * SharePoint. Ein zweiter Upload ist eine neue Fassung desselben Vorgangs (frühere Fassungen in `versions`).
+ * Abrechnung (Rechnung bzw. Hays-Portal, bei Freelancern Zahlungsanweisung) hakt das Backoffice ab. Stufe 1 bucht nicht in Moco.
+ */
+export const timesheets = pgTable(
+  "timesheets",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    engagementId: text("engagement_id").notNull().references(() => engagements.id, { onDelete: "cascade" }),
+    /** Abrechnungsmonat JJJJ-MM */
+    month: text("month").notNull(),
+    status: text("status").notNull().default("HOCHGELADEN"), // HOCHGELADEN | BESTAETIGT | KLAERUNG
+    versionNo: integer("version_no").notNull().default(1),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sha256: text("sha256").notNull(),
+    storagePath: text("storage_path"),
+    /** gelesene Tageswerte [{date, hours, approved, note}] */
+    entries: jsonb("entries").$type<{ date: string; hours: number; approved: boolean | null; note: string }[]>().notNull().default([]),
+    readHours: numeric("read_hours", { precision: 8, scale: 2 }),
+    statedHours: numeric("stated_hours", { precision: 8, scale: 2 }),
+    orderNumbers: text("order_numbers").array().notNull().default([]),
+    /** Hinweise der Prüfung [{level, text}] */
+    checks: jsonb("checks").$type<{ level: "warn" | "info"; text: string }[]>().notNull().default([]),
+    readSource: text("read_source").notNull().default("REGEL"), // REGEL | KI | KEINE
+    confirmedHours: numeric("confirmed_hours", { precision: 8, scale: 2 }),
+    /** Freigabe des Kunden laut Hochladendem bzw. Prüfung */
+    customerApproved: boolean("customer_approved"),
+    confirmedBy: text("confirmed_by").references(() => users.id),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    clarifyNote: text("clarify_note"),
+    spWebUrl: text("sp_web_url"),
+    spDriveId: text("sp_drive_id"),
+    spItemId: text("sp_item_id"),
+    spFileName: text("sp_file_name"),
+    spError: text("sp_error"),
+    /** Rechnung geschrieben bzw. ins Hays-Portal hochgeladen */
+    billedAt: timestamp("billed_at", { withTimezone: true }),
+    billedBy: text("billed_by").references(() => users.id),
+    /** Freelancer-Rechnung gegen das Timesheet geprüft und zur Zahlung angewiesen */
+    payoutAt: timestamp("payout_at", { withTimezone: true }),
+    payoutBy: text("payout_by").references(() => users.id),
+    versions: jsonb("versions").$type<{ versionNo: number; fileName: string; storagePath: string | null; uploadedAt: string; uploadedBy: string; hours: string | null; spWebUrl: string | null }[]>().notNull().default([]),
+    uploadedBy: text("uploaded_by").notNull().references(() => users.id),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: updatedAt(),
+    version: version(),
+  },
+  (t) => [uniqueIndex("timesheets_eng_month_uq").on(t.engagementId, t.month), index("timesheets_ws_month_idx").on(t.workspaceId, t.month)],
+);

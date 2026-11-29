@@ -68,6 +68,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const params = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
+  // e92: wer nur Berater ist (keine fachliche Rolle), landet direkt beim Timesheet
+  if (await (await import("@/modules/timesheets/service")).isConsultantOnly(actor).catch(() => false)) redirect("/timesheets");
   const store = await cookies();
   const { hat } = await loadHat(actor, store.get(DASHBOARD_VIEW_COOKIE)?.value ?? null);
   // Fällige Standardaufgaben (Fokus Freelancer) erzeugen, bevor „Diese Woche dran“ geladen wird

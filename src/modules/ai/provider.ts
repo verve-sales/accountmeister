@@ -126,6 +126,7 @@ export type StaffingAdInput = {
 /** Texteingang Besetzung (Etappe 28): E-Mail/Notiz → Positionsvorschläge mit Belegstellen. */
 export type StaffingTextInput = { text: string; opportunityTitle: string; accountName: string };
 /** e68: Angebot, Bestellung oder Projekteinzelvertrag vorlesen (Auftragseingang) */
+export type TimesheetReadInput = { text: string; fileName: string };
 export type OrderDocumentInput = { text: string; fileName: string; ownCompany: string[]; knownAccounts: string[]; knownPersons: string[] };
 
 /** Aufgabenbezogene Modellwahl (Verwaltung → KI). Anbieter ohne Modellwahl ignorieren sie. */
@@ -183,6 +184,8 @@ export interface AIProvider {
   structureStaffingText?(input: StaffingTextInput, opts?: TaskOptions): Promise<unknown>;
   /** Auftragseingang (e68): Felder eines Angebots bzw. einer Bestellung mit wörtlicher Textstelle – optional. */
   readOrderDocument?(input: OrderDocumentInput, opts?: TaskOptions): Promise<unknown>;
+  /** Timesheet lesen (e92), nur wenn die Regeln nichts finden: Tageswerte mit wörtlicher Belegstelle – optional. */
+  readTimesheet?(input: TimesheetReadInput, opts?: TaskOptions): Promise<unknown>;
   /** Verbrauch des letzten Aufrufs (Kostenspur), falls der Anbieter ihn liefert. */
   lastUsage?(): Usage | null;
   /** Verfügbare Modelle im Arbeitsraum des Anbieters (für die Konfigurationsseite). */

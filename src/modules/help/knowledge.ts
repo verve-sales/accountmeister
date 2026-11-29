@@ -91,6 +91,16 @@ Du prüfst jeden Zug: Text ändern, BD und Fälligkeit wählen, „Zuweisen“ �
 Die Anwendung lernt daraus: Was zugewiesen und erledigt wird, kommt künftig früher; Arten von Vorschlägen, die meist verworfen werden, kommen seltener, und die Gründe gehen an die KI. Unten auf der Seite steht, was aus den Vorschlägen wurde. Gezählt werden Vorschläge, nicht Personen. Ist die KI aus, entstehen die Vorschläge regelbasiert aus demselben Lagebild.`,
   },
   {
+    id: "timesheets",
+    title: "Timesheet hochladen und abrechnen",
+    where: "Heute → „Timesheet hochladen“ (Berater) · Einsätze → „Timesheets & Abrechnung“ (nur Backoffice)",
+    keywords: ["timesheet", "timesheets", "stundennachweis", "zeitnachweis", "stunden", "hochladen", "abrechnung", "hays", "lieferantenportal", "gutschrift", "rechnung", "approved", "moco buchen"],
+    body: `Berater laden das vom Kunden freigegebene Timesheet des Vormonats bis zum 3. Arbeitstag hoch. Die Anwendung liest die Stunden je Tag, prüft sie gegen den Einsatz (Monat, Laufzeit, Wochenende und Feiertage NRW, mehr als 10 Stunden, Summe, Bestellnummer, Freigabe) und zeigt Hinweise. Bestätigt wird nur die Gesamtsumme; danach liegt das Original in SharePoint unter Timesheets › JJJJ-MM als „Nachname, Vorname – Kunde – JJJJ-MM“.
+Exporte mit nur Wochensummen werden abgelehnt – gebucht wird je Tag, ein Tag sind 8 Stunden. Dieselbe Datei zweimal hochladen ändert nichts; eine korrigierte Fassung ersetzt die alte, die alte bleibt im Verlauf.
+Das Backoffice sieht die Monatstafel: wer fehlt, was zu bestätigen oder zu klären ist, was abzurechnen ist (Rechnung aus Moco oder Hays-Lieferantenportal) und Summen je Kunde. Freelancer-Timesheets lädt das Backoffice selbst hoch. Je Kunde lässt sich einstellen, was als Freigabe gilt: Unterschrift, jede Zeile „Approved“ oder keine.
+In dieser Stufe wird Moco noch nicht gebucht; der bisherige Langdock-Assistent läuft einen Monat parallel.`,
+  },
+  {
     id: "einsatz-korrigieren",
     title: "Einsatz korrigieren: falscher Status, falsche Laufzeit, falscher Tages- oder Stundensatz",
     where: "Einsatz → Schaltfläche „Einsatz korrigieren“ im Kopf · Einsätze → Laufzeiten & Konditionen → „korrigieren“ unter dem VK",

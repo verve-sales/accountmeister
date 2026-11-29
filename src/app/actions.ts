@@ -2662,3 +2662,72 @@ export async function mocoProbeRunAction() {
     throw new PendingInfo(`Probelauf erfolgreich – ${text}${r.projectUrl ? ` | Projekt: ${r.projectUrl}` : ""}. Bitte in Moco prüfen und die beiden „ZZ Test“-Firmen danach archivieren.`);
   }, "");
 }
+
+// --- e92: Timesheets ---------------------------------------------------------
+
+function withoutParam(path: string, key: string): string {
+  const u = new URL(path, "http://local");
+  u.searchParams.delete(key);
+  return u.pathname + u.search + u.hash;
+}
+
+/** Timesheet hochladen (Berater für sich, Backoffice auch für Freelancer). Danach Prüfen und Bestätigen auf derselben Seite. */
+export async function uploadTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  const back = backOf(data, "/timesheets");
+  return run(back, async (actor) => {
+    const { uploadTimesheet, monthLabel } = await import("@/modules/timesheets/service");
+    const r = await uploadTimesheet(actor, { engagementId: data.engagementId ?? "", month: data.month, replace: data.replace === "1" }, fileFrom(fd, "file"));
+    const u = new URL(back, "http://local");
+    u.searchParams.set("pruefen", r.ts.id);
+    u.hash = `ts-${r.ts.id}`;
+    const target = u.pathname + u.search + u.hash;
+    throw new PendingInfo(r.unchanged ? `Diese Datei liegt für ${monthLabel(r.ts.month)} schon vor – nichts geändert.` : `Gelesen: ${monthLabel(r.ts.month)}. Bitte die Summe prüfen und bestätigen.`, target);
+  }, "");
+}
+
+export async function confirmTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  const back = backOf(data, "/timesheets");
+  return run(back, async (actor) => {
+    const { confirmTimesheet } = await import("@/modules/timesheets/service");
+    const { fmtHours } = await import("@/modules/timesheets/parse");
+    const ts = await confirmTimesheet(actor, data);
+    throw new PendingInfo(`Bestätigt: ${fmtHours(ts.confirmedHours)} h. ${ts.spWebUrl ? "Das Original liegt in SharePoint unter Timesheets › " + ts.month + "." : ts.spError ? `SharePoint-Ablage fehlgeschlagen (${ts.spError}) – das Backoffice sieht es.` : "Das Backoffice sieht es jetzt."}`, withoutParam(back, "pruefen"));
+  }, "");
+}
+
+export async function clarifyTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { clarifyTimesheet } = await import("@/modules/timesheets/service");
+    await clarifyTimesheet(actor, data);
+  }, "In Klärung genommen.");
+}
+
+export async function markTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { markTimesheet } = await import("@/modules/timesheets/service");
+    await markTimesheet(actor, data);
+  }, data.undo === "1" ? "Zurückgenommen." : "Abgehakt.");
+}
+
+export async function timesheetSettingAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { setApprovalRule, setBillingRoute } = await import("@/modules/timesheets/service");
+    if (data.accountId && data.rule) await setApprovalRule(actor, data.accountId, data.rule);
+    if (data.engagementId && data.route) await setBillingRoute(actor, data.engagementId, data.route);
+  }, "Gespeichert.");
+}
+
+/** SharePoint-Ablage nachholen (Backoffice), z. B. nach einem Fehler. */
+export async function refileTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { refileTimesheet } = await import("@/modules/timesheets/service");
+    const ts = await refileTimesheet(actor, data.id ?? "");
+    throw new PendingInfo(ts.spWebUrl ? "In SharePoint abgelegt." : `Noch nicht abgelegt: ${ts.spError ?? "SharePoint ist nicht eingerichtet."}`);
+  }, "");
+}

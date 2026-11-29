@@ -68,16 +68,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { canUseOrderIntake, intakeCounts } = await import("@/modules/o2o/service");
   const intakeAllowed = actor && staffing ? await canUseOrderIntake(actor).catch(() => false) : false;
   const intake = intakeAllowed && actor ? await intakeCounts(actor).catch(() => ({ drafts: 0, open: 0 })) : { drafts: 0, open: 0 };
+  // e92: Timesheets – Berater laden hoch (eigener Einstieg), das Backoffice sieht die Monatstafel; Nur-Berater sehen nur das
+  const tsMod = actor ? await import("@/modules/timesheets/service") : null;
+  const [tsConsultant, tsBoard, tsOnly] = actor && tsMod ? await Promise.all([tsMod.isConsultant(actor).catch(() => false), tsMod.canUseBoard(actor).catch(() => false), tsMod.isConsultantOnly(actor).catch(() => false)]) : [false, false, false];
   // e64: eine Oberfläche – Seitenleiste mit Bereichen (Accountmeister und Assignmentmanager), dieselben Ziele wie zuvor
   const L = (key: string, icon: string): NavItem | null => (allowed.has(key) ? { ...ALL_LINKS[key]!, icon } : null);
   // e66: sieben Bereiche statt bis zu 24 Menüpunkten – die Seiten eines Bereichs erscheinen als Reiter über dem Inhalt (alle Adressen bleiben)
   const only = (xs: Array<NavItem | null>) => xs.filter((x): x is NavItem => !!x);
-  const sections: NavSection[] = actor
+  const sections: NavSection[] = actor && tsOnly
+    ? [{ label: "Heute", icon: "home", items: [{ href: "/timesheets", label: "Timesheet hochladen", icon: "file" }] }, { label: "Wissen & Werkzeuge", icon: "book", items: [{ href: "/hilfe", label: "Hilfe", icon: "help" }] }]
+    : actor
     ? [
-        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }]) },
+        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, tsConsultant || tsBoard ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null]) },
         { label: "Kunden", icon: "building", items: only([allowed.has("runde") ? { href: "/kunden", label: "Kundenliste", icon: "building" } : L("kunden", "building"), L("runde", "refresh"), L("bds", "users")]) },
         { label: "Pipeline", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("besetzung", "userplus"), allowed.has("besetzung") && canBrowseFreelancerPool(actor) ? { href: "/besetzung/freelancer", label: "Freelancer-Pool", icon: "users" } : null]) },
-        { label: "Einsätze", icon: "briefcase", items: only([asgAllowed ? { href: "/assignments", label: "Einsätze", icon: "calendar" } : allowed.has("einsaetze") ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null, ...(intakeAllowed ? [{ href: "/auftragseingang", label: "Angebot & Bestellung", icon: "file", badge: intake.drafts }] : []), ...(asgAllowed ? [{ href: "/uebergaben", label: "Übergaben", icon: "swap" }] : [])]) },
+        { label: "Einsätze", icon: "briefcase", items: only([asgAllowed ? { href: "/assignments", label: "Einsätze", icon: "calendar" } : allowed.has("einsaetze") ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null, ...(intakeAllowed ? [{ href: "/auftragseingang", label: "Angebot & Bestellung", icon: "file", badge: intake.drafts }] : []), ...(asgAllowed ? [{ href: "/uebergaben", label: "Übergaben", icon: "swap" }] : []), ...(tsBoard ? [{ href: "/abrechnung", label: "Timesheets & Abrechnung", icon: "calculator" }] : [])]) },
         { label: "Steuerung", icon: "chart", items: only([L("ziele", "chart"), L("principals", "users"), ...(actor && (actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || [...actor.accountRoles.values()].some((r) => r.has("PRINCIPAL"))) ? [{ href: "/entwicklung", label: "Kundenentwicklung (KI)", icon: "route" }] : []), ...(actor && actor.roles.has("CEO") ? [{ href: "/fragen/bericht", label: "Wochenfragen – Teilnahme", icon: "users" }] : []), ...(cfg.FEATURE_WEEKLYS === "true" ? [{ href: "/weeklys", label: "Weeklys", icon: "calendar" }] : [])]) },
         { label: "Operations", icon: "clipboard", items: only([L("salesops", "clipboard"), L("bereinigung", "broom"), ...(mocoLink ? [{ href: "/moco", label: "Moco", icon: "link" }] : [])]) },
         { label: "Einrichtung", icon: "settings", items: only([...(asgAllowed && (actor.roles.has("CEO") || actor.roles.has("ADMIN")) ? [{ href: "/verwaltung/sharepoint", label: "SharePoint-Ablage", icon: "file" }] : []), ...(actor.roles.has("ADMIN") ? [{ href: "/verwaltung", label: "Verwaltung", icon: "settings" }] : [])]) },

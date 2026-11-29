@@ -494,3 +494,12 @@ export const staffingTextSchema = z.object({
   summary: z.string().trim().max(600).optional().default(""),
 });
 export type StaffingTextProposal = z.infer<typeof staffingTextSchema>;
+
+/** e92: Timesheet lesen – nur Tageswerte mit wörtlicher Belegstelle; Wochensummen werden als WOCHE gemeldet und abgelehnt. */
+export const timesheetReadSchema = z.object({
+  granularity: z.enum(["TAG", "WOCHE", "UNBEKANNT"]).catch("UNBEKANNT"),
+  entries: z.array(z.object({ date: z.string().trim().max(10), hours: z.coerce.number(), approved: z.boolean().nullable().optional(), note: z.string().max(300).optional().default(""), evidence: z.string().trim().min(3).max(300) })).max(62).default([]),
+  statedHours: z.coerce.number().nullable().optional().default(null),
+  orderNumbers: z.array(z.string().trim().max(30)).max(5).optional().default([]),
+});
+export type TimesheetRead = z.infer<typeof timesheetReadSchema>;

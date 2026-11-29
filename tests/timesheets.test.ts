@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { ConflictError, ForbiddenError, ValidationError } from "@/lib/errors";
+import { loadActor } from "@/modules/identity/actor";
+import { ensureBackofficeTeam } from "@/modules/conversion/profile";
+import { createOpportunity } from "@/modules/opportunities/service";
+import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
+import { parseTimesheetText, lastFirst } from "@/modules/timesheets/parse";
+import { board, confirmTimesheet, isConsultantOnly, markTimesheet, myTimesheets, setApprovalRule, uploadTimesheet, workdayAfter } from "@/modules/timesheets/service";
+import { actorFor, ensureSeed } from "./helpers";
+
+// Nur fiktive Daten – Formate nachgebildet, keine echten Timesheets.
+const u = () => Math.random().toString(36).slice(2, 8);
+const file = (name: string, text: string) => {
+  const buf = Buffer.from(text, "utf8");
+  return { name, type: "text/plain", size: buf.length, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
+};
+const template = (name: string, extra = "") => `Zeitnachweis für externe Mitarbeiter
+Name: ${name}
+Monat: Oktober 2026
+01.10.2026 Do 08:30 17:00 0:30 8,00 1,00 Konzeption
+02.10.2026 Fr 09:00 17:00 0:30 7,50 0,94 Abstimmung
+05.10.2026 Mo 08:00 16:30 0:30 8,00 1,00 Umsetzung
+06.10.2026 Di 08:00 16:30 0:30 8,00 1,00 Umsetzung
+Arbeitszeit in Stunden 31,50
+Arbeitszeit in Tagen 3,94
+${extra}`;
+
+describe("e92 Timesheets lesen (Regeln)", () => {
+  it("liest die Verve-Vorlage je Tag mit Summe", () => {
+    const r = parseTimesheetText(template("Tilda Takt (fiktiv)"));
+    expect(r.granularity).toBe("TAG");
+    expect(r.entries.map((e) => e.date)).toEqual(["2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06"]);
+    expect(r.entries[1]!.hours).toBe(7.5);
+    expect(r.statedHours).toBe(31.5);
+    expect(r.month).toBe("2026-10");
+  });
+  it("liest Portal-Exporte je Tag mit Status je Zeile", () => {
+    const r = parseTimesheetText("Status Week Date Hours Task\nApproved 2026-10-05 / 41 05/10/2026 8 Projektarbeit\nSubmitted 2026-10-06 / 41 06/10/2026 7,5 Projektarbeit\nSumme 15,5");
+    expect(r.entries).toHaveLength(2);
+    expect(r.entries.map((e) => e.approved)).toEqual([true, false]);
+    expect(r.statedHours).toBe(15.5);
+  });
+  it("erkennt Wochensummen", () => {
+    expect(parseTimesheetText("Resource Time Period Total Hours\nMuster, Max 05.10.2026 - 11.10.2026 40").granularity).toBe("WOCHE");
+  });
+  it("Dateiname: Nachname, Vorname", () => {
+    expect(lastFirst("Tilda Takt (fiktiv)")).toBe("Takt, Tilda");
+  });
+});
+
+describe("e92 Timesheets hochladen, bestätigen, Monatstafel", () => {
+  let ctx: Awaited<ReturnType<typeof make>> | null = null;
+  const make = async () => {
+    const s = await ensureSeed();
+    const david = await actorFor("david");
+    const name = `Tilda Takt ${u()} (fiktiv)`;
+    const [cu] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `tilda-${u()}@verve.example`, displayName: name }).returning();
+    const [bu] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `bea-${u()}@verve.example`, displayName: `Bea Beleg ${u()} (fiktiv)` }).returning();
+    const team = await ensureBackofficeTeam(s.workspaceId);
+    await db.insert(schema.teamMembers).values({ teamId: team.id, userId: bu!.id, role: "MITGLIED" }).onConflictDoNothing();
+    const opp = await createOpportunity(david, { setupId: s.setupId, title: `Timesheet ${u()}`, needDescription: "Bedarf für den Timesheet-Test, fiktiv.", kind: "VERVE_EXPERTE", ownerUserId: david.userId });
+    const pos = await createPosition(david, opp.id, { title: "Business Analyst:in", mustHave: "Mindestens fünf Jahre Erfahrung in Anforderungsanalyse; Deutsch verhandlungssicher.", desiredStart: "2026-10-01", plannedEnd: "2027-03-31", scopeAmount: 5, scopeUnit: "TAGE_PRO_WOCHE", proposalDue: "2026-09-20", ekMax: "0", vkMin: "1000", rateUnit: "TAG" });
+    await changePositionStatus(david, pos.id, { version: pos.version, status: "OFFEN" });
+    const c0 = await addCandidacy(david, pos.id, { newName: `Platzhalter ${u()} (fiktiv)`, ekRate: "1", availableFrom: "2026-10-01" });
+    const c1 = await changeCandidacyStatus(david, c0.id, { version: c0.version, status: "VORGESCHLAGEN", reason: "direkt qualifiziert" });
+    const c2 = await changeCandidacyStatus(david, c1.id, { version: c1.version, status: "FREIGEGEBEN" });
+    const sel = await selectCandidacy(david, c2.id, { version: c2.version, confirm: "on", reason: "intern besetzt" });
+    const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.candidacyId, sel.candidacy.id) }))!;
+    await db.update(schema.engagements).set({ internalUserId: cu!.id, freelancerId: null, status: "AKTIV", plannedStart: "2026-10-01", plannedEnd: "2027-03-31" }).where(eq(schema.engagements.id, e.id));
+    return { e, name, consultant: (await loadActor(cu!.id))!, backoffice: (await loadActor(bu!.id))! };
+  };
+  const pick = async () => (ctx ??= await make());
+
+  it("Berater lädt hoch: gelesen, geprüft, noch nicht bestätigt; dieselbe Datei ändert nichts", async () => {
+    const { e, name, consultant } = await pick();
+    expect(await isConsultantOnly(consultant)).toBe(true);
+    const r = await uploadTimesheet(consultant, { engagementId: e.id }, file("oktober.txt", template(name)));
+    expect(r.unchanged).toBe(false);
+    expect(r.ts.month).toBe("2026-10");
+    expect(r.ts.status).toBe("HOCHGELADEN");
+    expect(Number(r.ts.readHours)).toBe(31.5);
+    expect(r.ts.checks.filter((c) => c.level === "warn")).toEqual([]);
+    const again = await uploadTimesheet(consultant, { engagementId: e.id }, file("oktober-kopie.txt", template(name)));
+    expect(again.unchanged).toBe(true);
+    const mine = await myTimesheets(consultant, "2026-10");
+    expect(mine.items.find((i) => i.engagement.id === e.id)?.ts?.id).toBe(r.ts.id);
+    expect(mine.due).toBe(workdayAfter("2026-10", 3));
+  });
+
+  it("Wochensummen werden abgelehnt; fremde Einsätze und fremde Dateien auch", async () => {
+    const { e, consultant } = await pick();
+    await expect(uploadTimesheet(consultant, { engagementId: e.id }, file("woche.txt", "Resource Time Period Total Hours\nTakt, Tilda 05.10.2026 - 11.10.2026 40"))).rejects.toBeInstanceOf(ValidationError);
+    await expect(uploadTimesheet(await actorFor("david"), { engagementId: e.id }, file("x.txt", template("David"))) ).rejects.toBeInstanceOf(ForbiddenError);
+    const other = await make();
+    await expect(uploadTimesheet(other.backoffice, { engagementId: other.e.id }, file("oktober.txt", template(ctx!.name)))).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("Hinweise: falsche Person, Wochenende/Feiertag", async () => {
+    const other = await make();
+    const r = await uploadTimesheet(other.consultant, { engagementId: other.e.id }, file("okt.txt", template("Jemand Anders (fiktiv)", "03.10.2026 Sa 09:00 13:00 0:00 4,00 0,50 Go-live")));
+    const texts = r.ts.checks.map((c) => c.text).join(" | ");
+    expect(texts).toContain("kommt im Timesheet nicht vor");
+    expect(texts).toContain("Wochenende oder Feiertag");
+    expect(texts).toContain("Summe im Timesheet");
+  });
+
+  it("Bestätigen mit Gesamtsumme; Tafel nur für das Backoffice; Abrechnung abhaken", async () => {
+    const { e, consultant, backoffice } = await pick();
+    const ts = (await db.query.timesheets.findFirst({ where: eq(schema.timesheets.engagementId, e.id) }))!;
+    await expect(confirmTimesheet(consultant, { id: ts.id, hours: "0" })).rejects.toBeInstanceOf(ValidationError);
+    const c = await confirmTimesheet(consultant, { id: ts.id, hours: "", customerApproved: "on" });
+    expect(c.status).toBe("BESTAETIGT");
+    expect(Number(c.confirmedHours)).toBe(31.5);
+    expect(c.customerApproved).toBe(true);
+    await expect(board(consultant, "2026-10")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(board(await actorFor("david"), "2026-10")).rejects.toBeInstanceOf(ForbiddenError);
+    const b = await board(backoffice, "2026-10");
+    const row = b.rows.find((r) => r.engagementId === e.id)!;
+    expect(row.status).toBe("BESTAETIGT");
+    expect(row.kind).toBe("INTERN");
+    expect(row.hours).toBe(31.5);
+    expect(b.dueBilling > b.dueConsultant).toBe(true);
+    await expect(markTimesheet(consultant, { id: ts.id, what: "BILLED" })).rejects.toBeInstanceOf(ForbiddenError);
+    await markTimesheet(backoffice, { id: ts.id, what: "BILLED" });
+    expect((await board(backoffice, "2026-10")).rows.find((r) => r.engagementId === e.id)!.billed).toBe(true);
+    // nach der Abrechnung ersetzt nur noch das Backoffice
+    await expect(uploadTimesheet(consultant, { engagementId: e.id, replace: true }, file("okt-v2.txt", template(ctx!.name, "Korrektur")))).rejects.toBeInstanceOf(ForbiddenError);
+    const v2 = await uploadTimesheet(backoffice, { engagementId: e.id, replace: true }, file("okt-v2.txt", template(ctx!.name, "Korrektur")));
+    expect(v2.ts.versionNo).toBe(2);
+    expect(v2.ts.versions).toHaveLength(1);
+  });
+
+  it("Freigabe-Regel „Approved“ je Kunde", async () => {
+    const other = await make();
+    await setApprovalRule(other.backoffice, other.e.accountId, "APPROVED");
+    await expect(setApprovalRule(other.consultant, other.e.accountId, "KEINE")).rejects.toBeInstanceOf(ForbiddenError);
+    const last = other.name.replace(/ \(fiktiv\)$/, "");
+    const r = await uploadTimesheet(other.consultant, { engagementId: other.e.id }, file("portal.txt", `${last}\nApproved 2026-10-05 / 41 05/10/2026 8 Projekt\nSubmitted 2026-10-06 / 41 06/10/2026 8 Projekt\nSumme 16`));
+    expect(r.ts.customerApproved).toBe(false);
+    expect(r.ts.checks.map((c) => c.text).join(" ")).toContain("nicht „Approved“");
+    await setApprovalRule(other.backoffice, other.e.accountId, "UNTERSCHRIFT");
+  });
+
+  it("unbekanntes Format: die KI liest, jeder Tag mit Belegstelle", async () => {
+    const other = await make();
+    const r = await uploadTimesheet(other.consultant, { engagementId: other.e.id }, file("stundenzettel.txt", `Stundenzettel ${other.name}\n05.10.2026: 8 h Analyse\n06.10.2026: 7,5 h Workshop`));
+    expect(r.ts.readSource).toBe("KI");
+    expect(Number(r.ts.readHours)).toBe(15.5);
+  });
+});
