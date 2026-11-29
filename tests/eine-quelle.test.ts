@@ -30,6 +30,9 @@ describe("e84 eine Quelle für Alter, nächsten Schritt und Health", () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+    // e88: Chancen mit laufendem Einsatz zählen nicht noch einmal als Pipeline
+    expect(o.kpis.pipelinePerDay).toBe(o.pipeline.filter((p) => !p.stageLag).reduce((n, p) => n + (p.vkPerDay ?? 0), 0));
+    expect(o.kpis.pipelineCount + (o.kpis.pipelineRunning ?? 0)).toBe(o.pipeline.length);
   });
 
   it("Kurzansicht eines Kunden zeigt den berechneten Health-Wert der Liste", async () => {

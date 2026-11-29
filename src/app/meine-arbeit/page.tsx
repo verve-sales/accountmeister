@@ -95,7 +95,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
                   <td>{actions.length > 1 && <input type="checkbox" name="item" value={`${a.id}:${a.version}`} form="bulk-aufgaben" aria-label={`${a.title} auswählen`} className="bulk-check" />}{others.length > 0 && <span className="chip" style={{ marginRight: 6 }}>Aufgabe</span>}{a.title}{a.agreement && agreementCount.get(a.agreement)! === 1 && <div className="muted text-sm">{a.agreement}</div>}</td>
                   <td>{a.setupId ? <Link href={`/setups/${a.setupId}`}>{a.setupName}</Link> : "–"}</td>
                   <td><Status label={actionStatusLabel[a.status] ?? a.status} /></td>
-                  <td>{fmtDate(a.dueDate)}</td>
+                  <td style={a.dueDate && a.dueDate < todayStr ? { color: "var(--danger)", fontWeight: 600 } : undefined}>{fmtDate(a.dueDate)}{a.dueDate && a.dueDate < todayStr ? " · überfällig" : ""}</td>
                   <td>
                     <form action={changeActionStatusAction} className="row-actions">
                       <input type="hidden" name="actionId" value={a.id} />

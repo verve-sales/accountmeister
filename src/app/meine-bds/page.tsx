@@ -19,7 +19,7 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Meine BDs</h1>
-        <span className="muted text-sm">{pl(rows.length, "Kunde", "Kunden")} bei {pl(byBd.length, "BD", "BDs")} – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
+        <span className="muted text-sm">{pl(rows.length, "Kunde", "Kunden")} mit Projekt bei {pl(byBd.length, "BD", "BDs")} – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
       </div>
       <Feedback params={sp} />
       {byBd.length === 0 && <p className="card muted text-sm">Keine zugeordneten Kunden.</p>}

@@ -96,6 +96,9 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
   const roleGroups = groupByFamily(roles);
   const roleName = new Map(roles.map((r) => [r.id, r.name]));
   const openOpportunities = opportunities.filter((o) => o.status !== "BEENDET");
+  // e88: „offen“ meint dieselben Stufen wie überall – beauftragte und zurückgestellte stehen daneben
+  const wonCount = openOpportunities.filter((o) => o.status === "BEAUFTRAGT").length;
+  const parkedCount = openOpportunities.filter((o) => o.status === "ZURUECKGESTELLT").length;
   const topCandidates = await topCandidatesForOpportunities(opportunities.map((o) => o.id)).catch(() => new Map<string, { name: string; status: string }>());
   const leaderRoles = await db.query.roleAssignments.findMany({ where: or(eq(schema.roleAssignments.role, "PRINCIPAL"), eq(schema.roleAssignments.role, "CEO"), eq(schema.roleAssignments.role, "SALES_OPS")) });
   const opsIds = new Set(leaderRoles.filter((r) => r.role === "SALES_OPS").map((r) => r.userId));
@@ -178,7 +181,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
       {/* 3. Was haben wir vereinbart? */}
       {/* Chancen (Etappe 5): je Projekt mehrere, unabhängige Zustände (F02); direkt erfassbar (F08) */}
       <section className="card">
-        <h2 className="font-semibold mb-2">Chancen ({openOpportunities.length} offen)</h2>
+        <h2 className="font-semibold mb-2">Chancen ({openOpportunities.length - wonCount - parkedCount} offen{wonCount ? ` · ${wonCount} beauftragt` : ""}{parkedCount ? ` · ${parkedCount} zurückgestellt` : ""})</h2>
         {opportunities.length === 0 ? <p className="empty">Noch keine Chance. Eine Chance kann direkt erfasst werden – ohne vollständiges Projekt oder Qualifizierung (Fast-Track).</p> : (
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Chance</th><th>Wofür</th><th>Status</th><th>Verantwortlich</th><th>Bestätigt</th><th>Geändert</th></tr></thead>

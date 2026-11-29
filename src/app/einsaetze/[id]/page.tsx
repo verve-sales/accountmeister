@@ -139,7 +139,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           <span>{e.freelancerId ? <>Freelancer: <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link></> : <>Besetzt mit: {e.freelancerName}</>}</span>
           <span>Betreuung: {e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</span>
           {e.mocoProjectId && <span className="muted text-xs">aus Moco (Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}) – Laufzeit und Zuweisung führt Moco</span>}
-          <span>Laufzeit: {fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? `${fmtDate(e.plannedEnd)}${e.daysToEnd !== null ? ` (${e.daysToEnd} Tage)` : ""}` : "offen"}</span>
+          <span>Laufzeit: {fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? `${fmtDate(e.plannedEnd)}${e.daysToEnd !== null ? ` · ${e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}` : ""}` : "offen"}</span>
           {e.orderReference && <span>Bestellnummer: <strong>{e.orderReference}</strong></span>}
           {!final && (a.manage || a.care) && (
             <details className="inline-block">
@@ -197,7 +197,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
       </div>
       <Feedback params={sp} />
 
-      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
+      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length || null }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
       <TabPanel tab="ueberblick" initial={initialTab}>
       {/* Überblick */}
       <section className="card" id="stammdaten">

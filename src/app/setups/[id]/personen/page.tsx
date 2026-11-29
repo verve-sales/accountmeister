@@ -385,7 +385,7 @@ export default async function PersonenPage({ params, searchParams }: { params: P
           </table></div>
         )}
       </section>
-      <p className="muted text-sm">Die grafische Beziehungskarte folgt; die Tabelle ist die gleichwertige Darstellung <TechRef>Briefing 8.4</TechRef>. {personName.size} Personen bekannt.</p>
+      <p className="muted text-sm">Die grafische Beziehungskarte folgt; die Tabelle ist die gleichwertige Darstellung <TechRef>Briefing 8.4</TechRef>. {personName.size === 1 ? "1 Person" : `${personName.size} Personen`} bekannt.</p>
     </div>
   );
 }

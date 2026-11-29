@@ -82,7 +82,7 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
               {g.level && <span className="muted text-sm font-normal"> · {levelLabel[g.level]}</span>}
               <span className="muted text-sm font-normal"> · {pl(g.accounts.length, "Kunde", "Kunden")} · {g.accounts.filter((a) => a.prep).length} vorbereitet</span>
             </h2>
-            {g.userId === null && <p className="text-sm" style={{ color: COLOR.GELB }}>Diese Bestandskunden haben noch keine Kundenverantwortung (Verwaltung → Rolle zuweisen → Principal mit Stufe und Kunde).</p>}
+            {g.userId === null && <p className="text-sm" style={{ color: COLOR.GELB }}>Diese Bestandskunden haben noch keine Kundenverantwortung – {actor.roles.has("ADMIN") ? <Link href="/verwaltung#rollen">in der Verwaltung die Rolle Principal mit Stufe und Kunde zuweisen</Link> : "die Rolle Principal mit Stufe und Kunde vergibt die Administration (Verwaltung → Rolle zuweisen)"}.</p>}
             {attention.map((a) => (
               <article key={a.accountId} id={`k-${a.accountId}`} className="p-3" style={{ border: "1px solid var(--border)", borderLeft: `4px solid ${COLOR[a.ampel]}`, borderRadius: 8 }}>
                 <div className="flex items-start gap-3">

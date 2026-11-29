@@ -6,7 +6,7 @@ import { db, schema } from "@/db/client";
  * Hintergrunddienst täglich einen). Verglichen wird mit dem Stand vor sieben Tagen; gibt es den noch nicht, mit dem
  * ältesten vorhandenen (mindestens von gestern). Ohne Vergleichsstand zeigen die Kacheln keinen Trend.
  */
-const KEYS = ["persons", "heads", "endingUndecided", "pipelinePerDay", "pipelineCount", "red", "yellow", "teamOverdue", "revenueMonth", "expiringMonth", "pipelineWeighted"] as const;
+const KEYS = ["persons", "heads", "endingUndecided", "pipelinePerDay", "pipelineCount", "red", "yellow", "teamOverdue", "revenueMonth", "expiringMonth", "revenueRunning", "pipelineNet", "pipelineWeightedNet", "pipelineWeighted"] as const;
 
 async function merge(workspaceId: string, day: string, add: Record<string, number | null>): Promise<void> {
   const row = await db.query.kpiSnapshots.findFirst({ where: and(eq(schema.kpiSnapshots.workspaceId, workspaceId), eq(schema.kpiSnapshots.day, day)) });

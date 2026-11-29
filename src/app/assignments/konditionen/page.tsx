@@ -39,24 +39,20 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
       <section className="card" style={{ overflowX: "auto" }}>
         {rows.length === 0 ? <p className="empty">Keine Einsätze.</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Person</th><th>Kunde · Rolle</th><th>Laufzeit</th><th>Stand</th><th style={{ textAlign: "right" }}>VK</th><th style={{ textAlign: "right" }}>EK</th><th style={{ textAlign: "right" }}>Spanne</th><th>Umfang</th><th>Bestellung</th><th>Angebot</th><th>Vertrag</th><th>Moco</th></tr></thead>
+            <thead><tr><th>Person · Moco</th><th>Kunde · Rolle</th><th>Laufzeit · Umfang</th><th>Stand</th><th style={{ textAlign: "right" }}>VK</th><th style={{ textAlign: "right" }}>EK · Spanne</th><th title="Bestellnummer, darunter die Angebotsnummer">Bestellung</th><th>Vertrag</th></tr></thead>
             <tbody>
               {rows.map((e) => {
                 const margin = e.vk && e.ek && Number(e.vk) > 0 ? Math.round(((Number(e.vk) - Number(e.ek)) / Number(e.vk)) * 100) : null;
                 return (
                   <tr key={e.id}>
-                    <td><Link href={`/einsaetze/${e.id}`}><strong>{e.person}</strong></Link>{e.kind === "INTERN" ? <span className="muted text-xs"> intern</span> : null}</td>
+                    <td><Link href={`/einsaetze/${e.id}`}><strong>{e.person}</strong></Link>{e.kind === "INTERN" ? <span className="muted text-xs"> intern</span> : null}{e.mocoProjectId ? <div className="muted text-xs">Moco {e.mocoProjectId}</div> : null}</td>
                     <td>{e.accountName}<div className="muted text-xs">{titleWithoutPerson(e.title, e.person)}</div></td>
-                    <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}{e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}</td>
+                    <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}{e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}{e.scope ? <div className="muted text-xs">{e.scope}</div> : null}</td>
                     <td style={{ whiteSpace: "nowrap" }}><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: ASG_COLOR[e.state], marginRight: 5 }} />{asgStateLabel[e.state]}{e.renewalTo ? <div className="muted text-xs">bis {fmtDate(e.renewalTo)}</div> : null}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{eur(e.vk, e.rateUnit)}{mayCorrect && <div><Link href={`/einsaetze/${e.id}?korrektur=1#korrektur`} className="text-xs" title="Status, Laufzeit und Satz direkt richtigstellen">korrigieren</Link></div>}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}</td>
-                    <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{margin !== null ? `${margin} %` : <span className="muted">–</span>}</td>
-                    <td className="muted">{e.scope ?? "–"}</td>
-                    <td>{e.orderReference ?? <span style={{ color: "#b7791f" }}>fehlt</span>}</td>
-                    <td className="muted">{e.offerNumber ?? "–"}</td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}{margin !== null ? <div className="muted text-xs">Spanne {margin} %</div> : null}</td>
+                    <td>{e.orderReference ?? <span style={{ color: "#b7791f" }}>fehlt</span>}{e.offerNumber ? <div className="muted text-xs">Angebot {e.offerNumber}</div> : null}</td>
                     <td>{e.kind === "INTERN" ? <span className="muted">entfällt</span> : e.contract ? <span style={{ color: e.contract === "UNTERSCHRIEBEN" ? "#2f7d32" : "#b7791f" }}>{contractLabel[e.contract] ?? e.contract}</span> : <span style={{ color: "var(--danger)" }}>fehlt</span>}</td>
-                    <td className="muted">{e.mocoProjectId ?? "–"}</td>
                   </tr>
                 );
               })}

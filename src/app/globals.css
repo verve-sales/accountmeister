@@ -700,3 +700,6 @@ main.page details:has(> form, > div > form):not(:has(table)):not(.card):not(.row
 /* e86: Heute-Linie liegt hinter den Balken (schneidet keine Beschriftung), Balken leicht durchscheinend an der Linie */
 .tl-today { z-index: 0; }
 .tl-bar { z-index: 1; }
+
+/* e88: das Seitenblatt nennt den Ausweg beim Namen */
+details[data-sheet][open] > summary::after { content: "Abbrechen ✕"; font-size: .8rem; }

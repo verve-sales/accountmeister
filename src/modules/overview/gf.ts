@@ -36,7 +36,7 @@ export type GfOverview = {
   windowDays: number;
   /** e65: Köpfe je Woche – 12 Wochen zurück (aus Start/Ende der Einsätze) und 12 Wochen voraus (geplante Enden) */
   headsTrend: { date: string; value: number; future: boolean }[];
-  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; plannedMonth?: number | null; pipelineWeighted?: number };
+  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; plannedMonth?: number | null; pipelineRunning?: number; revenueRunning?: number | null; pipelineNet?: number; pipelineWeightedNet?: number; pipelineWeighted?: number };
   expiring: GfExpiring[];
   customers: GfCustomer[];
   /** e66: gefährdete Kunden ohne laufenden Einsatz – stehen nicht in der Kundenrunde, sollen aber nicht fehlen */
@@ -199,8 +199,10 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       heads,
       persons,
       endingUndecided: expiring.filter((e) => !e.decided).length,
-      pipelinePerDay: pipeline.reduce((s, p) => s + (p.vkPerDay ?? 0), 0),
-      pipelineCount: pipeline.length,
+      // e88: Chancen, deren Einsatz schon läuft, stehen bereits im laufenden Umsatz – nicht noch einmal als Pipeline zählen
+      pipelinePerDay: pipeline.filter((p) => !p.stageLag).reduce((s, p) => s + (p.vkPerDay ?? 0), 0),
+      pipelineCount: pipeline.filter((p) => !p.stageLag).length,
+      pipelineRunning: pipeline.filter((p) => p.stageLag).length,
       red: customers.filter((c) => c.ampel === "ROT").length,
       yellow: customers.filter((c) => c.ampel === "GELB").length,
       teamOverdue: team.reduce((s, t) => s + t.overdue, 0),
@@ -216,7 +218,11 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     team,
   };
   // e82: gewichtete Pipeline, Umsatz-Ausblick über sechs Monate, Soll-Ist und Verlauf
-  result.kpis.pipelineWeighted = Math.round(pipeline.reduce((sum, p) => sum + (p.vkPerDay ?? 0) * (STAGE_WEIGHT[p.status] ?? 0), 0));
+  result.kpis.pipelineWeighted = Math.round(pipeline.filter((p) => !p.stageLag).reduce((sum, p) => sum + (p.vkPerDay ?? 0) * (STAGE_WEIGHT[p.status] ?? 0), 0));
+  // neue Schlüssel für Trend und Verlauf: die Zählweise hat sich geändert (e86/e88), alte Tagesstände wären nicht vergleichbar
+  result.kpis.revenueRunning = result.kpis.revenueMonth;
+  result.kpis.pipelineNet = result.kpis.pipelinePerDay;
+  result.kpis.pipelineWeightedNet = result.kpis.pipelineWeighted;
   const rates = await engagementRates(engs.items.map((e) => e.id));
   const undecided = new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId));
   const posByOpp = new Map<string, { start: string | null; end: string | null }>();
@@ -241,7 +247,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       const w = STAGE_WEIGHT[p.status] ?? 0;
       const span = posByOpp.get(p.opportunityId);
       const start = span?.start ?? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
-      if (!p.vkPerDay || start > to || (span?.end && span.end < from)) continue;
+      if (p.stageLag || !p.vkPerDay || start > to || (span?.end && span.end < from)) continue;
       weighted += p.vkPerDay * DAYS_PER_MONTH * w;
     }
     return { month: from.slice(0, 7), secured: Math.round(secured), open: Math.round(open), weighted: Math.round(weighted) };

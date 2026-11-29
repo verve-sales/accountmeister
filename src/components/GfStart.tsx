@@ -41,8 +41,8 @@ export function GfKpis({ o }: { o: GfOverview }) {
     <section className="kpi-row" aria-label="Kennzahlen">
       <KpiTile value={k.persons} label={<>Köpfe im Einsatz<span className="muted"> · {k.heads} Einsätze</span>{t("persons", true)}<Sparkline values={o.headsTrend.map((p) => p.value)} futureFrom={13} /></>} href="#koepfe" />
       <Kpi value={k.endingUndecided} label={`enden in ${EXPIRY_WINDOW_LABEL}, offen`} href="#laeuft-aus" warn={k.endingUndecided > 0} trend={t("endingUndecided", false)} />
-      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueMonth", true, true)} />}
-      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}`} href="#pipeline" trend={t("pipelinePerDay", true, true, 20)} />
+      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueRunning", true, true)} />}
+      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, 20)} />
       <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span></>} label={`Kunden mit Handlungsbedarf · ${k.yellow} beobachten`} href="#kunden" warn={k.red > 0} trend={t("red", false)} />
       <Kpi value={k.teamOverdue} label="überfällig im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
@@ -120,7 +120,7 @@ export function GfPipeline({ o }: { o: GfOverview }) {
     <section className="card" id="pipeline">
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="font-semibold">Pipeline ({o.pipeline.length})</h2>
-        <span className="muted text-xs">sortiert nach „hängt am längsten“ · VK/Tag = Verkaufssatz × Köpfe{o.kpis.pipelinePerDay ? ` · zusammen ${eur(o.kpis.pipelinePerDay)}/Tag ≈ ${eur(o.kpis.pipelinePerDay * DAYS_PER_MONTH)}/Monat bei ${DAYS_PER_MONTH} Tagen` : ""}</span>
+        <span className="muted text-xs">sortiert nach „hängt am längsten“ · VK/Tag = Verkaufssatz × Köpfe{o.kpis.pipelinePerDay ? ` · zusammen ${eur(o.kpis.pipelinePerDay)}/Tag ≈ ${eur(o.kpis.pipelinePerDay * DAYS_PER_MONTH)}/Monat bei ${DAYS_PER_MONTH} Tagen` : ""}{o.kpis.pipelineRunning ? ` · ohne ${o.kpis.pipelineRunning} Chancen mit laufendem Einsatz (stehen schon im Umsatz)` : ""}</span>
       </div>
       {o.pipeline.length > 0 && (
         <div className="mt-2 mb-3">
@@ -217,7 +217,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
   const max = Math.max(1, t.revenueMonth ?? 0, ...out.map((m) => m.secured + m.open + m.weighted));
   const pct = (n: number) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
   const mon = (ym: string) => ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"][Number(ym.slice(5, 7)) - 1] + " " + ym.slice(2, 4);
-  const hist = (o.history ?? []).filter((h) => h.values.revenueMonth != null || h.values.persons != null);
+  const hist = (o.history ?? []).filter((h) => h.values.revenueRunning != null || h.values.persons != null);
   const series = (key: string) => hist.map((h) => h.values[key]).filter((v): v is number => v != null);
   const sollIst = [
     { label: "Umsatz je Monat (laufend)", ist: k.revenueMonth, soll: t.revenueMonth, money: true },
@@ -276,7 +276,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
       <h3 className="font-medium text-sm mt-4 mb-1">Verlauf der letzten zwölf Wochen</h3>
       {hist.length < 2 ? <p className="muted text-sm">Der Verlauf entsteht aus den täglichen Ständen – ab dem zweiten Tag erscheint hier die Linie für Umsatz, gewichtete Pipeline und Köpfe.</p> : (
         <div className="grid sm:grid-cols-3 gap-4 text-sm">
-          {[{ key: "revenueMonth", label: "Umsatz je Monat", money: true, f: 1 }, { key: "pipelineWeighted", label: "Pipeline gewichtet je Monat", money: true, f: 20 }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
+          {[{ key: "revenueRunning", label: "Umsatz je Monat", money: true, f: 1 }, { key: "pipelineWeightedNet", label: "Pipeline gewichtet je Monat", money: true, f: 20 }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
             const v = series(c.key).map((n) => n * c.f);
             if (v.length < 2) return <div key={c.key}><div className="muted">{c.label}</div><div className="muted text-xs">noch zu wenig Stände</div></div>;
             const d = v[v.length - 1]! - v[0]!;
