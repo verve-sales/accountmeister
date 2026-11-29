@@ -2,6 +2,7 @@ import { titleWithoutPerson } from "@/lib/labels";
 import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { pl } from "@/lib/labels";
 import Link from "next/link";
+import { canLeadDevelopment } from "@/modules/development/service";
 import { Term } from "@/components/Term";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -20,7 +21,8 @@ import { Status } from "@/components/Status";
 import { orgTypeLabel } from "@/lib/labels";
 import { hasRoleForAccountWrite } from "@/modules/identity/authz";
 import { accountStatusLabel, fmtDate, setupStatusLabel, visibilityLabel, contributionLabel, opportunityStatusLabel } from "@/lib/labels";
-import { createInitiativeAction, createSetupAction, linkChanceInitiativeAction, setAccountFlagsAction, setAccountKeysAction, setAccountOrgTypeAction } from "../../actions";
+import { PendingButton } from "@/components/PendingButton";
+import { proposeDevelopmentAction, createInitiativeAction, createSetupAction, linkChanceInitiativeAction, setAccountFlagsAction, setAccountKeysAction, setAccountOrgTypeAction } from "../../actions";
 import { suggestedDomains } from "@/modules/accounts/keys";
 import { accountKindLabel, accountKinds, canSeeRound, responsibles } from "@/modules/rounds/service";
 import { levelLabel } from "@/modules/principals/service";
@@ -147,6 +149,12 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </>
           )}
         </span>
+        {canLeadDevelopment(actor, account.id) && (
+          <form action={proposeDevelopmentAction} data-inline>
+            <input type="hidden" name="accountId" value={account.id} />
+            <PendingButton className="btn btn-secondary btn-small" busy="Lese das Lagebild …">Entwicklungsplan vorschlagen (KI)</PendingButton>
+          </form>
+        )}
         {mayDelete && <Link href={`/kunden/${account.id}/loeschen`} className="muted text-sm ml-auto">Kunde archivieren oder löschen</Link>}
       </div>
       {account.orgType === "SONSTIGE" && !ro && (hasRoleForAccountWrite(actor, account) || actor.roles.has("CEO")) && (

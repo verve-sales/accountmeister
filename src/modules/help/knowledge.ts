@@ -65,6 +65,15 @@ Die Kundenrunde (alle zwei Wochen) zeigt je Kundenverantwortlichem seine Bestand
 Vier-Augen bei Account Leads: Eine Verlängerung mit geänderten Konditionen geht bei einem Account-Lead-Kunden zur Freigabe an die Geschäftsführung; unveränderte Konditionen werden direkt bestätigt.`,
   },
   {
+    id: "kundenentwicklung",
+    title: "Kundenentwicklung: KI-Vorschläge anstoßen, prüfen und dem BD zuweisen",
+    where: "Steuerung → Kundenentwicklung (KI) · Kunde → „Entwicklungsplan vorschlagen (KI)“ · Meine BDs → „Vorschläge für … (KI)“",
+    keywords: ["kundenentwicklung", "entwicklungsplan", "ki vorschlag", "vorschlaege", "zuweisen", "principal", "accountentwicklung", "coaching", "lernen", "trefferquote", "verwerfen"],
+    body: `Principal und Geschäftsführung stoßen Vorschläge an – für einen Kunden oder für alle Kunden eines BD. Die KI liest das Lagebild (auslaufende Einsätze, Verlängerungen, hängende Chancen, Kontaktpausen, Health-Check, Ausbau) und schlägt die wirksamsten Züge vor, jeden mit Begründung und Beleg aus den Daten.
+Du prüfst jeden Zug: Text ändern, BD und Fälligkeit wählen, „Zuweisen“ – dann hat der BD eine Aufgabe mit dem Vermerk, von wem und warum. Oder „Verwerfen“ mit Grund. Die KI vergibt nie selbst Aufgaben.
+Die Anwendung lernt daraus: Was zugewiesen und erledigt wird, kommt künftig früher; Arten von Vorschlägen, die meist verworfen werden, kommen seltener, und die Gründe gehen an die KI. Unten auf der Seite steht, was aus den Vorschlägen wurde. Gezählt werden Vorschläge, nicht Personen. Ist die KI aus, entstehen die Vorschläge regelbasiert aus demselben Lagebild.`,
+  },
+  {
     id: "einsatz-korrigieren",
     title: "Einsatz korrigieren: falscher Status, falsche Laufzeit, falscher Tages- oder Stundensatz",
     where: "Einsatz → Schaltfläche „Einsatz korrigieren“ im Kopf · Einsätze → Laufzeiten & Konditionen → „korrigieren“ unter dem VK",

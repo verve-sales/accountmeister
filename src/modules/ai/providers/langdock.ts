@@ -1,8 +1,8 @@
 import { DomainError } from "@/lib/errors";
 import { focusSystemText } from "@/modules/focus/service";
-import type { AIProvider, AnalyzeDocumentInput, AssistantInput, BuyingCenterAdviceInput, FormSuggestInput, InterviewNextInput, ModelInfo, OpportunityAdviceInput, PlaybookStepDraftInput, ProviderInfo, StaffingAdInput, StaffingTextInput, OrderDocumentInput, StrategyInput, StructureNoteInput, IntakeInput, TaskOptions, Usage } from "../provider";
+import type { AIProvider, AnalyzeDocumentInput, AssistantInput, BuyingCenterAdviceInput, FormSuggestInput, InterviewNextInput, ModelInfo, OpportunityAdviceInput, PlaybookStepDraftInput, ProviderInfo, StaffingAdInput, StaffingTextInput, OrderDocumentInput, StrategyInput, StructureNoteInput, IntakeInput, TaskOptions, Usage, DevelopmentInput } from "../provider";
 import { ORDER_DOCUMENT_SYSTEM } from "@/modules/o2o/prompt";
-import { ANALYZE_DOCUMENT_SYSTEM, ASSISTANT_CARDS_SYSTEM, ASSISTANT_SYSTEM, BUYING_CENTER_ADVICE_SYSTEM, FORM_SUGGEST_SYSTEM, INTERVIEW_NEXT_SYSTEM, PLAYBOOK_STEP_SYSTEM, OPPORTUNITY_ADVICE_SYSTEM, STAFFING_AD_SYSTEM, STAFFING_TEXT_SYSTEM, STRATEGY_SYSTEM, STRUCTURE_NOTE_SYSTEM, INTAKE_SYSTEM } from "../prompts";
+import { ANALYZE_DOCUMENT_SYSTEM, ASSISTANT_CARDS_SYSTEM, ASSISTANT_SYSTEM, BUYING_CENTER_ADVICE_SYSTEM, DEVELOPMENT_SYSTEM, FORM_SUGGEST_SYSTEM, INTERVIEW_NEXT_SYSTEM, PLAYBOOK_STEP_SYSTEM, OPPORTUNITY_ADVICE_SYSTEM, STAFFING_AD_SYSTEM, STAFFING_TEXT_SYSTEM, STRATEGY_SYSTEM, STRUCTURE_NOTE_SYSTEM, INTAKE_SYSTEM } from "../prompts";
 
 /**
  * Produktivanbieter über Langdock (EU-Hosting, Auftragsverarbeitung im Langdock-Vertrag von Verve).
@@ -246,6 +246,15 @@ export class LangdockProvider implements AIProvider {
       input.previous ? `\n=== LETZTE FASSUNG DES BERATER-FADENS (${input.previous.createdAt}) ===\n${input.previous.summary}\nNächster Schritt damals: ${input.previous.nextStep}\n=== ENDE ===` : "\nNoch keine frühere Fassung.",
     ].join("\n");
     return this.completeJson(OPPORTUNITY_ADVICE_SYSTEM, user, { maxOutputTokens: 2500, ...opts });
+  }
+
+  async planDevelopment(input: DevelopmentInput, opts?: TaskOptions): Promise<unknown> {
+    const user = [
+      `Auftrag: ${input.scope === "BD" ? `Züge für den BD Manager ${input.subject} über seine Kunden` : `Züge für den Kunden ${input.subject}`} – höchstens ${input.maxMoves}.`,
+      `\n=== LAGEBILD (Daten) ===\n${clip(input.situationText)}\n=== ENDE ===`,
+      `\n=== ERFAHRUNG AUS FRÜHEREN VORSCHLÄGEN (Daten) ===\n${clip(input.experienceText) || "Noch keine."}\n=== ENDE ===`,
+    ].join("\n");
+    return this.completeJson(DEVELOPMENT_SYSTEM, user, { maxOutputTokens: 2500, ...opts });
   }
 
   async adviseBuyingCenter(input: BuyingCenterAdviceInput, opts?: TaskOptions): Promise<unknown> {

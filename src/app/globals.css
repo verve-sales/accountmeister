@@ -703,3 +703,6 @@ main.page details:has(> form, > div > form):not(:has(table)):not(.card):not(.row
 
 /* e88: das Seitenblatt nennt den Ausweg beim Namen */
 details[data-sheet][open] > summary::after { content: "Abbrechen ✕"; font-size: .8rem; }
+
+/* e89: Vorschlag zur Kundenentwicklung – eine Karte je Zug */
+.dev-move { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; padding: .75rem .9rem; background: var(--surface); }

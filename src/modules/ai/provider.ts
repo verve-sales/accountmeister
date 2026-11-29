@@ -79,6 +79,13 @@ export type StrategyInput = {
 export type OpportunityAdviceInput = StrategyInput;
 
 /**
+ * Kundenentwicklung (e89): Lagebild eines Kunden oder aller Kunden eines BD als nummerierte Zeilen ([K1|KATEGORIE] …),
+ * dazu die Erfahrung aus früheren Vorschlägen (was zugewiesen, verworfen, erledigt wurde). Antwort: priorisierte Züge,
+ * jeder mit Verweis auf die Zeilen, auf die er sich stützt.
+ */
+export type DevelopmentInput = { scope: "KUNDE" | "BD"; subject: string; situationText: string; experienceText: string; maxMoves: number };
+
+/**
  * Buying-Center-Berater (Etappe 17): identische Form wie der Chancen-Berater, aber ohne nextStep – hier geht es
  * um die sechs Entscheidungsrollen dieser einen Chance, nicht um den nächsten großen Schritt zur Konvertierung.
  */
@@ -162,6 +169,8 @@ export interface AIProvider {
   strategize?(input: StrategyInput, opts?: TaskOptions): Promise<unknown>;
   /** Chancen-Berater-Vorschlag (Etappe 15): nächste Schritte zur Konvertierung genau einer Chance – optional. */
   adviseOpportunity?(input: OpportunityAdviceInput, opts?: TaskOptions): Promise<unknown>;
+  /** Kundenentwicklung (e89): Züge für einen Kunden oder einen BD aus Lagebild und Erfahrung – optional. */
+  planDevelopment?(input: DevelopmentInput, opts?: TaskOptions): Promise<unknown>;
   /** Buying-Center-Berater (Etappe 17): geht die sechs Entscheidungsrollen einer Chance durch – optional. */
   adviseBuyingCenter?(input: BuyingCenterAdviceInput, opts?: TaskOptions): Promise<unknown>;
   /** Schritt-Assistent (Etappe 20b): Mail, Leitfaden, Metriken, Fragen … für einen Vorgehensschritt – optional. */

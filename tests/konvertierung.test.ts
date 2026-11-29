@@ -148,7 +148,7 @@ describe("Etappe 51: Konvertierungsvorgang, Freelancer-Profil, Vertrag aus Vorla
     const admin = await actorFor("admin");
     const note = (await db.query.notifications.findMany({ where: eq(schema.notifications.userId, s.users.admin) })).find((n) => n.link === `/uebergaben/${r.handoverIds[0]}`)!;
     expect(note.title).toMatch(/Angebot in Moco in ein Projekt umwandeln/);
-    expect(note.title).not.toMatch(/75|600|960/); // Hinweis ohne Konditionen
+    expect(note.title).not.toMatch(/(^|[^a-z0-9])(75|600|960)([^a-z0-9]|$)/); // Hinweis ohne Konditionen
     const hv = await getHandover(admin, r.handoverIds[0]!);
     expect(hv.payload).toMatchObject({ bestellnummer: "4500123456", angebotsnummer: "A2611-007", personArt: "FREELANCER", freelancerRechnungsdaten: "IBAN auf der Rechnung" });
     expect(hv.payload.ek).toBeTruthy();

@@ -421,6 +421,20 @@
       "when": 1795803527057,
       "tag": "0059_bestellnummer_entwurf",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795971011578,
+      "tag": "0060_ai_moves",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795971036352,
+      "tag": "0061_ai_moves_fk",
+      "breakpoints": true
     }
   ]
 }

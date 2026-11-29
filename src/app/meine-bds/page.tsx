@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { PendingButton } from "@/components/PendingButton";
+import { canLeadDevelopment } from "@/modules/development/service";
+import { proposeDevelopmentAction } from "../actions";
 import { pl } from "@/lib/labels";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -15,6 +18,7 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
   if (!actor) redirect("/anmelden");
   if (!canBrowsePortfolio(actor)) notFound();
   const { byBd, rows } = await buildPortfolio(actor);
+  const mayLead = canLeadDevelopment(actor);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -25,7 +29,7 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
       {byBd.length === 0 && <p className="card muted text-sm">Keine zugeordneten Kunden.</p>}
       {byBd.map((g) => (
         <section key={g.bdName} className="card">
-          <h2 className="font-semibold mb-2">{g.bdName} <span className="muted text-sm font-normal">· {pl(g.rows.length, "Kunde", "Kunden")} · {g.rows.reduce((n, r) => n + r.runningEngagements, 0)} laufende Einsätze · {g.rows.reduce((n, r) => n + r.chancesInWork + r.chancesAnticipated, 0)} offene Chancen{g.rows.some((r) => r.chancesAnticipated) ? ` (davon ${g.rows.reduce((n, r) => n + r.chancesAnticipated, 0)} antizipiert)` : ""}</span></h2>
+          <div className="flex flex-wrap items-baseline gap-3 mb-2"><h2 className="font-semibold">{g.bdName} <span className="muted text-sm font-normal">· {pl(g.rows.length, "Kunde", "Kunden")} · {g.rows.reduce((n, r) => n + r.runningEngagements, 0)} laufende Einsätze · {g.rows.reduce((n, r) => n + r.chancesInWork + r.chancesAnticipated, 0)} offene Chancen{g.rows.some((r) => r.chancesAnticipated) ? ` (davon ${g.rows.reduce((n, r) => n + r.chancesAnticipated, 0)} antizipiert)` : ""}</span></h2>{mayLead && g.bdUserId && <form action={proposeDevelopmentAction} className="ml-auto" data-inline><input type="hidden" name="bdUserId" value={g.bdUserId} /><PendingButton className="btn btn-secondary btn-small" busy="Lese das Lagebild …">Vorschläge für {g.bdName.replace(/ \(.*\)$/, "")} (KI)</PendingButton></form>}</div>
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Kunde</th><th>Team</th><th>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th><th>Offen</th><th>Ampel</th></tr></thead>
             <tbody>

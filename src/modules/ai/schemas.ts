@@ -357,6 +357,21 @@ export const strategyProposalSchema = z.object({
 });
 export type StrategyProposal = z.infer<typeof strategyProposalSchema>;
 
+/** e89: Vorschläge zur Kundenentwicklung – jeder Zug verweist auf Zeilen des Lagebilds (refs), sonst wird er verworfen. */
+export const developmentCategories = ["VERLAENGERUNG", "ANSPRECHPARTNER", "CHANCE", "PIPELINE_PFLEGE", "KONTAKT", "HEALTH", "AUSBAU", "SONSTIGES"] as const;
+export type DevelopmentCategory = (typeof developmentCategories)[number];
+export const developmentProposalSchema = z.object({
+  summary: z.string().trim().min(5).max(1200),
+  moves: z.array(z.object({
+    title: z.string().trim().min(5).max(200),
+    why: z.string().trim().max(600).default(""),
+    category: z.enum(developmentCategories).default("SONSTIGES"),
+    refs: z.array(z.string().trim().min(2).max(8)).min(1).max(4),
+    dueInDays: z.coerce.number().int().min(0).max(90).default(7),
+  })).max(12).default([]),
+});
+export type DevelopmentProposal = z.infer<typeof developmentProposalSchema>;
+
 export const formKinds = ["VORHABEN", "SETUP", "CHANCE", "MEDDPICC"] as const;
 export type FormKind = (typeof formKinds)[number];
 

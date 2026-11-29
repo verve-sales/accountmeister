@@ -331,7 +331,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <section className="card" id="im-blick" aria-label="Bei deinen BDs im Blick">
           <div className="flex flex-wrap items-baseline gap-3">
             <h2 className="font-semibold">Bei deinen BDs im Blick</h2>
-            {canBrowsePortfolio(actor) && <Link href="/meine-bds" className="text-sm ml-auto">Kunden je BD durchgehen</Link>}
+            <span className="ml-auto flex flex-wrap gap-4 text-sm">{(actor.roles.has("CEO") || actor.roles.has("PRINCIPAL")) && <Link href="/entwicklung">Vorschläge der KI für deine BDs</Link>}{canBrowsePortfolio(actor) && <Link href="/meine-bds">Kunden je BD durchgehen</Link>}</span>
           </div>
           {teamRenewals.length + atRisk.length + quiet.length === 0 ? (<p className="empty">Keine offenen Verlängerungen bei den BDs, kein gefährdeter Kunde, überall Bewegung in den letzten 14 Tagen.</p>
           ) : (

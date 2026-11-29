@@ -2722,3 +2722,37 @@ export const orderCaseDocuments = pgTable(
   },
   (t) => [primaryKey({ columns: [t.caseId, t.documentId] })],
 );
+
+/**
+ * e89: KI-Vorschläge zur Kundenentwicklung mit ihrem Schicksal. Ein Principal oder die Geschäftsführung stößt für
+ * einen Kunden oder einen BD Vorschläge an (batchId), prüft sie und weist sie als Aufgabe zu oder verwirft sie mit
+ * Grund. Aus zugewiesen/verworfen und dem Ausgang der Aufgabe entsteht die Erfahrung, die der nächste Vorschlag mitbekommt.
+ */
+export const aiMoves = pgTable(
+  "ai_moves",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    batchId: text("batch_id").notNull(),
+    origin: text("origin").notNull(), // KUNDE | BD
+    accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    setupId: text("setup_id").references(() => projectSetups.id, { onDelete: "set null" }),
+    forUserId: text("for_user_id").references(() => users.id),
+    category: text("category").notNull(),
+    title: text("title").notNull(),
+    why: text("why").notNull().default(""),
+    evidence: text("evidence").notNull().default(""),
+    dueDate: date("due_date"),
+    status: text("status").notNull().default("OFFEN"), // OFFEN | ZUGEWIESEN | VERWORFEN
+    rejectReason: text("reject_reason"),
+    edited: boolean("edited").notNull().default(false),
+    actionId: text("action_id").references(() => actions.id, { onDelete: "set null" }),
+    source: text("source").notNull().default("REGEL"), // KI | REGEL
+    aiJobId: text("ai_job_id"),
+    createdBy: text("created_by").notNull().references(() => users.id),
+    decidedBy: text("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_moves_ws_status_idx").on(t.workspaceId, t.status), index("ai_moves_account_idx").on(t.accountId)],
+);

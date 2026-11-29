@@ -3,6 +3,7 @@ import { extractAccountPage } from "@/modules/assistant/accountPage";
 import { decisionRoleLabel } from "@/lib/labels";
 import type { TaskOptions } from "../provider";
 import type { IntakeInput } from "../provider";
+import type { DevelopmentInput } from "../provider";
 import type { AIProvider, AnalyzeDocumentInput, AssistantInput, BuyingCenterAdviceInput, FormSuggestInput, InterviewNextInput, ProviderInfo, StrategyInput, StructureNoteInput } from "../provider";
 import type { AssistantItem, BuyingCenterProposal, FormSuggestion, IntakeProposal, InterviewNext, StrategyProposal, StructuredItem, StructureNoteOutput } from "../schemas";
 import { ruleBasedStepDrafts, type StepDrafts } from "@/modules/playbooks/drafts";
@@ -502,6 +503,15 @@ export class TestProvider implements AIProvider {
       openQuestions: missing.filter((m) => m.endsWith("?")).slice(0, 3),
     };
     return out;
+  }
+
+  /** Kundenentwicklung (e89): je Lagebild-Zeile „[K1|KATEGORIE] Sachverhalt → Schritt“ ein Zug, in der gegebenen Reihenfolge. */
+  async planDevelopment(input: DevelopmentInput): Promise<unknown> {
+    const rows = input.situationText.split("\n").map((l) => /^\[(K\d+)\|([A-Z_]+)\] (.+?) → (.+)$/.exec(l.trim())).filter((m): m is RegExpExecArray => !!m);
+    return {
+      summary: `Belegt: ${rows.length} Ansatzpunkte bei ${input.subject}.`,
+      moves: rows.slice(0, input.maxMoves).map((m) => ({ title: m[4]!.slice(0, 190), why: m[3]!.slice(0, 500), category: m[2], refs: [m[1]], dueInDays: m[2] === "VERLAENGERUNG" ? 3 : 7 })),
+    };
   }
 
   /** Buying-Center-Berater: aus dem Buying-Center-Stand (Zeilen „Rolle: offen/Hypothese/bestätigt – Personen“) je offener/Hypothese-Rolle einen Hinweis. */

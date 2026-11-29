@@ -17,7 +17,7 @@ const AREA_PREFIX: Record<string, string[]> = {
   Kunden: ["/kunden", "/setups", "/health", "/quellen", "/interviews", "/meine-bds"],
   Pipeline: ["/bedarfe", "/chancen", "/besetzung"],
   Einsätze: ["/einsaetze", "/assignments", "/auftragseingang"],
-  Steuerung: ["/weeklys", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/team", "/ceo"],
+  Steuerung: ["/entwicklung", "/weeklys", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/team", "/ceo"],
   Operations: ["/vertragsbuero", "/sales-ops", "/bereinigung", "/moco"],
   Einrichtung: ["/verwaltung"],
   "Wissen & Werkzeuge": ["/vorgehen", "/artefakte", "/provision", "/hilfe"],

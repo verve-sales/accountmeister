@@ -1742,6 +1742,41 @@ export async function changeConditionsAction(fd: FormData) {
   }, "Neue Konditionen gespeichert – Backoffice und Sales Operations sind informiert.");
 }
 
+/** e89: KI-Vorschläge zur Kundenentwicklung anstoßen – für einen Kunden oder alle Kunden eines BD. */
+export async function proposeDevelopmentAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/entwicklung"), async (actor) => {
+    const { proposeDevelopment } = await import("@/modules/development/service");
+    const r = await proposeDevelopment(actor, { accountId: data.accountId || undefined, bdUserId: data.bdUserId || undefined });
+    throw new PendingInfo(r.created ? `${r.created} ${r.created === 1 ? "Vorschlag" : "Vorschläge"} zum Prüfen${r.source === "KI" ? " (KI)" : ""}. ${r.note}`.trim() : r.note, "/entwicklung#offen");
+  }, "");
+}
+
+/** e89: einen Vorschlag zuweisen (ggf. geändert) oder mit Grund verwerfen. */
+export async function decideMoveAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/entwicklung#offen", async (actor) => {
+    const { decideMove } = await import("@/modules/development/service");
+    const m = await decideMove(actor, data);
+    throw new PendingInfo(m.status === "ZUGEWIESEN" ? `Zugewiesen: ${m.title.slice(0, 80)}` : "Verworfen – die Begründung fließt in künftige Vorschläge ein.");
+  }, "");
+}
+
+/** e89: alle offenen Vorschläge eines Laufs unverändert zuweisen. */
+export async function assignAllMovesAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/entwicklung#offen", async (actor) => {
+    const { decideMove, developmentOverview } = await import("@/modules/development/service");
+    const open = (await developmentOverview(actor)).open.filter((m) => m.batchId === data.batchId);
+    let ok = 0;
+    const skipped: string[] = [];
+    for (const m of open) {
+      try { await decideMove(actor, { moveId: m.id, decision: "ZUWEISEN" }); ok++; } catch (e) { skipped.push(`${m.title.slice(0, 40)}: ${(e as Error).message.slice(0, 80)}`); }
+    }
+    throw new PendingInfo(`${ok} zugewiesen.${skipped.length ? ` Übersprungen: ${skipped.join(" · ")}` : ""}`);
+  }, "");
+}
+
 /** e85: Schnellkorrektur am Einsatz – Status, Laufzeit und Satz in einem Schritt. */
 export async function correctEngagementAction(fd: FormData) {
   const data = formToObject(fd);
