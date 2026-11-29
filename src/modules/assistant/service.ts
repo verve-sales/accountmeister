@@ -93,7 +93,7 @@ export type OpenPoint = { kind: string; text: string; href: string | null };
 
 /**
  * Offene Punkte – deterministisch aus den Daten, ohne KI: adressierte Vorschläge, überfällige Aktionen, Lücken im
- * Buyingcenter, offene Fragen, Stillstand. Je Kontext gefiltert; Rechte über die bestehenden Regeln.
+ * Buying Center, offene Fragen, Stillstand. Je Kontext gefiltert; Rechte über die bestehenden Regeln.
  */
 export async function computeOpenPoints(actor: Actor, res: Resolved): Promise<OpenPoint[]> {
   const points: OpenPoint[] = [];
@@ -132,7 +132,7 @@ export async function computeOpenPoints(actor: Actor, res: Resolved): Promise<Op
     const staleSetups = await db.query.projectSetups.findMany({ where: and(inArray(schema.projectSetups.id, setupIds), lt(schema.projectSetups.updatedAt, stale), inArray(schema.projectSetups.status, ["ENTWURF", "AKTIV"])), limit: 5 });
     for (const s of staleSetups) points.push({ kind: "STILLSTAND", text: `„${s.name}“ hat seit über zwei Wochen keine Änderung.`, href: `/setups/${s.id}` });
   }
-  // Buyingcenter-Lücken nur im Projekt-Kontext (bewertungsberechtigt)
+  // Buying-Center-Lücken nur im Projekt-Kontext (bewertungsberechtigt)
   if (res.ref.type === "SETUP" && res.ctx) {
     try {
       const bc = await getBuyingCenter(actor, res.ctx.setup.id);

@@ -68,7 +68,7 @@ export async function analyzeOpportunity(actor: Actor, opportunityId: string): P
   if (opp.status === "IN_KLAERUNG" && ageDays > 21) blockers.push(`Seit ${ageDays} Tagen in Klärung – Bestätigung mit Beleg einholen oder zurückstellen.`);
   if (!opp.confirmedAt && opp.status !== "ANTIZIPIERT") missing.push("Chance ist noch nicht bestätigt.");
   if (!opp.roleId && opp.kind !== "AUSSCHREIBUNG") missing.push("Standardrolle noch offen.");
-  if (d.participations.length === 0) missing.push("Buyingcenter: noch keine Rolle erfasst.");
+  if (d.participations.length === 0) missing.push("Buying Center: noch keine Rolle erfasst.");
 
   const openOffers = d.offers.filter((o) => o.status === "VORGESTELLT" || o.status === "RUECKMELDUNG_OFFEN");
   if (openOffers.length) moves.push("Rückmeldung zum vorgestellten Angebot einholen.");

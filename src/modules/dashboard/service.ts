@@ -26,7 +26,7 @@ export const viewDescription: Record<DashboardView, string> = {
   ANKER: "Projekte, in denen ich Kontext beitrage: Rückfragen an mich, Kontaktaufnahmen, die auf mich warten.",
   PRINCIPAL: "Mein Portfolio: Unterstützungsaufträge, Kunden mit Stillstand oder Lücken, Zielbezug.",
   CEO: "Gesamtbild ohne Rohquellen: Stand je Kunde, Ziele, wo es hakt.",
-  SALES_OPS: "Für die BDs vorzubereiten: Vorbereitungsschritte und Unterstützungsaufträge an mich, Kunden mit Lücken (Personen, Buyingcenter, Recherche).",
+  SALES_OPS: "Für die BDs vorzubereiten: Vorbereitungsschritte und Unterstützungsaufträge an mich, Kunden mit Lücken (Personen, Buying Center, Recherche).",
   COACH: "Mitlesen für das Coaching: Stand je Kunde, wo es hakt, was das Team diese Woche tut – ohne Bearbeitung.",
 };
 

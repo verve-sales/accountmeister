@@ -33,7 +33,7 @@ Moco wird im Probelauf nur geplant (Schritte am Vorgang: Lead, Firma, Kontakt �
     where: "Start → „Was gibt es Neues?“ · Eingang (Postfach) · Quelle → „Mit KI (neu) auswerten“",
     keywords: ["was gibt es neues", "mail", "e-mail", "einspielen", "auswerten", "eingang", "ki", "karte", "vorschlag", "neuer kunde", "verlängerung", "signatur", "funktion", "erledigt", "abhaken", "postfach", "neu auswerten"],
     body: `Mail, Mailverlauf, Notiz oder Protokoll einfügen (oder im Eingang aus dem Postfach übernehmen) – Kunde/Projekt steht standardmäßig auf „automatisch erkennen“. Erkannt wird über Absender- und Mailadressen, Domänen, Kunden-, Personen- und Einsatznamen; ist kein Kunde bekannt, schlägt die KI „Neuer Kunde“ vor.
-Die KI bekommt das Lagebild des Kunden mit (Chancen, laufende Einsätze mit Verlängerungsstand, offene Aktionen und Fragen, Personen mit Funktion) und macht daraus Karten: neuer Kunde/Projekt, Person mit Funktion, Bereich, E-Mail und Buyingcenter-Rolle (bestehende Person wird ergänzt), neue Chance, neuer Stand einer bestehenden Chance (bestätigt, abgesagt, zurückgestellt), Verlängerung oder Ende eines Einsatzes, Stimmung zu einem Einsatz (wird Check-in), Besetzung, Freelancer (Pool oder Kandidatur), Aufgabe mit echtem Datum („bis Ende des Monats“ → Datum), „Erledigt“ (offene Aktion/Frage wird abgehakt), offene Frage, Beobachtung.
+Die KI bekommt das Lagebild des Kunden mit (Chancen, laufende Einsätze mit Verlängerungsstand, offene Aktionen und Fragen, Personen mit Funktion) und macht daraus Karten: neuer Kunde/Projekt, Person mit Funktion, Bereich, E-Mail und Buying-Center-Rolle (bestehende Person wird ergänzt), neue Chance, neuer Stand einer bestehenden Chance (bestätigt, abgesagt, zurückgestellt), Verlängerung oder Ende eines Einsatzes, Stimmung zu einem Einsatz (wird Check-in), Besetzung, Freelancer (Pool oder Kandidatur), Aufgabe mit echtem Datum („bis Ende des Monats“ → Datum), „Erledigt“ (offene Aktion/Frage wird abgehakt), offene Frage, Beobachtung.
 Jede Karte zeigt die Textstelle als Beleg und wird mit einem Klick übernommen. Verlängerung: als BD/Principal direkt bestätigt (Einsatzende, Moco, offene Klärung erledigt), sonst als Anstoß an den BD; steht kein Datum im Text, ist „heutiges Ende + 12 Monate“ vorbelegt. Nach „Neuer Kunde“ gehören die übrigen Karten desselben Eingangs automatisch zu diesem Kunden.
 Ablehnen mit Grund lohnt sich: die zuletzt abgelehnten Vorschläge gehen als Hinweis an die KI. Eine schon importierte Mail wird beim erneuten Übernehmen neu ausgewertet; jede Quelle lässt sich über „Mit KI (neu) auswerten“ noch einmal durchlaufen.`,
   },
@@ -63,6 +63,15 @@ Die Gesprächsseite folgt dem Ablauf Lage → Zahlen → offene Entscheidungen �
 Kundenart: Bestandskunde (laufende Einsätze), Prospect (noch nie ein Einsatz), Ex-Kunde (früher Einsätze) ergeben sich automatisch; „Nebengeschäft“ (kleine Serviceaufträge, Durchreiche) wird am Kunden von Hand markiert – nicht in der Kundenrunde, Köpfe zählen nicht für Ziele. Prospects und Ex-Kunden lassen sich „auf das Radar“ setzen.
 Die Kundenrunde (alle zwei Wochen) zeigt je Kundenverantwortlichem seine Bestandskunden: Health-Check, Nachhaltigkeit (Köpfe, Einsätze mit Ende in 90 Tagen, Verlängerungsstand), Interessantes seit der letzten Runde (neue Chancen, KI-Vorschläge, neue Personen). Rot und Gelb stehen oben, Grün wird nur bestätigt; am Ende „Auf dem Radar“. Die Verantwortlichen bestätigen je Kunde vorher (optional mit einem Satz); die Geschäftsführung schließt die Runde ab.
 Vier-Augen bei Account Leads: Eine Verlängerung mit geänderten Konditionen geht bei einem Account-Lead-Kunden zur Freigabe an die Geschäftsführung; unveränderte Konditionen werden direkt bestätigt.`,
+  },
+  {
+    id: "einsatz-korrigieren",
+    title: "Einsatz korrigieren: falscher Status, falsche Laufzeit, falscher Tages- oder Stundensatz",
+    where: "Einsatz → Schaltfläche „Einsatz korrigieren“ im Kopf · Einsätze → Laufzeiten & Konditionen → „korrigieren“ unter dem VK",
+    keywords: ["korrigieren", "korrektur", "falscher status", "falscher satz", "tagessatz", "stundensatz", "vk", "ek", "status aendern", "vertrag", "konditionen", "laufzeit", "anlagefehler"],
+    body: `Für Einsätze, die falsch angelegt wurden: Geschäftsführung, Sales Operations und der Principal am Kunden stellen Status, Start, Ende und den Satz der geltenden Periode in einem Schritt richtig – auch an abgeschlossenen oder abgebrochenen Einsätzen. Der Einkaufssatz erscheint nur für Geschäftsführung und Sales Operations.
+Es ist eine Korrektur, kein Geschäftsvorfall: Es entsteht keine neue Periode und keine Übergabe ans Backoffice, und in Moco wird nichts geändert. Vorher und Nachher stehen im Verlauf des Einsatzes.
+Ändert sich der Satz tatsächlich ab einem Datum, ist „Konditionen ändern“ am Einsatz (Reiter mit den Konditionen) der richtige Weg; neue Bestellungen und Verlängerungen laufen über „Angebot & Bestellung“.`,
   },
   {
     id: "sales-ops",
@@ -165,7 +174,7 @@ Wer darf: die verantwortliche Person der Chance, Projekt-Beteiligte, der zustän
     title: "Die Chance-Seite: Aufbau",
     where: "Chance öffnen (Link aus Kunde, Projekt, Start oder Meine Arbeit)",
     keywords: ["chance seite", "buyingcenter", "meddpicc", "berater", "angebote", "auftrag", "einsatz", "startvoraussetzung", "startbereit", "gestartet", "einzahlt", "rolle hinzufuegen"],
-    body: `Reihenfolge: Fortschrittsbalken mit „Nächster Schritt“ → Block „Chance“ (Status, Bestätigen, Bearbeiten, Zurückstellen) → „Was auf diese Chance einzahlt“ → „Vorgehen“ (Vorgehensmuster; das Startformular ist zugeklappt) → Buyingcenter für diese Chance mit Buying-Center-Berater → Qualifizierungshilfe (MEDDPICC, optional) → Angebote / Profilvorstellungen → Auftrag und Einsatz.
+    body: `Reihenfolge: Fortschrittsbalken mit „Nächster Schritt“ → Block „Chance“ (Status, Bestätigen, Bearbeiten, Zurückstellen) → „Was auf diese Chance einzahlt“ → „Vorgehen“ (Vorgehensmuster; das Startformular ist zugeklappt) → Buying Center für diese Chance mit Buying-Center-Berater → Qualifizierungshilfe (MEDDPICC, optional) → Angebote / Profilvorstellungen → Auftrag und Einsatz.
 Im Auftrag: Startvoraussetzungen erfassen und nachweisen, dann „Startbereit“ und „Gestartet“. Geplantes Ende und Verlängerungsfrist eintragen – daraus entsteht die Verlängerungsregel (siehe Health-Check).`,
   },
   {
@@ -363,7 +372,7 @@ Ideen für Kurzangebote werden als Vorhaben mit Hebel (Verlängern, Ausweiten, V
     title: "Bestehende Account-Seite übernehmen (z. B. aus Notion)",
     where: "Assistent (auf der Kundenseite oder allgemein) → Seite einfügen → „Alle übernehmen“",
     keywords: ["notion", "account seite", "accountseite", "einfuegen", "importieren", "uebernehmen", "alle uebernehmen", "migration", "bestehende seite", "kundenanlage"],
-    body: `Füge eine bestehende Account-Seite (z. B. aus Notion) einfach in den Assistenten ein – bei einem neuen Kunden am besten mit dem Namen in der ersten Zeile („Kunde: …“). Der Assistent schlägt dann Karten vor: Kunde, Verve-Team (BD, Kontaktpate, Berater), jeden Punkt der Kundenagenda, die Stakeholder als Personen (mit Rolle im Buyingcenter, E-Mail und Telefon), den Beschaffungsweg, laufende Einsätze mit Ende (damit greift die Verlängerungsregel), Risiken wie ein Nachbarteam, das sich querstellt, Ideen für Kurzangebote als Hebel und Chance sowie SOS-Fälle. Leere Vorlagenfelder und Umsatzschätzungen übernimmt er nicht. Mit „Alle übernehmen“ legst du alles in der richtigen Reihenfolge an (Kunde zuerst); einzelne Karten kannst du vorher verwerfen.`,
+    body: `Füge eine bestehende Account-Seite (z. B. aus Notion) einfach in den Assistenten ein – bei einem neuen Kunden am besten mit dem Namen in der ersten Zeile („Kunde: …“). Der Assistent schlägt dann Karten vor: Kunde, Verve-Team (BD, Kontaktpate, Berater), jeden Punkt der Kundenagenda, die Stakeholder als Personen (mit Rolle im Buying Center, E-Mail und Telefon), den Beschaffungsweg, laufende Einsätze mit Ende (damit greift die Verlängerungsregel), Risiken wie ein Nachbarteam, das sich querstellt, Ideen für Kurzangebote als Hebel und Chance sowie SOS-Fälle. Leere Vorlagenfelder und Umsatzschätzungen übernimmt er nicht. Mit „Alle übernehmen“ legst du alles in der richtigen Reihenfolge an (Kunde zuerst); einzelne Karten kannst du vorher verwerfen.`,
   },
   {
     id: "provision",
@@ -396,10 +405,10 @@ Principal-/BD-Weeklys und CEO-/Principal-Zielgespräche sind Führungs-Reviews o
   },
   {
     id: "personen",
-    title: "Personen, Buyingcenter und Kontaktwege",
-    where: "Projekt → „Personen & Zugang“; Chance → „Buyingcenter für diese Chance“",
+    title: "Personen, Buying Center und Kontaktwege",
+    where: "Projekt → „Personen & Zugang“; Chance → „Buying Center für diese Chance“",
     keywords: ["person", "personen", "ansprechpartner", "buyingcenter", "buying center", "entscheider", "budget", "haltung", "einfluss", "kontaktweg", "kontakt", "zugang"],
-    body: `Personen gehören zum Kunden; ihre Einschätzung (Entscheidungsrolle, Haltung, Einfluss) gilt je Projekt bzw. je Chance. Unter „Personen & Zugang“ pflegst du Personen, Kontaktwege (wer bei Verve kennt wen) und das Buyingcenter; der Buying-Center-Berater auf der Chance-Seite zeigt Lücken (z. B. keine Budgetverantwortung benannt).`,
+    body: `Personen gehören zum Kunden; ihre Einschätzung (Entscheidungsrolle, Haltung, Einfluss) gilt je Projekt bzw. je Chance. Unter „Personen & Zugang“ pflegst du Personen, Kontaktwege (wer bei Verve kennt wen) und das Buying Center; der Buying-Center-Berater auf der Chance-Seite zeigt Lücken (z. B. keine Budgetverantwortung benannt).`,
   },
   {
     id: "strategie",

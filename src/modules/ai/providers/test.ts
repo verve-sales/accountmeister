@@ -504,7 +504,7 @@ export class TestProvider implements AIProvider {
     return out;
   }
 
-  /** Buying-Center-Berater: aus dem Buyingcenter-Stand (Zeilen „Rolle: offen/Hypothese/bestätigt – Personen“) je offener/Hypothese-Rolle einen Hinweis. */
+  /** Buying-Center-Berater: aus dem Buying-Center-Stand (Zeilen „Rolle: offen/Hypothese/bestätigt – Personen“) je offener/Hypothese-Rolle einen Hinweis. */
   async adviseBuyingCenter(input: BuyingCenterAdviceInput): Promise<BuyingCenterProposal> {
     const lines = input.analysisText.split("\n").map((l) => l.trim()).filter(Boolean);
     const HINT: Record<string, string> = {
@@ -623,7 +623,7 @@ export class TestProvider implements AIProvider {
       evidence = obs || kunde;
       if (!obs) missing.push("Woran macht der Kunde fest, dass ihm etwas fehlt?");
     } else {
-      // MEDDPICC (Etappe 17): aus Bedarfsbeschreibung/Anlass und dem Buyingcenter-Stand dieser Chance.
+      // MEDDPICC (Etappe 17): aus Bedarfsbeschreibung/Anlass und dem Buying-Center-Stand dieser Chance.
       const lines = input.analysisText.split("\n").map((l) => l.trim()).filter(Boolean);
       const pick = (prefix: string) => lines.find((l) => l.startsWith(prefix))?.slice(prefix.length).trim() ?? "";
       const anlass = pick("Anlass:");

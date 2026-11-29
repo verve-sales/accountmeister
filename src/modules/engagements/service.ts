@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db, schema, type Tx } from "@/db/client";
 import { ConflictError, ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
-import type { Actor } from "@/modules/identity/actor";
+import { hasRole, type Actor } from "@/modules/identity/actor";
 import { notify } from "@/modules/notifications/service";
 import { todayIso } from "@/modules/work/calendar";
 import { renewalPingDate, renewalTriggerDate } from "@/modules/health/service";
@@ -384,6 +384,89 @@ export async function changeConditions(actor: Actor, engagementId: string, raw: 
     note: i.note || "",
     supersedesId: cur && cur.validFrom >= i.validFrom ? cur.id : cur && cur.kind === "PLAN" ? cur.id : "",
     correction: "true",
+  });
+}
+
+export const correctionInput = z.object({
+  version: z.coerce.number().int().positive(),
+  status: z.enum(engagementStatusValues).optional().or(z.literal("")),
+  plannedStart: dateStr,
+  plannedEnd: dateStr,
+  vk: money,
+  ek: money,
+  rateUnit: z.enum(["TAG", "STUNDE", ""]).optional(),
+  note: opt(500),
+});
+
+/** Den Einkaufssatz korrigiert nur, wer ihn sehen darf: Geschäftsführung, Sales Operations/Backoffice und der BD des Einsatzes. */
+export function canCorrectEk(actor: Actor, a: { ops: boolean; engagement: { bdUserId: string } }): boolean {
+  return hasRole(actor, "CEO") || actor.roles.has("SALES_OPS") || a.ops || a.engagement.bdUserId === actor.userId;
+}
+
+/** Wer die Schnellkorrektur nutzen darf (e85): Geschäftsführung, Sales Operations und der Principal am Kunden. */
+export function canCorrectEngagement(actor: Actor, a: { manage: boolean; engagement: { accountId: string } }): boolean {
+  return a.manage && (hasRole(actor, "CEO") || actor.roles.has("SALES_OPS") || hasRole(actor, "PRINCIPAL", a.engagement.accountId));
+}
+
+/**
+ * Schnellkorrektur (e85): falsch angelegte Einsätze in einem Schritt richtigstellen – Status, Laufzeit und Satz der
+ * geltenden Periode. Es ist eine Korrektur, kein Geschäftsvorfall: keine Übergabe ans Backoffice, kein Schreiben nach
+ * Moco oder SharePoint, keine neue Periode. Jede Änderung steht mit Vorher/Nachher im Verlauf.
+ */
+export async function correctEngagement(actor: Actor, id: string, raw: unknown) {
+  const p = correctionInput.safeParse(raw);
+  if (!p.success) throw new ValidationError(issues(p.error));
+  const i = p.data;
+  const a = await requireEngagement(actor, id);
+  if (!canCorrectEngagement(actor, a)) throw new ForbiddenError("Die Schnellkorrektur nutzen Geschäftsführung, Sales Operations und der Principal am Kunden.");
+  const e = a.engagement;
+  const today = todayIso();
+  const start = i.plannedStart || e.plannedStart;
+  const end = i.plannedEnd || e.plannedEnd;
+  if (start && end && end < start) throw new ValidationError("Das Ende liegt vor dem Start.");
+  const changes: Record<string, { vorher: unknown; nachher: unknown }> = {};
+  const patch: Partial<typeof schema.engagements.$inferInsert> = {};
+  if (i.plannedStart && i.plannedStart !== e.plannedStart) { patch.plannedStart = i.plannedStart; changes.start = { vorher: e.plannedStart, nachher: i.plannedStart }; if (e.actualStart) patch.actualStart = i.plannedStart <= today ? i.plannedStart : null; }
+  if (i.plannedEnd && i.plannedEnd !== e.plannedEnd) { patch.plannedEnd = i.plannedEnd; changes.ende = { vorher: e.plannedEnd, nachher: i.plannedEnd }; if (e.actualEnd) patch.actualEnd = i.plannedEnd; }
+  const status = i.status || e.status;
+  if (status !== e.status) {
+    patch.status = status;
+    patch.statusReason = `Korrigiert${i.note ? `: ${i.note}` : ""}`;
+    patch.reviewDate = null;
+    changes.status = { vorher: e.status, nachher: status };
+    const running = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"].includes(status);
+    if (running) patch.actualEnd = null;
+    if (["VORBEREITUNG", "GEPLANT"].includes(status)) patch.actualStart = null;
+    if (["AKTIV", "PAUSIERT"].includes(status) && !e.actualStart) patch.actualStart = start && start <= today ? start : today;
+    if (["ENDET", "ABGESCHLOSSEN"].includes(status) && !e.actualEnd) patch.actualEnd = end ?? today;
+  }
+  const periods = await db.query.engagementPeriods.findMany({ where: eq(schema.engagementPeriods.engagementId, id) });
+  const cur = currentPeriod(periods);
+  const mayEk = canCorrectEk(actor, a);
+  const periodPatch: Partial<typeof schema.engagementPeriods.$inferInsert> = {};
+  if (i.vk && Number(i.vk) !== Number(cur?.vk ?? NaN)) { periodPatch.vk = i.vk; changes.vk = { vorher: cur?.vk ?? null, nachher: i.vk }; }
+  if (i.ek && mayEk && Number(i.ek) !== Number(cur?.ek ?? NaN)) { periodPatch.ek = i.ek; changes.ek = { vorher: cur?.ek ?? null, nachher: i.ek }; }
+  if (i.rateUnit && i.rateUnit !== cur?.rateUnit && (cur || i.vk || i.ek)) { periodPatch.rateUnit = i.rateUnit; changes.einheit = { vorher: cur?.rateUnit ?? null, nachher: i.rateUnit }; }
+  // Die geltende Periode folgt der Laufzeit, wenn sie bisher genau daran hing
+  if (cur && patch.plannedStart && cur.validFrom === e.plannedStart) periodPatch.validFrom = patch.plannedStart;
+  if (cur && patch.plannedEnd && cur.validTo === e.plannedEnd) periodPatch.validTo = patch.plannedEnd;
+  if (Object.keys(changes).length === 0) throw new ValidationError("Es wurde nichts geändert.");
+  return db.transaction(async (tx) => {
+    const [u] = await tx.update(schema.engagements).set({ ...patch, version: i.version + 1, updatedAt: new Date() }).where(and(eq(schema.engagements.id, id), eq(schema.engagements.version, i.version))).returning();
+    if (!u) throw new ConflictError();
+    if (Object.keys(periodPatch).length > 0) {
+      if (cur) await tx.update(schema.engagementPeriods).set(periodPatch).where(eq(schema.engagementPeriods.id, cur.id));
+      else if (!start) throw new ValidationError("Für den Satz bitte auch den Start angeben.");
+      else await tx.insert(schema.engagementPeriods).values({ workspaceId: actor.workspaceId, createdBy: actor.userId, engagementId: id, kind: "BESTAETIGT", validFrom: start, validTo: end ?? null, vk: periodPatch.vk ?? null, ek: periodPatch.ek ?? null, rateUnit: periodPatch.rateUnit ?? "TAG", source: "Schnellkorrektur", confirmedBy: actor.userId, confirmedAt: new Date() });
+    }
+    if (patch.status && e.orderId) {
+      const orderStatus = ["ENDET", "ABGESCHLOSSEN", "ABGEBROCHEN"].includes(status) ? "BEENDET" : status === "AKTIV" || status === "PAUSIERT" ? "GESTARTET" : "GEPLANT";
+      await tx.update(schema.orders).set({ engagementStatus: orderStatus, updatedAt: new Date() }).where(eq(schema.orders.id, e.orderId));
+    }
+    // Der Einkaufssatz steht nicht im Verlauf – nur, dass er geändert wurde
+    const { ek, ...visible } = changes;
+    await recordAudit(tx, actor, "engagement.corrected", "ENGAGEMENT", id, { ...visible, ...(ek ? { ek: "geändert" } : {}), notiz: i.note || null });
+    return { engagement: u, changed: Object.keys(changes) };
   });
 }
 

@@ -50,7 +50,7 @@ export default async function PrincipalTalkPage({ params, searchParams }: { para
       {canEdit && <form id={formId} action={savePrincipalTargetsAction}><input type="hidden" name="principalUserId" value={id} /><input type="hidden" name="quarter" value={q.key} /></form>}
 
       <section className="card space-y-2" id="lage">
-        {step(1, "Lage", `${t.lage.length} Kunden · ${t.bdCount} BDs`)}
+        {step(1, "Lage", `${pl(t.lage.length, "Kunde", "Kunden")} · ${pl(t.bdCount, "BD", "BDs")}`)}
         {t.lage.length === 0 ? <p className="empty">Keine Kunden zugeordnet.</p> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Kunde</th><th>BD</th><th>Köpfe heute</th><th>Nächstes Ende</th><th>Köpfe {ref === q.end ? "Stichtag" : "Ist"} / Ziel {q.label}</th></tr></thead>

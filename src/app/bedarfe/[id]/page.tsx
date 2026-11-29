@@ -125,7 +125,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
     bcDraftNote = `Vorbelegt mit Fassung ${bc.latest.versionNo} vom ${fmtDate(bc.latest.createdAt)}.`;
   } else {
     bcDraft = ruleBasedBuyingCenterAdvice(bc.analysis, bc.roleStatus);
-    bcDraftNote = "Noch keine Fassung – regelbasierter Entwurf aus dem dokumentierten Buyingcenter-Stand.";
+    bcDraftNote = "Noch keine Fassung – regelbasierter Entwurf aus dem dokumentierten Buying-Center-Stand.";
   }
   const bcHintByRole = new Map(bcDraft.roles.map((r) => [r.role, r]));
   const bcQuestions = [...bcDraft.openQuestions, ...Array.from({ length: Math.max(0, 3 - bcDraft.openQuestions.length) }, () => "")].slice(0, 6);
@@ -488,7 +488,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       )}
       <WorkBlock actor={actor} subjectType="CHANCE" subjectId={opp.id} back={`/bedarfe/${opp.id}`} canCreate={!closed} />
 
-      {/* Buyingcenter (8.3) */}
+      {/* Buying Center (8.3) */}
       {getConfig().FEATURE_ARTEFAKTE === "true" && (
       <section className="card">
         <h2 className="font-semibold mb-2">Passende Artefakte</h2>
@@ -737,7 +737,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       </TabPanel>
       <TabPanel tab="buying" initial={initialTab}>
       <section className="card">
-        <h2 className="font-semibold mb-2">Buyingcenter für diese Chance ({d.participations.length})</h2>
+        <h2 className="font-semibold mb-2">Buying Center für diese Chance ({d.participations.length})</h2>
         {d.participations.length === 0 ? <p className="empty">Noch keine Rollen erfasst.</p> : (
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Rolle</th><th>Person</th><th>Erkenntnisstatus</th><th>Anmerkung</th>{canEdit && <th></th>}</tr></thead>
@@ -838,7 +838,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                 <input type="hidden" name="opportunityId" value={id} />
                 {bcAiJobId && <input type="hidden" name="aiJobId" value={bcAiJobId} />}
                 <div>
-                  <label className="label" htmlFor="bcSummary">Lage des Buyingcenters (belegt / vermutlich trennen)</label>
+                  <label className="label" htmlFor="bcSummary">Lage des Buying Centers (belegt / vermutlich trennen)</label>
                   <textarea id="bcSummary" name="summary" className="textarea" required minLength={10} defaultValue={bcDraft.summary} rows={3} />
                 </div>
                 <div>

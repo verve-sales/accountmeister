@@ -13,6 +13,7 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { buildDashboard, loadHat, viewLabel } from "@/modules/dashboard/service";
 import { canBrowsePortfolio } from "@/modules/portfolio/service";
 import { hasAnyContentRole, hasRole, isCoach, isReadOnlyActor, type Actor } from "@/modules/identity/actor";
+import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { buildGfOverview } from "@/modules/overview/gf";
 import { GfCustomers, GfExpiring, GfHeadsTrend, GfKpis, GfOutlook, GfPipeline, GfTeam, Trend } from "@/components/GfStart";
 import { canEditSetup, loadSetupContext } from "@/modules/identity/authz";
@@ -228,6 +229,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   // GF-Hut (e48): eine Seite, nichts eingeklappt – Kennzahlen, Entscheidungen, Auslaufendes, Kunden, Pipeline, Team
   if (d.view === "CEO" && hasRole(actor, "CEO")) {
     const o = await buildGfOverview(actor);
+    const gfTabs = ["laeuft-aus", "kunden", "pipeline", "team", "koepfe", "wochenplan"];
+    const gfTab = gfTabs.includes(String((params as { reiter?: string }).reiter ?? "")) ? String((params as { reiter?: string }).reiter) : "laeuft-aus";
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Start</h1>
@@ -238,13 +241,15 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         {shownTasks.length > 0 && timeline}
         {arbeitsliste}
         <GfOutlook o={o} saveAction={saveTargetsAction} />
-        <GfHeadsTrend o={o} />
-        <GfExpiring o={o} />
-        <GfCustomers o={o} />
-        <GfPipeline o={o} />
-        <GfTeam o={o} />
-        {/* e80: leerer Wochenplan steht bei der Geschäftsführung unten statt als erster Block */}
-        {shownTasks.length === 0 && timeline}
+        {/* e85: zweite Ebene als Reiter – alle Inhalte bleiben, die Seite wird kürzer */}
+        <DetailTabsBar label="Übersichten" initial={gfTab} tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }, ...(shownTasks.length === 0 ? [{ key: "wochenplan", label: "Wochenplan" }] : [])]} />
+        <TabPanel tab="laeuft-aus" initial={gfTab}><GfExpiring o={o} /></TabPanel>
+        <TabPanel tab="kunden" initial={gfTab}><GfCustomers o={o} /></TabPanel>
+        <TabPanel tab="pipeline" initial={gfTab}><GfPipeline o={o} /></TabPanel>
+        <TabPanel tab="team" initial={gfTab}><GfTeam o={o} /></TabPanel>
+        <TabPanel tab="koepfe" initial={gfTab}><GfHeadsTrend o={o} /></TabPanel>
+        {/* e80: leerer Wochenplan steht bei der Geschäftsführung hinten statt als erster Block */}
+        {shownTasks.length === 0 && <TabPanel tab="wochenplan" initial={gfTab}>{timeline}</TabPanel>}
       </div>
     );
   }
@@ -447,7 +452,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       <details className="overview-more" id="uebersichten">
         <summary>
           <span className="font-semibold">Weitere Übersichten</span>
-          <span className="muted text-sm"> · Health-Check, Verlängerungen, Ausbaupotenzial, Ideen, Performance und mehr · als {viewLabel[d.view]}: {d.accounts.length} Kunden</span>
+          <span className="muted text-sm"> · Health-Check, Verlängerungen, Ausbaupotenzial, Ideen, Performance und mehr · als {viewLabel[d.view]}: {pl(d.accounts.length, "Kunde", "Kunden")}</span>
         </summary>
         <div className="space-y-4 mt-3">
           {d.available.length > 1 && <p className="muted text-xs">Den Hut wechselst du oben rechts neben deinem Namen. Er bestimmt Navigation und Übersichten, nicht deine Rechte.</p>}

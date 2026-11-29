@@ -11,7 +11,7 @@ import { listVisibleAccounts } from "@/modules/accounts/service";
 import { listRoles, matchRole } from "@/modules/roles/catalog";
 
 /**
- * Chancen, Buyingcenter, Angebote, Aufträge, Startvoraussetzungen (Briefing 8.3, 9.1–9.4, 15.2, Etappe 5).
+ * Chancen, Buying Center, Angebote, Aufträge, Startvoraussetzungen (Briefing 8.3, 9.1–9.4, 15.2, Etappe 5).
  *  - Je Projekt mehrere Chancen mit unabhängigen Zuständen; kein gemeinsamer Kunden-Pipelinestatus (F02).
  *  - Eine Chance kann direkt erfasst werden – ohne vollständiges Projekt oder MEDDPICC (F08, Fast-Track 9.4).
  *  - Kritische Übergänge (9.3) brauchen dokumentierte Ereignisse mit Quelle: bestätigt, vorgestellt (F09),
@@ -297,7 +297,7 @@ export async function changeOpportunityStatus(actor: Actor, id: string, raw: { v
 }
 
 // ---------------------------------------------------------------------------
-// Buyingcenter (8.3)
+// Buying Center (8.3)
 // ---------------------------------------------------------------------------
 
 export const participationInput = z.object({
@@ -309,7 +309,7 @@ export const participationInput = z.object({
   note: z.string().trim().max(1000).optional().or(z.literal("")),
 });
 
-/** Rolle im Buyingcenter: Person optional (offene Funktion ohne erfundene Person); „bestätigt“ nur mit Quelle. */
+/** Rolle im Buying Center: Person optional (offene Funktion ohne erfundene Person); „bestätigt“ nur mit Quelle. */
 export async function addParticipation(actor: Actor, raw: unknown) {
   const parsed = participationInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
@@ -320,7 +320,7 @@ export async function addParticipation(actor: Actor, raw: unknown) {
     if (!person) throw new NotFoundError("Person");
   }
   const status = input.epistemicStatus ?? "HYPOTHESE";
-  if (status === "SACHVERHALT_BESTAETIGT" && !input.evidenceSourceId) throw new ValidationError("Eine bestätigte Rolle im Buyingcenter braucht eine Quelle. Ein Titel allein belegt keine Entscheidungsvollmacht.");
+  if (status === "SACHVERHALT_BESTAETIGT" && !input.evidenceSourceId) throw new ValidationError("Eine bestätigte Rolle im Buying Center braucht eine Quelle. Ein Titel allein belegt keine Entscheidungsvollmacht.");
   if (input.evidenceSourceId) {
     const src = await db.query.sources.findFirst({ where: eq(schema.sources.id, input.evidenceSourceId) });
     if (!src || !canViewSource(actor, src, ctx)) throw new NotFoundError("Quelle");

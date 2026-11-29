@@ -28,7 +28,7 @@ export default async function SharePointPage({ searchParams }: { searchParams: S
 
   return (
     <div className="space-y-5">
-      <nav className="crumbs" aria-label="Pfad">{actor.roles.has("ADMIN") ? <Link href="/verwaltung">Verwaltung</Link> : <span>Verwaltung</span>}<span>SharePoint-Ablage</span></nav>
+      <nav className="crumbs" aria-label="Pfad"><span>Einrichtung</span>{actor.roles.has("ADMIN") ? <Link href="/verwaltung">Verwaltung</Link> : <span>Verwaltung</span>}<span>SharePoint-Ablage</span></nav>
       <h1 className="text-2xl font-semibold">SharePoint-Ablage</h1>
       <Feedback params={sp} />
 

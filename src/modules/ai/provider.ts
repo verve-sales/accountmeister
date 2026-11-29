@@ -74,7 +74,7 @@ export type StrategyInput = {
 
 /**
  * Chancen-Berater (Etappe 15): identische Form wie der Strategiefaden, aber je Bedarf statt je Projekt – die
- * Lageanalyse bezieht sich auf genau eine Chance (Status, Buyingcenter, Angebot/Auftrag), nicht auf das ganze Projekt.
+ * Lageanalyse bezieht sich auf genau eine Chance (Status, Buying Center, Angebot/Auftrag), nicht auf das ganze Projekt.
  */
 export type OpportunityAdviceInput = StrategyInput;
 

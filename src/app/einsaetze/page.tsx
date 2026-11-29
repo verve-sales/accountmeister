@@ -64,6 +64,10 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   // e81: dasselbe für „Verlängerung anstoßen“ – einmal als Sammelzeile, in der Zeile dann als ruhiger Link
   const toStart = items.filter((e) => (!e.renewalStatus || e.renewalStatus === "ZU_KLAEREN") && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)).length;
   const toStartShare = items.length >= 4 ? toStart / items.length : 0;
+  // e85: steht in jeder Zeile derselbe BD bzw. dieselbe Betreuung, wird das einmal über der Tabelle genannt
+  const careOf = (e: (typeof items)[number]) => e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ");
+  const oneBd = items.length >= 3 && new Set(items.map((e) => e.bdName)).size === 1 ? items[0]!.bdName : null;
+  const oneCare = items.length >= 3 && new Set(items.map(careOf)).size === 1 && careOf(items[0]!) ? careOf(items[0]!) : null;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -78,7 +82,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
 
       <Feedback params={sp} />
       {(toStartShare >= 0.6 || noContactShare >= 0.6) && (
-        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
+        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
       )}
 
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">
@@ -104,9 +108,9 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
       <section className="card" hidden={asTimeline}>
         {items.length === 0 ? (<p className="empty">{q ? `Nichts gefunden für „${q}“.` : "Keine Einsätze in diesem Filter. Einsätze entstehen mit der bestätigten Auswahl an einer Position oder aus Moco."}</p>
         ) : (
-          <div className="table-wrap"><table className="list text-sm">
+          <div className="table-wrap">{(oneBd || oneCare) && <p className="text-xs muted mb-2">Für alle {items.length} Einsätze gleich: {[oneBd ? `BD ${oneBd}` : null, oneCare ? `Betreuung ${oneCare}` : null].filter(Boolean).join(" · ")}</p>}<table className="list text-sm">
             <thead>
-              <tr><th>Person · Kunde</th><th>Einsatz</th><th>Ende</th><th>Stimmung</th><th>Verlängerung · über</th><th>Betreuung</th></tr>
+              <tr><th>Person · Kunde</th><th>Einsatz</th><th>Ende</th><th>Stimmung</th><th>Verlängerung · über</th>{!oneCare && <th>Betreuung</th>}</tr>
             </thead>
             <tbody>
               {items.map((e) => {
@@ -116,26 +120,25 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
                   <tr key={e.id} style={{ borderLeft: `3px solid ${e.checkinOverdue || endSoon ? RED : e.status === "AKTIV" ? "#2f7d32" : "var(--border)"}` }}>
                     <td>
                       <Link href={`/einsaetze/${e.id}`}><strong>{e.personName}</strong></Link>{e.internalUserId ? <span className="muted text-xs"> (intern)</span> : null}{dupIds.has(e.id) ? <span className="status" style={{ marginLeft: 6, background: "#fdf2e0", color: "#8a5a00" }} title="gleiche Person beim gleichen Kunden mit überlappender Laufzeit">Dublette?</span> : null}{e.overdue ? <span className="status" style={{ marginLeft: 6, background: "#fdecea", color: RED }}>Ende überschritten</span> : null}
-                      <div className="muted text-xs">{e.accountName} · BD {e.bdName}</div>
+                      <div className="muted text-xs">{e.accountName}{oneBd ? "" : ` · BD ${e.bdName}`}</div>
                     </td>
                     <td>
-                      <div>{titleWithoutPerson(e.title, e.personName)}</div>
-                      <div className="muted text-xs"><span className="status">{engagementStatusLabel[e.status] ?? e.status}</span>{e.mocoProjectId ? ` · Moco ${e.mocoProjectId}` : ""}{e.procurement.complete === false && !e.procurementException ? <span style={{ color: "#b7791f" }}> · Unterlagen {e.procurement.required.filter((r) => r.ok).length}/{e.procurement.required.length}</span> : null}</div>
+                      <div>{titleWithoutPerson(e.title, e.personName)} <span className="status">{engagementStatusLabel[e.status] ?? e.status}</span></div>
+                      <div className="muted text-xs">{e.mocoProjectId ? `Moco ${e.mocoProjectId}` : ""}{e.procurement.complete === false && !e.procurementException ? <span>{e.mocoProjectId ? " · " : ""}Unterlagen {e.procurement.required.filter((r) => r.ok).length}/{e.procurement.required.length}</span> : null}</div>
                     </td>
                     <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                       {e.plannedEnd ? <>{fmtDate(e.plannedEnd)}<div className={`text-xs ${endSoon ? "" : "muted"}`} style={endSoon ? { color: RED, fontWeight: 600 } : undefined}>{e.daysToEnd !== null ? `${e.daysToEnd} Tage` : ""}</div></> : <span className="muted">offen</span>}
                     </td>
                     <td className="text-xs">
-                      <div><Mood m={e.moodKunde} side="Kunde" /></div>
-                      {e.freelancerId ? <div><Mood m={e.moodFreelancer} side="Freelancer" /></div> : null}
+                      <div style={{ whiteSpace: "nowrap" }}><Mood m={e.moodKunde} side="Kunde" />{e.freelancerId ? <> · <Mood m={e.moodFreelancer} side="Freelancer" /></> : null}</div>
                       {e.nextCheckin && <div style={e.checkinOverdue ? { color: RED, fontWeight: 600 } : undefined} className={e.checkinOverdue ? "" : "muted"}>nächster {fmtDate(e.nextCheckin)}{e.checkinOverdue ? " (überfällig)" : ""}</div>}
                     </td>
                     <td className="text-xs">
                       {e.renewalStatus ? <>{renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}{e.renewalTo && e.renewalStatus !== "ZU_KLAEREN" ? <> bis {fmtDate(e.renewalTo)}</> : null}</> : <span className="muted">–</span>}
-                      <div>{e.contacts.renewal ? <span title={[e.contacts.renewal.role, e.contacts.renewal.email, e.contacts.renewal.phone].filter(Boolean).join(" · ") || undefined}>{e.contacts.renewal.name}</span> : <span className={noContactShare >= 0.6 ? "muted" : undefined} style={noContactShare >= 0.6 ? undefined : { color: "#b7791f" }}>Ansprechpartner offen</span>}{e.contacts.approach ? <span className="muted"> · spricht an: {approachLabel[e.contacts.approach]}</span> : null}</div>
-                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className={toStartShare >= 0.6 ? "text-xs" : "btn btn-small btn-quiet"}>{toStartShare >= 0.6 ? "anstoßen" : "Verlängerung anstoßen"}</Link></div>}
+                      {e.contacts.renewal ? <> · <span title={[e.contacts.renewal.role, e.contacts.renewal.email, e.contacts.renewal.phone].filter(Boolean).join(" · ") || undefined}>{e.contacts.renewal.name}</span></> : <span className={noContactShare >= 0.6 ? "muted" : undefined} style={noContactShare >= 0.6 ? undefined : { color: "#b7791f" }} title="Verlängerungs-Ansprechpartner noch nicht hinterlegt"> · {noContactShare >= 0.6 ? "AP offen" : "Ansprechpartner offen"}</span>}{e.contacts.approach ? <span className="muted"> · spricht an: {approachLabel[e.contacts.approach]}</span> : null}
+                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && (toStartShare >= 0.6 ? <> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>anstoßen</Link></> : <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>)}
                     </td>
-                    <td className="text-xs">{e.careNames.length ? e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ") : <span style={{ color: "#b7791f" }}>offen</span>}</td>
+                    {!oneCare && <td className="text-xs">{e.careNames.length ? careOf(e) : <span className="muted">offen</span>}</td>}
                   </tr>
                 );
               })}

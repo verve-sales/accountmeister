@@ -19,13 +19,13 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Meine BDs</h1>
-        <span className="muted text-sm">{rows.length} Kunden bei {byBd.length} BDs – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
+        <span className="muted text-sm">{pl(rows.length, "Kunde", "Kunden")} bei {pl(byBd.length, "BD", "BDs")} – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
       </div>
       <Feedback params={sp} />
       {byBd.length === 0 && <p className="card muted text-sm">Keine zugeordneten Kunden.</p>}
       {byBd.map((g) => (
         <section key={g.bdName} className="card">
-          <h2 className="font-semibold mb-2">{g.bdName} <span className="muted text-sm font-normal">· {g.rows.length} Kunden · {g.rows.reduce((n, r) => n + r.runningEngagements, 0)} laufende Einsätze · {g.rows.reduce((n, r) => n + r.chancesInWork + r.chancesAnticipated, 0)} offene Chancen{g.rows.some((r) => r.chancesAnticipated) ? ` (davon ${g.rows.reduce((n, r) => n + r.chancesAnticipated, 0)} antizipiert)` : ""}</span></h2>
+          <h2 className="font-semibold mb-2">{g.bdName} <span className="muted text-sm font-normal">· {pl(g.rows.length, "Kunde", "Kunden")} · {g.rows.reduce((n, r) => n + r.runningEngagements, 0)} laufende Einsätze · {g.rows.reduce((n, r) => n + r.chancesInWork + r.chancesAnticipated, 0)} offene Chancen{g.rows.some((r) => r.chancesAnticipated) ? ` (davon ${g.rows.reduce((n, r) => n + r.chancesAnticipated, 0)} antizipiert)` : ""}</span></h2>
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Kunde</th><th>Team</th><th>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th><th>Offen</th><th>Ampel</th></tr></thead>
             <tbody>

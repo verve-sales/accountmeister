@@ -171,7 +171,7 @@ describe("Etappe 7A: Interview mit Rückfragen und Folgeaktivitäten", () => {
   });
 });
 
-describe("Etappe 7B: Personenbewertung und Buyingcenter", () => {
+describe("Etappe 7B: Personenbewertung und Buying Center", () => {
   it("Bewertung als Hypothese; Bestätigung nur mit sichtbarer Quelle; Sichtbarkeit BD/Principal/Beziehungshalter, nicht CEO; Lücken werden benannt", async () => {
     process.env.AI_PROVIDER = "test";
     resetConfigCacheForTests();

@@ -80,7 +80,7 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
             <h2 className="font-semibold text-lg">
               {g.name}
               {g.level && <span className="muted text-sm font-normal"> · {levelLabel[g.level]}</span>}
-              <span className="muted text-sm font-normal"> · {g.accounts.length} Kunden · {g.accounts.filter((a) => a.prep).length} vorbereitet</span>
+              <span className="muted text-sm font-normal"> · {pl(g.accounts.length, "Kunde", "Kunden")} · {g.accounts.filter((a) => a.prep).length} vorbereitet</span>
             </h2>
             {g.userId === null && <p className="text-sm" style={{ color: COLOR.GELB }}>Diese Bestandskunden haben noch keine Kundenverantwortung (Verwaltung → Rolle zuweisen → Principal mit Stufe und Kunde).</p>}
             {attention.map((a) => (

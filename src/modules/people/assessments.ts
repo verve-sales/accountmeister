@@ -88,7 +88,7 @@ export async function upsertAssessment(actor: Actor, raw: unknown) {
 export const DECISION_ROLES_FOR_COVERAGE = ["BEDARFSTRAEGER", "FACHLICHE_BEWERTUNG", "BUDGETVERANTWORTUNG", "EINKAUF_VERTRAGSWEG"] as const;
 
 /**
- * Buyingcenter eines Projekts: Personen mit Funktion, Beziehungsstand (bester Stand über alle Halter), Bewertung,
+ * Buying Center eines Projekts: Personen mit Funktion, Beziehungsstand (bester Stand über alle Halter), Bewertung,
  * und die Lücken – Entscheidungsrollen ohne Person, Personen ohne Kontakt, kritische Haltungen ohne Gegenüber.
  */
 export async function getBuyingCenter(actor: Actor, setupId: string) {

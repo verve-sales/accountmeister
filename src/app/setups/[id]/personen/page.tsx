@@ -325,9 +325,9 @@ export default async function PersonenPage({ params, searchParams }: { params: P
           </details>
         )}
       </section>
-      {/* Buyingcenter (Etappe 7B) */}
+      {/* Buying Center (Etappe 7B) */}
       <section className="card">
-        <h2 className="font-semibold mb-2">Buyingcenter – Einschätzung je Person</h2>
+        <h2 className="font-semibold mb-2">Buying Center – Einschätzung je Person</h2>
         <p className="muted text-sm mb-2">Rolle in der Entscheidung, Haltung zu Verve und Einfluss – jede Einschätzung ist eine Hypothese, bis sie mit Quelle bestätigt wird. Sichtbar für BD, Principal und den Beziehungshalter der Person.</p>
         {bc.gaps.length > 0 && (
           <div className="mb-3 text-sm">

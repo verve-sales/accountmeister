@@ -19,7 +19,7 @@ import { getOpportunityDetail } from "./service";
  * durchgeht, berät und Hinweise zum Lückenfüllen gibt“). Analog zum Chancen-Berater (Etappe 15): eine
  * versionierte Fassung, die KI schlägt vor (nur mit Textstelle, wo eine konkrete Angabe gemeint ist), der BD
  * prüft, ändert und speichert eine Fassung. Der Status je Rolle wird nicht gespeichert, sondern bei jedem
- * Aufruf aus dem Buyingcenter dieser Chance (decision_participations) berechnet – kein zweiter Datenbestand.
+ * Aufruf aus dem Buying Center dieser Chance (decision_participations) berechnet – kein zweiter Datenbestand.
  */
 
 export const BUYING_CENTER_ADVICE_PROMPT_VERSION = "buying-center-advice.v1";
@@ -33,7 +33,7 @@ export type RoleStatus = {
   participants: { name: string; epistemicStatus: string }[];
 };
 
-/** Status je der sechs Entscheidungsrollen dieser Chance, aus dem Buyingcenter berechnet – keine KI beteiligt. */
+/** Status je der sechs Entscheidungsrollen dieser Chance, aus dem Buying Center berechnet – keine KI beteiligt. */
 export function computeRoleStatus(participations: { role: DecisionRole; personName: string | null; epistemicStatus: string }[]): RoleStatus[] {
   return decisionRoleValues.map((role) => {
     const rows = participations.filter((p) => p.role === role);
@@ -42,7 +42,7 @@ export function computeRoleStatus(participations: { role: DecisionRole; personNa
   });
 }
 
-/** Textfassung des Buyingcenter-Stands – Grundlage für KI-Eingaben und für die Grundierung der Belege. */
+/** Textfassung des Buying-Center-Stands – Grundlage für KI-Eingaben und für die Grundierung der Belege. */
 export function roleStatusToText(analysis: OpportunityAnalysis, roleStatus: RoleStatus[]): string {
   const lines = [
     `Chance: ${analysis.title} (Kunde: ${analysis.accountName} · Status ${analysis.statusLabel})`,
@@ -76,7 +76,7 @@ export async function proposeBuyingCenterAdvice(actor: Actor, opportunityId: str
   const provider = deps.provider ?? getAIProvider();
   const info = provider.info();
   if (!info.enabled || !provider.adviseBuyingCenter) {
-    return { proposal: ruleBasedBuyingCenterAdvice(analysis, roleStatus), rejected: 0, basis, note: "KI deaktiviert – regelbasierter Vorschlag aus dem dokumentierten Buyingcenter-Stand.", aiJobId: null };
+    return { proposal: ruleBasedBuyingCenterAdvice(analysis, roleStatus), rejected: 0, basis, note: "KI deaktiviert – regelbasierter Vorschlag aus dem dokumentierten Buying-Center-Stand.", aiJobId: null };
   }
   const input: BuyingCenterAdviceInput = { analysisText: basis, contextText, previous: latest ? { summary: latest.summary, createdAt: latest.createdAt.toISOString().slice(0, 10) } : null };
   const allowed = `${basis}\n${contextText}`;

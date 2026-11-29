@@ -1126,7 +1126,7 @@ export const confidentialNotes = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Bedarfe, Buyingcenter, Angebote, Aufträge, Startvoraussetzungen (Etappe 5; Briefing 8.3, 9.2, 9.3, 15.2)
+// Bedarfe, Buying Center, Angebote, Aufträge, Startvoraussetzungen (Etappe 5; Briefing 8.3, 9.2, 9.3, 15.2)
 // ---------------------------------------------------------------------------
 
 export const opportunityStatusEnum = pgEnum("opportunity_status", [
@@ -1214,7 +1214,7 @@ export const opportunities = pgTable(
   (t) => [index("opportunities_setup_idx").on(t.setupId), index("opportunities_account_idx").on(t.accountId)],
 );
 
-/** Buyingcenter je Bedarf (8.3): Person oder offene Funktion ohne erfundene Person; eine Person kann mehrere Rollen haben */
+/** Buying Center je Bedarf (8.3): Person oder offene Funktion ohne erfundene Person; eine Person kann mehrere Rollen haben */
 export const decisionParticipations = pgTable(
   "decision_participations",
   {
@@ -1486,7 +1486,7 @@ export const opportunityAdvice = pgTable(
  * Hinweise zum Lückenfüllen gibt"): analog zum Chancen-Berater (Etappe 15) eine versionierte Fassung – geht die
  * sechs Entscheidungsrollen (decision_role) durch und gibt je Lücke einen Hinweis. Die KI schlägt nur mit
  * Textstelle vor; gespeichert wird erst durch den Menschen. Status je Rolle wird nicht hier gespeichert, sondern
- * bei jedem Aufruf aus dem Buyingcenter (decision_participations) berechnet – kein zweiter Datenbestand.
+ * bei jedem Aufruf aus dem Buying Center (decision_participations) berechnet – kein zweiter Datenbestand.
  */
 export const buyingCenterAdvice = pgTable(
   "buying_center_advice",
@@ -1499,7 +1499,7 @@ export const buyingCenterAdvice = pgTable(
     /** je Rolle mit Inhalt: {role, hint, proposedPersonName?, evidenceQuote?} */
     roles: jsonb("roles").notNull().default([]),
     openQuestions: jsonb("open_questions").notNull().default([]),
-    /** Textfassung von Chancen-Lage und Buyingcenter-Stand zum Zeitpunkt der Fassung (Nachvollziehbarkeit) */
+    /** Textfassung von Chancen-Lage und Buying-Center-Stand zum Zeitpunkt der Fassung (Nachvollziehbarkeit) */
     basis: text("basis").notNull(),
     /** Status der Chance zum Zeitpunkt der Fassung */
     status: text("status").notNull(),

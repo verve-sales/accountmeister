@@ -13,9 +13,13 @@ export function CloseMenus() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") for (const d of open()) d.open = false;
     };
+    // e85: ein Link im Menü (z. B. „Weitere Aktionen“ mit Sprungmarken) schließt es nach dem Klick
+    const onPick = (e: Event) => { const a = e.target instanceof Element ? e.target.closest("details.row-more a") : null; if (a) setTimeout(() => { for (const d of open()) d.open = false; }, 0); };
+    document.addEventListener("click", onPick);
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
+      document.removeEventListener("click", onPick);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };

@@ -434,7 +434,7 @@ export const buyingCenterProposalSchema = z.unknown().optional().transform((raw)
   const rolesRaw = Array.isArray(o.roles) ? o.roles : [];
   const openQuestionsRaw = Array.isArray(o.openQuestions) ? o.openQuestions : [];
   return {
-    /** Lage des Buyingcenters dieser Chance in 2–4 Sätzen; darf leer bleiben, das Formular verlangt es beim Speichern */
+    /** Lage des Buying Centers dieser Chance in 2–4 Sätzen; darf leer bleiben, das Formular verlangt es beim Speichern */
     summary: asText(o.summary, 1200),
     roles: rolesRaw.map(asRoleHint).filter((r): r is BuyingCenterRoleHint => r !== null).slice(0, 6),
     openQuestions: openQuestionsRaw.map((x) => asText(x, 300)).filter((s) => s.length >= 3).slice(0, 5),

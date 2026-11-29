@@ -17,6 +17,8 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
   if (!actor) redirect("/anmelden");
   if (!(await canUseAssignments(actor))) notFound();
   const o = await asgOverview(actor);
+  // e85: Schnellkorrektur – Geschäftsführung, Sales Operations und Principals; die Akte prüft das Recht je Einsatz
+  const mayCorrect = actor.roles.has("CEO") || actor.roles.has("SALES_OPS") || actor.roles.has("PRINCIPAL");
   const q = (sp.q ?? "").trim().toLowerCase();
   const wer = sp.wer === "freelancer" || sp.wer === "intern" ? sp.wer : "alle";
   const rows = o.engagements
@@ -47,7 +49,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
                     <td>{e.accountName}<div className="muted text-xs">{titleWithoutPerson(e.title, e.person)}</div></td>
                     <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}{e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}</td>
                     <td style={{ whiteSpace: "nowrap" }}><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: ASG_COLOR[e.state], marginRight: 5 }} />{asgStateLabel[e.state]}{e.renewalTo ? <div className="muted text-xs">bis {fmtDate(e.renewalTo)}</div> : null}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{eur(e.vk, e.rateUnit)}</td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{eur(e.vk, e.rateUnit)}{mayCorrect && <div><Link href={`/einsaetze/${e.id}?korrektur=1#korrektur`} className="text-xs" title="Status, Laufzeit und Satz direkt richtigstellen">korrigieren</Link></div>}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}</td>
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{margin !== null ? `${margin} %` : <span className="muted">–</span>}</td>
                     <td className="muted">{e.scope ?? "–"}</td>

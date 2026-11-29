@@ -510,7 +510,7 @@ export async function curateCards(workspaceId: string, accountId: string | null,
   }
   // 4) Obergrenzen
   const structure = out.filter((c) => STRUCTURE.has(c.item.type));
-  // Personen: nur mit neuer Angabe; Buyingcenter-Rolle und zum Namen passende Adresse zuerst
+  // Personen: nur mit neuer Angabe; Buying-Center-Rolle und zum Namen passende Adresse zuerst
   const personScore = (p: Extract<IntakeItem, { type: "PERSON" }>) => {
     const last = norm(p.displayName).split(" ").pop() ?? "";
     return (p.decisionRole ? 4 : 0) + (p.email ? 2 : 0) + (p.email && last.length >= 3 && p.email.toLowerCase().includes(last) ? 3 : 0) + (p.functionTitle ? 1 : 0) + (p.phone ? 1 : 0);
@@ -580,7 +580,7 @@ export function describeCard(item: IntakeItem, labels: Map<string, string> = new
   switch (item.type) {
     case "KUNDE": return { title: `${t}: ${item.name}`, detail: `Projekt „${item.setupName}“${item.contextNote ? ` – ${item.contextNote}` : ""}`, purpose: "", priority: "NEUE_INFORMATION" };
     case "SETUP": return { title: `${t}: ${item.name}`, detail: item.contextNote, purpose: "", priority: "NEUE_INFORMATION" };
-    case "PERSON": return { title: `${t}: ${item.displayName}${item.functionTitle ? ` – ${item.functionTitle}` : ""}`, detail: [item.orgUnitName && `Bereich: ${item.orgUnitName}`, item.email, item.phone, item.decisionRole && `Buyingcenter: ${item.decisionRole}`, item.knownResponsibility].filter(Boolean).join(" · "), purpose: "", priority: "ZUGANGSLUECKE" };
+    case "PERSON": return { title: `${t}: ${item.displayName}${item.functionTitle ? ` – ${item.functionTitle}` : ""}`, detail: [item.orgUnitName && `Bereich: ${item.orgUnitName}`, item.email, item.phone, item.decisionRole && `Buying Center: ${item.decisionRole}`, item.knownResponsibility].filter(Boolean).join(" · "), purpose: "", priority: "ZUGANGSLUECKE" };
     case "SIGNAL": return { title: `${t}: ${item.observation.slice(0, 120)}`, detail: [item.observation, item.relevanceHypothesis && `Vermutung: ${item.relevanceHypothesis}`].filter(Boolean).join(" · "), purpose: item.purpose, priority: "NEUE_INFORMATION" };
     case "CHANCE": return { title: `${t}: ${item.title}${item.positions?.length ? ` · ${item.positions.length} ${item.positions.length === 1 ? "Position" : "Positionen"}` : ""}`, detail: `${item.needDescription}${item.roleName ? ` · Rolle ${item.roleName}` : ""}${item.headcount ? ` · ${item.headcount}×` : ""}${item.horizon ? ` · ${item.horizon}` : ""}${item.anticipated ? " · antizipiert" : " · vom Kunden ausgesprochen"}`, purpose: item.title, priority: "KONKRETE_ANFRAGE" };
     case "AKTION": return { title: `${t}: ${item.title}`, detail: item.description, purpose: item.purpose, priority: "KONKRETE_ANFRAGE" };
@@ -855,11 +855,11 @@ async function applyPerson(actor: Actor, accountId: string, ctx: SetupContext | 
     });
     note = `${hit.displayName.replace(/\(.*?\)/g, "").trim()} ergänzt${item.functionTitle ? `: ${item.functionTitle}` : ""}${item.orgUnitName ? ` (${item.orgUnitName})` : ""}.`;
   }
-  // Buyingcenter-Rolle / Haltung als Hypothese am Projekt (ggf. Chance)
+  // Buying-Center-Rolle / Haltung als Hypothese am Projekt (ggf. Chance)
   if (ctx && (item.decisionRole || item.stance !== "UNBEKANNT" || item.influence !== "UNBEKANNT")) {
     const { upsertAssessment } = await import("@/modules/people/assessments");
     await upsertAssessment(actor, { personId, setupId: ctx.setup.id, decisionRole: item.decisionRole ?? "", stance: item.stance, influence: item.influence, note: item.assessmentNote, sourceId: sourceId ?? "", confirm: false }).catch(() => null);
-    note += " Buyingcenter-Einschätzung als Hypothese gespeichert.";
+    note += " Buying-Center-Einschätzung als Hypothese gespeichert.";
   }
   return { type: "PERSON", id: personId, note };
 }

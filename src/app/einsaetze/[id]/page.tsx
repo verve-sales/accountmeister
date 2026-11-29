@@ -1,5 +1,7 @@
 import { titleWithoutPerson } from "@/lib/labels";
 import Link from "next/link";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db/client";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { filesFor } from "@/modules/sharepoint/service";
@@ -8,7 +10,7 @@ import { PendingButton } from "@/components/PendingButton";
 import { markSeen } from "@/modules/notifications/service";
 import { DomainError } from "@/lib/errors";
 import { getConfig } from "@/lib/config";
-import { docSideLabel, docTypeLabel, docTypeValues, engagementStatusLabel, getEngagementDetail, signedStatusLabel, careRoleLabel, currentPeriod } from "@/modules/engagements/service";
+import { docSideLabel, docTypeLabel, docTypeValues, engagementStatusLabel, getEngagementDetail, signedStatusLabel, careRoleLabel, currentPeriod, canCorrectEngagement, canCorrectEk } from "@/modules/engagements/service";
 import { checkinStatusLabel, listRenewalCards, renewalStatusLabel } from "@/modules/engagements/care";
 import { RenewalDecisionCard, RenewalSignalForm, RenewalStartForm } from "@/components/Renewal";
 import { canUseAssignments } from "@/modules/assignments/service";
@@ -22,7 +24,7 @@ import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { listHints } from "@/modules/moco/sync";
 import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { approachLabel, approachValues, loadRenewalContacts } from "@/modules/engagements/contacts";
-import { addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction } from "../../actions";
+import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction } from "../../actions";
 import { contractDefaults } from "@/modules/conversion/contractService";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
@@ -36,6 +38,14 @@ function Btn({ id, version, back, status, label, secondary, fields }: { id: stri
       <button className={`btn btn-small${secondary ? " btn-secondary" : ""}`} type="submit">{label}</button>
     </form>
   );
+}
+
+/** e85: Korrektur im Verlauf lesbar – „Korrektur: Status aktiv → endet · VK 96 → 960“ */
+function correctionText(c: Record<string, unknown> | null): string {
+  const label: Record<string, string> = { status: "Status", start: "Start", ende: "Ende", vk: "VK", einheit: "je" };
+  const show = (k: string, v: unknown) => (v == null ? "–" : k === "status" ? engagementStatusLabel[String(v)] ?? String(v) : k === "start" || k === "ende" ? fmtDate(String(v)) : k === "einheit" ? (v === "STUNDE" ? "Stunde" : "Tag") : String(v).replace(".", ","));
+  const parts = Object.entries(c ?? {}).flatMap(([k, v]) => (label[k] && v && typeof v === "object" ? [`${label[k]} ${show(k, (v as { vorher: unknown }).vorher)} → ${show(k, (v as { nachher: unknown }).nachher)}`] : k === "ek" ? ["EK geändert"] : []));
+  return `Korrektur: ${parts.join(" · ")}${c?.notiz ? ` (${String(c.notiz)})` : ""}`;
 }
 
 export default async function EinsatzPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
@@ -67,6 +77,15 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const renewalCard = (await listRenewalCards(actor)).find((c) => c.engagementId === e.id) ?? null;
   // e49c: maßgeblich ist die jüngste nicht abgelöste Periode (nicht mehr „die letzte bestätigte“ – die kann abgelöst sein)
   const lastPeriod = currentPeriod(d.periods);
+  const [chSetup, chOpp, chPos] = await Promise.all([
+    db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, e.setupId), columns: { name: true } }),
+    db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, e.opportunityId), columns: { title: true } }),
+    e.positionId ? db.query.staffingPositions.findFirst({ where: eq(schema.staffingPositions.id, e.positionId), columns: { title: true } }) : Promise.resolve(null),
+  ]);
+  const chain = { setup: chSetup?.name && chSetup.name !== "Allgemein" ? chSetup.name : null, opportunity: chOpp?.title ?? null, position: chPos?.title && chPos.title !== chOpp?.title ? chPos.title : null };
+  // e85: Schnellkorrektur für Geschäftsführung, Sales Operations und den Principal am Kunden – auch an beendeten Einsätzen
+  const mayCorrect = canCorrectEngagement(actor, a);
+  const mayCorrectEk = canCorrectEk(actor, a);
   const personName = e.freelancerName.replace(/ \(intern\)$/, "");
   const today = new Date().toISOString().slice(0, 10);
   const firstMissing = e.procurement.required.find((r) => !r.ok) ?? null;
@@ -99,12 +118,21 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   return (
     <div className="space-y-5">
       <div>
-        <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href={`/kunden/${e.accountId}`}>{e.accountName}</Link>{a.commercial ? <Link href={`/besetzung/${e.positionId}`}>Position</Link> : <span>Position</span>}<Link href={`/bedarfe/${e.opportunityId}#auftrag`}>Chance / Auftrag</Link></nav>
+        <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href={`/kunden/${e.accountId}`}>{e.accountName}</Link><span>{personName}</span></nav>
         <h1 className="text-2xl font-semibold mt-1">{personName} <span className="muted font-normal">bei</span> {e.accountName}</h1>
         <p className="text-sm muted">{titleWithoutPerson(e.title, personName)}{e.mocoProjectId ? ` · Moco-Projekt ${e.mocoProjectId}` : ""}</p>
+        {/* e85: die Kette mit echten Namen – woher der Einsatz kommt */}
+        <nav className="chain text-xs" aria-label="Herkunft des Einsatzes">
+          {chain.setup && <Link href={`/setups/${e.setupId}`} title="Projekt">{chain.setup}</Link>}
+          {chain.opportunity && <Link href={`/bedarfe/${e.opportunityId}`} title="Chance">{chain.opportunity}</Link>}
+          {chain.position && (a.commercial ? <Link href={`/besetzung/${e.positionId}`} title="Position">{chain.position}</Link> : <span title="Position">{chain.position}</span>)}
+          {viaCase && <Link href={`/auftragseingang/${viaCase.id}`} title="Vorgang aus Angebot & Bestellung">Vorgang {viaCase.number}</Link>}
+          <span aria-current="page">Einsatz</span>
+        </nav>
         <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline mt-1 text-sm">
           <span className="status">{engagementStatusLabel[e.status] ?? e.status}</span>
-          {viaCase ? <Link href={`/auftragseingang/${viaCase.id}`} className="muted text-xs">Vorgang {viaCase.number}</Link> : <span className="muted text-xs" title="Vor dem Auftragseingang angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}
+          {nextDue && (nextDue < today ? <span className="status" style={{ background: "#fdecea", color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span> : <span className="muted text-xs">nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
+          {viaCase ? null : <span className="muted text-xs" title="Vor dem Auftragseingang angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}
           <span>{e.freelancerId ? <>Freelancer: <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link></> : <>Besetzt mit: {e.freelancerName}</>}</span>
           <span>Betreuung: {e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</span>
           {e.mocoProjectId && <span className="muted text-xs">aus Moco (Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}) – Laufzeit und Zuweisung führt Moco</span>}
@@ -112,7 +140,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           {e.orderReference && <span>Bestellnummer: <strong>{e.orderReference}</strong></span>}
           {!final && (a.manage || a.care) && (
             <details className="inline-block">
-              <summary className="text-xs" style={{ cursor: "pointer", color: e.orderReference ? undefined : "#b7791f" }}>{e.orderReference ? "ändern" : "Bestellnummer nachtragen"}</summary>
+              <summary className="text-xs" style={{ cursor: "pointer" }}>{e.orderReference ? "ändern" : "Bestellnummer nachtragen"}</summary>
               {!e.orderReference && <p className="muted text-xs mt-1">Liegt die Bestellung als Datei vor? <Link href="/auftragseingang">Unter „Angebot &amp; Bestellung“ hochladen</Link> – dann stehen Nummer, Periode, Moco und Ablage auf einmal.</p>}
               <form action={setOrderReferenceAction} className="inline-flex flex-wrap gap-1 items-center mt-1">
                 <input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={back} />
@@ -121,15 +149,45 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
               </form>
             </details>
           )}
-          {nextDue && (nextDue < today ? <span style={{ color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span> : <span>nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
           <span className="muted text-xs ml-auto">{a.commercial ? "BD-Kontext" : a.ops ? "Sales Operations" : a.readOnly ? "Coach (nur lesen)" : `Betreuung (${a.careRoles.map((r) => careRoleLabel[r]).join(", ")})`}</span>
         </div>
+        <div className="head-actions">
         {!final && (a.manage || a.care) && (asgUser || !(openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH")) && (
-          <details className="mt-2">
+          <details className="head-action">
             <summary className="btn btn-small" style={{ display: "inline-block", color: "#fff" }}>{!asgUser ? "Verlängerung: Signal geben" : a.manage ? "Verlängern" : "Verlängerung anstoßen"}</summary>
             <div className="card mt-2">{!asgUser ? <RenewalSignalForm engagementId={e.id} currentEnd={e.plannedEnd} back={`${back}#verlaengerung`} possible={openRenewal?.status === "MOEGLICH" ? { to: openRenewal.proposedTo, followUp: openRenewal.followUpDate } : null} /> : <RenewalStartForm engagementId={e.id} currentEnd={e.plannedEnd} defaultEnd={openRenewal?.proposedTo ?? null} back={`${back}#verlaengerung`} lastRates={lastPeriod ? { ek: lastPeriod.ek, vk: lastPeriod.vk, unit: lastPeriod.rateUnit } : null} canDecide={!!a.manage} offers={offers} canGenerateOffer={!!offerBase?.preselect} />}</div>
           </details>
         )}
+        {mayCorrect && (
+          <details className="head-action" id="korrektur" open={(sp as { korrektur?: string }).korrektur === "1"}>
+            <summary>Einsatz korrigieren (Status, Laufzeit, Satz)</summary>
+            <form action={correctEngagementAction} className="grid sm:grid-cols-2 gap-2 mt-2 text-sm">
+              <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="version" value={e.version} /><input type="hidden" name="back" value={back} />
+              <p className="muted text-xs sm:col-span-2">Für falsch angelegte Einsätze: Die Werte werden direkt richtiggestellt – ohne neue Periode, ohne Übergabe ans Backoffice und ohne Änderung in Moco. Vorher und Nachher stehen im Verlauf.</p>
+              <div className="sm:col-span-2"><label className="label" htmlFor="koStatus">Status</label><select id="koStatus" name="status" className="input" defaultValue={e.status} data-native>{Object.entries(engagementStatusLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+              <div><label className="label" htmlFor="koStart">Start</label><input id="koStart" type="date" name="plannedStart" className="input" defaultValue={e.actualStart ?? e.plannedStart ?? ""} /></div>
+              <div><label className="label" htmlFor="koEnd">Ende</label><input id="koEnd" type="date" name="plannedEnd" className="input" defaultValue={e.plannedEnd ?? ""} /></div>
+              <div><label className="label" htmlFor="koVk">Verkaufssatz (VK)</label><input id="koVk" name="vk" className="input" inputMode="decimal" defaultValue={lastPeriod?.vk ? lastPeriod.vk.replace(".", ",") : ""} placeholder="z. B. 960" /></div>
+              <div><label className="label" htmlFor="koUnit">je</label><select id="koUnit" name="rateUnit" className="input" defaultValue={lastPeriod?.rateUnit ?? "TAG"} data-native><option value="TAG">Tag</option><option value="STUNDE">Stunde</option></select></div>
+              {mayCorrectEk && e.freelancerId && <div><label className="label" htmlFor="koEk">Einkaufssatz (EK)</label><input id="koEk" name="ek" className="input" inputMode="decimal" defaultValue={lastPeriod?.ek ? lastPeriod.ek.replace(".", ",") : ""} /></div>}
+              <div className="sm:col-span-2"><label className="label" htmlFor="koNote">Notiz (optional)</label><input id="koNote" name="note" className="input" maxLength={500} placeholder="z. B. bei der Anlage Stunden- statt Tagessatz erfasst" /></div>
+              <div className="sm:col-span-2"><PendingButton className="btn btn-small" busy="Speichere …">Korrektur speichern</PendingButton></div>
+            </form>
+          </details>
+        )}
+        <details className="head-action row-more">
+          <summary>Weitere Aktionen</summary>
+          <div className="row-more-menu head-menu">
+            <a href="#stammdaten">Stammdaten bearbeiten</a>
+            {a.manage && !final && <a href="#status">Status: pausieren, Ende bestätigen, abbrechen</a>}
+            <a href="#betreuung">Betreuung übergeben oder umstellen</a>
+            <a href="#vertraege">Verträge und Unterlagen</a>
+            <a href="#konditionen">Konditionen ändern (neuer Satz ab …)</a>
+            <a href="#checkins">Check-in anlegen</a>
+            <a href="#verlaengerung">Verlängerung</a>
+          </div>
+        </details>
+        </div>
         {renewalCard && renewalCard.mode === "ENTSCHEIDEN" && <ul className="mt-2 list-none p-0"><RenewalDecisionCard c={renewalCard} back={`${back}#verlaengerung`} /></ul>}
         {openRenewal?.status === "MOEGLICH" && <p className="text-sm mt-2" style={{ color: "#6a4fa3" }}>Verlängerung möglich{openRenewal.proposedTo ? ` bis ${fmtDate(openRenewal.proposedTo)}` : ""} – noch kein Angebot{openRenewal.followUpDate ? `, Wiedervorlage ${fmtDate(openRenewal.followUpDate)}` : ""}. Mit „Jetzt umsetzen“ übernehmen Sales Operations und Backoffice.</p>}
         {openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH" && !(renewalCard && renewalCard.mode === "ENTSCHEIDEN") && <p className="text-sm mt-2" style={{ color: "#b7791f" }}>Verlängerung bis {fmtDate(openRenewal.proposedTo)} angestoßen – Sales Operations und Backoffice setzen um.</p>}
@@ -139,7 +197,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
       <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
       <TabPanel tab="ueberblick" initial={initialTab}>
       {/* Überblick */}
-      <section className="card">
+      <section className="card" id="stammdaten">
         <dl className="text-sm grid sm:grid-cols-3 gap-x-6 gap-y-2">
           <div><dt className="muted">Verantwortlicher BD</dt><dd>{e.bdName}</dd></div>
           <div><dt className="muted">Vertragslage</dt><dd style={e.procurement.complete === true ? undefined : { color: "#b7791f" }}>{vertrag}</dd></div>
@@ -618,7 +676,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           <summary className="font-semibold">Verlauf ({d.history.length})</summary>
           <ul className="text-sm mt-2 space-y-1">
             {d.history.map((h, i) => (
-              <li key={i}><span className="muted">{fmtDateTime(h.at)}</span> · {h.who}: {h.action.replace(/^(engagement|care|checkin|renewal|contract_document)\./, "")}{h.changes && "nach" in h.changes ? ` → ${engagementStatusLabel[String(h.changes.nach)] ?? String(h.changes.nach)}` : ""}</li>
+              <li key={i}><span className="muted">{fmtDateTime(h.at)}</span> · {h.who}: {h.action === "engagement.corrected" ? correctionText(h.changes as Record<string, unknown> | null) : h.action.replace(/^(engagement|care|checkin|renewal|contract_document)\./, "")}{h.changes && "nach" in h.changes ? ` → ${engagementStatusLabel[String(h.changes.nach)] ?? String(h.changes.nach)}` : ""}</li>
             ))}
           </ul>
         </details>

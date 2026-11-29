@@ -52,10 +52,10 @@ describe("Etappe 5: Bedarfe, Angebote, Aufträge (Briefing 8.3, 9.2–9.4, F02, 
     expect(zb.status).toBe("ZURUECKGESTELLT");
   });
 
-  it("8.3 Buyingcenter: offene Funktion ohne erfundene Person; bestätigte Rolle braucht Quelle; Titel ≠ Entscheidungsvollmacht", async () => {
+  it("8.3 Buying Center: offene Funktion ohne erfundene Person; bestätigte Rolle braucht Quelle; Titel ≠ Entscheidungsvollmacht", async () => {
     const s = await ensureSeed();
     const david = await actorFor("david");
-    const opp = await createOpportunity(david, { setupId: s.setupId, title: "Buyingcenter-Test", needDescription: "Bedarf zur Prüfung des Buyingcenters." });
+    const opp = await createOpportunity(david, { setupId: s.setupId, title: "Buying-Center-Test", needDescription: "Bedarf zur Prüfung des Buying Centers." });
     const keller = await db.query.persons.findFirst({ where: eq(schema.persons.accountId, s.accountId) });
     const personId = keller!.id;
     const open = await addParticipation(david, { opportunityId: opp.id, role: "BUDGETVERANTWORTUNG", note: "Funktion bekannt, Person noch nicht" });

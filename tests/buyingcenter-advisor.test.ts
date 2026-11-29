@@ -35,7 +35,7 @@ const looseProvider: AIProvider = {
  * Textstelle, wo eine konkrete Angabe gemeint ist – reine Methodik-Hinweise brauchen keinen Beleg.
  */
 describe("Etappe 17: Buying-Center-Berater und MEDDPICC-Vorbefüllung", () => {
-  it("Rollenstatus wird aus dem Buyingcenter berechnet (offen/Hypothese/bestätigt); Hinweise nur zu Lücken, Person nur mit Beleg", async () => {
+  it("Rollenstatus wird aus dem Buying Center berechnet (offen/Hypothese/bestätigt); Hinweise nur zu Lücken, Person nur mit Beleg", async () => {
     process.env.AI_PROVIDER = "test";
     resetConfigCacheForTests();
     const s = await ensureSeed();

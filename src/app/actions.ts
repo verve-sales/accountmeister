@@ -786,7 +786,7 @@ export async function addParticipationAction(fd: FormData) {
   const data = formToObject(fd);
   return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
     await addParticipation(actor, data);
-  }, "Rolle im Buyingcenter festgehalten.");
+  }, "Rolle im Buying Center festgehalten.");
 }
 
 export async function removeParticipationAction(fd: FormData) {
@@ -1740,6 +1740,16 @@ export async function changeConditionsAction(fd: FormData) {
     const { changeConditions } = await import("@/modules/engagements/service");
     await changeConditions(actor, data.engagementId ?? "", data);
   }, "Neue Konditionen gespeichert – Backoffice und Sales Operations sind informiert.");
+}
+
+/** e85: Schnellkorrektur am Einsatz – Status, Laufzeit und Satz in einem Schritt. */
+export async function correctEngagementAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, `/einsaetze/${data.engagementId ?? ""}`), async (actor) => {
+    requireStaffingFlag();
+    const { correctEngagement } = await import("@/modules/engagements/service");
+    await correctEngagement(actor, data.engagementId ?? "", data);
+  }, "Korrektur gespeichert – steht mit Vorher und Nachher im Verlauf.");
 }
 
 export async function removePeriodAction(fd: FormData) {

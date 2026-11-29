@@ -186,7 +186,7 @@ export default async function VerwaltungPage({ searchParams }: { searchParams: S
         <div className="table-wrap"><table className="list text-sm">
           <thead><tr><th>Schutzbereich (16.1)</th><th>Objekte</th></tr></thead>
           <tbody>
-            <tr><td>Kundenkontakte und externe Personen</td><td>{inventory.kundenkontakte.persons} Personen · {inventory.kundenkontakte.relationships} Beziehungen · {inventory.kundenkontakte.decisionParticipations} Buyingcenter-Rollen</td></tr>
+            <tr><td>Kundenkontakte und externe Personen</td><td>{inventory.kundenkontakte.persons} Personen · {inventory.kundenkontakte.relationships} Beziehungen · {inventory.kundenkontakte.decisionParticipations} Buying-Center-Rollen</td></tr>
             <tr><td>Quellen</td><td>{inventory.quellen.sources} Quellen ({inventory.quellen.locked} gesperrt, {inventory.quellen.erased} Inhalt entfernt) · {inventory.quellen.sourceVersions} Versionen</td></tr>
             <tr><td>Verve-Beschäftigte</td><td>{inventory.beschaeftigte.users} Zugänge · {inventory.beschaeftigte.goals} Ziele · {inventory.beschaeftigte.confidentialNotes} vertrauliche Notizen · {inventory.beschaeftigte.supportRequests} Unterstützungsaufträge</td></tr>
             <tr><td>Fallbearbeitung</td><td>{inventory.fall.setups} Projekte · {inventory.fall.signals} Beobachtungen · {inventory.fall.opportunities} Chancen · {inventory.fall.offers} Angebote · {inventory.fall.orders} Aufträge</td></tr>

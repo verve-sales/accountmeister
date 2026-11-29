@@ -46,7 +46,7 @@ export async function suggestFormFields(actor: Actor, raw: unknown, deps: { prov
   let setupId: string | null = null;
   if (req.kind === "MEDDPICC") {
     // MEDDPICC (Etappe 17, Kontaktpaten-/BD-Wunsch): Vorbefüllung aus Bedarfsbeschreibung/Anlass dieser Chance und
-    // ihrem Buyingcenter-Stand. Wer die Qualifizierungshilfe pflegen darf, darf sich auch vorbelegen lassen.
+    // ihrem Buying-Center-Stand. Wer die Qualifizierungshilfe pflegen darf, darf sich auch vorbelegen lassen.
     if (!req.opportunityId) throw new ValidationError("Für MEDDPICC-Vorschläge braucht es die Chance.");
     const { analysis, ctx, canEdit } = await analyzeOpportunity(actor, req.opportunityId);
     if (!canEdit) throw new ForbiddenError("Die Qualifizierungshilfe pflegen Beteiligte mit Bearbeitungsrecht am Projekt.");

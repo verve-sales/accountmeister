@@ -9,7 +9,7 @@ import { signedStatusLabel } from "@/modules/engagements/service";
 import { Feedback } from "@/components/Feedback";
 import { filesFor } from "@/modules/sharepoint/service";
 import { PendingButton } from "@/components/PendingButton";
-import { fmtDate, fmtDateTime } from "@/lib/labels";
+import { fmtDate, fmtDateTime, pl } from "@/lib/labels";
 import { conversionStepAction, startConversionAction } from "@/app/actions";
 
 export const metadata = { title: "Konvertierungsvorgang" };
@@ -78,7 +78,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
       </div>
       {all.length > 1 && (
         <nav className="card" style={{ padding: ".5rem .9rem" }} aria-label="Vorgänge dieser Chance">
-          <p className="muted text-xs mb-1">Diese Chance sucht {all.length} Personen – je Position ein eigener Vorgang:</p>
+          <p className="muted text-xs mb-1">Diese Chance sucht {pl(all.length, "Person", "Personen")} – je Position ein eigener Vorgang:</p>
           <div className="table-wrap"><table className="list text-sm">
             <tbody>
               {all.map((x) => (

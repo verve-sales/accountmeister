@@ -76,7 +76,7 @@ export default async function ZielePage({ searchParams }: { searchParams: Search
 
       {portfolio && (
         <section className="card">
-          <h2 className="font-semibold mb-2">Portfolio ({portfolio.entries.length} Kunden)</h2>
+          <h2 className="font-semibold mb-2">Portfolio ({pl(portfolio.entries.length, "Kunde", "Kunden")})</h2>
           <p className="muted text-sm mb-2">{portfolio.note}</p>
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Kunde</th><th>BD</th><th>Projekte</th><th>Offene Beobachtungen</th><th>Offene Fragen</th><th>Zugangslücken</th><th>Prioritäten (vereinbart / vorgeschlagen)</th><th>Aktionen (offen / blockiert)</th><th>Unterstützung offen</th><th>Letztes bestätigtes Weekly</th></tr></thead>

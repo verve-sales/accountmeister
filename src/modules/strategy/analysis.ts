@@ -123,7 +123,7 @@ export async function analyzeSetup(actor: Actor, ctx: SetupContext): Promise<Set
   if (!ctx.setup.bdUserId) missing.push("Zuständiger BD ist nicht zugeordnet.");
   if (persons.length === 0) missing.push("Keine Ansprechpartner erfasst.");
 
-  // Buyingcenter (nur wenn bewertungsberechtigt; Lücken sind keine Rohquellen)
+  // Buying Center (nur wenn bewertungsberechtigt; Lücken sind keine Rohquellen)
   let bcGaps: string[] = [];
   try {
     const bc = await getBuyingCenter(actor, setupId);
@@ -134,7 +134,7 @@ export async function analyzeSetup(actor: Actor, ctx: SetupContext): Promise<Set
   if (stage !== "KONTAKT" || persons.length > 0) {
     // Unbesetzte Entscheidungsrollen in einer Zeile zusammenfassen, sonstige Lücken einzeln
     const roleGaps = bcGaps.filter((g) => g.startsWith("Keine Person mit Rolle")).map((g) => g.replace(/^Keine Person mit Rolle „(.+)“ bekannt\.$/, "$1"));
-    if (roleGaps.length) missing.push(`Buyingcenter: ${roleGaps.join(", ")} noch unbesetzt.`);
+    if (roleGaps.length) missing.push(`Buying Center: ${roleGaps.join(", ")} noch unbesetzt.`);
     for (const g of bcGaps.filter((g) => !g.startsWith("Keine Person mit Rolle")).slice(0, 2)) missing.push(g);
   }
 

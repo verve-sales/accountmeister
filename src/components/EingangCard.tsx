@@ -67,7 +67,7 @@ export async function EingangCard({ s, canDecide, back, routeLine }: { s: Sugges
             {item.orgUnitName ? ` · ${item.orgUnitName}` : ""}
             {item.email ? <span className="muted"> · {item.email}</span> : null}
             {item.phone ? <span className="muted"> · {item.phone}</span> : null}
-            {item.decisionRole ? <span> · Buyingcenter: {decisionRoleText[item.decisionRole] ?? item.decisionRole} <span className="muted">(Hypothese)</span></span> : null}
+            {item.decisionRole ? <span> · Buying Center: {decisionRoleText[item.decisionRole] ?? item.decisionRole} <span className="muted">(Hypothese)</span></span> : null}
             {person ? <span className="muted"> · ergänzt die bekannte Person {person.displayName}</span> : null}
           </p>
         )}

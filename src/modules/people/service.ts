@@ -394,7 +394,7 @@ export async function mergePersons(actor: Actor, keepId: string, dropIds: string
       await tx.update(schema.accessPlanSteps).set({ relationshipId: first }).where(eq(schema.accessPlanSteps.relationshipId, r.id));
       await tx.delete(schema.relationships).where(eq(schema.relationships.id, r.id));
     }
-    // Buyingcenter-Einschätzung: je Projekt eine – die bewertete bzw. zuletzt geänderte bleibt
+    // Buying-Center-Einschätzung: je Projekt eine – die bewertete bzw. zuletzt geänderte bleibt
     const assessments = await tx.query.personAssessments.findMany({ where: inArray(schema.personAssessments.personId, [keep.id, ...ids]) });
     const bySetup = new Map<string, typeof assessments>();
     for (const a of assessments) bySetup.set(a.setupId, [...(bySetup.get(a.setupId) ?? []), a]);

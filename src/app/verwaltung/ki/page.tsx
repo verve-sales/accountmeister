@@ -31,7 +31,7 @@ export default async function KiVerwaltungPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-6">
-      <nav className="crumbs" aria-label="Pfad"><Link href="/verwaltung">Verwaltung</Link><span>KI</span></nav>
+      <nav className="crumbs" aria-label="Pfad"><span>Einrichtung</span><Link href="/verwaltung">Verwaltung</Link><span>KI</span></nav>
       <h1 className="text-2xl font-semibold">KI-Konfiguration</h1>
       <Feedback params={sp} />
 
