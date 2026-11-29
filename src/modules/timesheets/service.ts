@@ -10,6 +10,7 @@ import { isBackoffice } from "@/modules/conversion/profile";
 import { canonicalMime, extensionOf, extractDocumentText } from "@/modules/documents/extract";
 import { readStoredFile, relativePathFor, storeFile } from "@/modules/documents/storage";
 import { addWorkdays, holidaysNrw, isWorkday, plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { bookingFor } from "./booking";
 import { daysOf, fmtHours, lastFirst, mentionsPerson, parseTimesheetText, sumHours, type TsEntry, type TsParse } from "./parse";
 
 /**
@@ -52,13 +53,21 @@ export function monthLabel(month: string): string {
 }
 
 // ── Einstellungen: Freigabe-Regel je Kunde, Abrechnungsweg je Einsatz ──
-type TsSettings = { approval: Record<string, ApprovalRule>; routes: Record<string, BillingRoute> };
+export type BookingMode = "AUS" | "PILOT" | "ALLE";
+export type TsSettings = {
+  approval: Record<string, ApprovalRule>;
+  routes: Record<string, BillingRoute>;
+  /** e93: Moco-Buchung – aus, nur Pilotpersonen oder alle */
+  moco: { mode: BookingMode; pilot: string[] };
+  /** e93: gewählte Moco-Leistung je Einsatz (wenn das Projekt mehrere hat) */
+  tasks: Record<string, number>;
+};
 export async function loadTsSettings(workspaceId: string): Promise<TsSettings> {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
   const t = ((ws?.settings ?? {}) as { timesheets?: Partial<TsSettings> }).timesheets ?? {};
-  return { approval: t.approval ?? {}, routes: t.routes ?? {} };
+  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {} };
 }
-async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
+export async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId) });
   const settings = (ws?.settings ?? {}) as Record<string, unknown>;
   const next = patch(await loadTsSettings(workspaceId));
@@ -229,6 +238,8 @@ export async function uploadTimesheet(actor: Actor, input: { engagementId: strin
     status: "HOCHGELADEN", versionNo, fileName: file.name.slice(0, 255), mimeType: canonicalMime(ext as never), sha256: sha, storagePath: rel,
     entries: read.entries, readHours: read.entries.length ? String(sumHours(read.entries)) : null, statedHours: read.statedHours !== null ? String(read.statedHours) : null,
     orderNumbers: read.orderNumbers, checks, readSource: read.source, confirmedHours: null, customerApproved: approved, confirmedBy: null, confirmedAt: null, clarifyNote: null,
+    // e93: Steht eine frühere Fassung schon in Moco, wird sie beim nächsten Bestätigen umgebucht
+    mocoState: existing?.mocoActivities.length ? "VERALTET" : null, mocoError: null,
     uploadedBy: actor.userId, uploadedAt: new Date(), updatedAt: new Date(),
   };
   const ts = await db.transaction(async (tx) => {
@@ -265,22 +276,61 @@ async function requireTimesheet(actor: Actor, id: string) {
  * Bestätigen – niederschwellig auf Basis der Gesamtstunden. Danach liegt das Original in SharePoint
  * (Bibliothek „Timesheets“, Ordner JJJJ-MM, „Nachname, Vorname – Kunde – JJJJ-MM“).
  */
-export async function confirmTimesheet(actor: Actor, raw: { id?: string; hours?: string; customerApproved?: string; note?: string }): Promise<TimesheetRow> {
+export async function confirmTimesheet(actor: Actor, raw: Record<string, string | undefined> & { id?: string; hours?: string; customerApproved?: string; note?: string }): Promise<TimesheetRow> {
   const { ts, e } = await requireTimesheet(actor, raw.id ?? "");
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet.");
+  // e93: Tageswerte korrigieren (Felder day.<JJJJ-MM-TT> und newDate.n/newHours.n) – dann gilt die Summe der Tage
+  const days = editedEntries(ts.entries, raw);
   const given = (raw.hours ?? "").trim();
-  const hours = given ? Number(given.replace(/\./g, "").replace(",", ".")) : Number(ts.readHours ?? NaN);
-  if (!Number.isFinite(hours) || hours <= 0 || hours > 400) throw new ValidationError("Bitte die Gesamtstunden des Monats eintragen (z. B. 160).");
+  const hours = days ? sumHours(days) : given ? parseHours(given) : Number(ts.readHours ?? NaN);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 400) throw new ValidationError(days ? "Die Tageswerte ergeben keine gültige Summe." : "Bitte die Gesamtstunden des Monats eintragen (z. B. 160).");
+  const entries = days ?? ts.entries;
   const approved = raw.customerApproved === "on" || raw.customerApproved === "true" ? true : ts.customerApproved;
   const corrected = ts.readHours !== null && Math.abs(Number(ts.readHours) - hours) > 0.01;
-  const checks = corrected ? [...ts.checks, { level: "warn" as const, text: `Summe beim Bestätigen geändert: gelesen ${fmtHours(ts.readHours)} h, bestätigt ${fmtHours(hours)} h${raw.note ? ` – ${raw.note.slice(0, 200)}` : ""}.` }] : ts.checks;
-  const [u] = await db.update(schema.timesheets).set({ status: "BESTAETIGT", confirmedHours: String(hours), customerApproved: approved ?? null, confirmedBy: actor.userId, confirmedAt: new Date(), checks, version: ts.version + 1, updatedAt: new Date() }).where(and(eq(schema.timesheets.id, ts.id), eq(schema.timesheets.version, ts.version))).returning();
+  const changedDays = days ? days.filter((d) => ts.entries.find((x) => x.date === d.date)?.hours !== d.hours).length + ts.entries.filter((x) => !days.some((d) => d.date === x.date)).length : 0;
+  const note = raw.note ? ` – ${raw.note.slice(0, 200)}` : "";
+  const checks = [...ts.checks];
+  if (corrected) checks.push({ level: "warn" as const, text: `Summe beim Bestätigen geändert: gelesen ${fmtHours(ts.readHours)} h, bestätigt ${fmtHours(hours)} h${note}.` });
+  else if (changedDays) checks.push({ level: "info" as const, text: `${changedDays} Tageswert(e) beim Bestätigen korrigiert${note}.` });
+  const [u] = await db.update(schema.timesheets).set({ status: "BESTAETIGT", entries, confirmedHours: String(hours), customerApproved: approved ?? null, confirmedBy: actor.userId, confirmedAt: new Date(), checks, version: ts.version + 1, updatedAt: new Date() }).where(and(eq(schema.timesheets.id, ts.id), eq(schema.timesheets.version, ts.version))).returning();
   if (!u) throw new ConflictError();
-  await recordAudit(db, actor, "timesheet.confirmed", "ENGAGEMENT", e.id, { monat: ts.month, stunden: hours, korrigiert: corrected });
-  return (await fileToSharePoint(u, e).catch(async (err) => {
+  await recordAudit(db, actor, "timesheet.confirmed", "ENGAGEMENT", e.id, { monat: ts.month, stunden: hours, korrigiert: corrected, tageKorrigiert: changedDays });
+  let out = (await fileToSharePoint(u, e).catch(async (err) => {
     const [x] = await db.update(schema.timesheets).set({ spError: (err as Error).message.slice(0, 300) }).where(eq(schema.timesheets.id, u.id)).returning();
     return x!;
   })) ?? u;
+  // e93: Moco-Buchung für Pilotpersonen bzw. alle
+  const { bookingApplies, bookTimesheet } = await import("./moco");
+  if (await bookingApplies(actor.workspaceId, e, out)) out = await bookTimesheet(actor, out.id);
+  return out;
+}
+
+export const parseHours = (s: string) => Number(s.trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+
+/** Korrigierte Tageswerte aus dem Formular; null, wenn keine Tagesfelder gesendet wurden. 0 oder leer entfernt den Tag. */
+export function editedEntries(entries: TsEntry[], raw: Record<string, string | undefined>): TsEntry[] | null {
+  const keys = Object.keys(raw).filter((k) => k.startsWith("day.") || k.startsWith("newDate."));
+  if (!keys.length) return null;
+  const out: TsEntry[] = [];
+  for (const x of entries) {
+    const v = raw[`day.${x.date}`];
+    if (v === undefined) { out.push(x); continue; }
+    const h = v.trim() ? parseHours(v) : 0;
+    if (!Number.isFinite(h) || h < 0 || h > 24) throw new ValidationError(`Ungültiger Wert am ${fmtDate(x.date)}.`);
+    if (h > 0) out.push({ ...x, hours: h });
+  }
+  for (const k of Object.keys(raw).filter((x) => x.startsWith("newDate."))) {
+    const d = (raw[k] ?? "").trim();
+    const hv = (raw[`newHours.${k.slice(8)}`] ?? "").trim();
+    if (!d && !hv) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new ValidationError("Bitte für den zusätzlichen Tag ein Datum wählen.");
+    const h = parseHours(hv);
+    if (!Number.isFinite(h) || h <= 0 || h > 24) throw new ValidationError(`Ungültige Stunden am ${fmtDate(d)}.`);
+    const same = out.find((x) => x.date === d);
+    if (same) same.hours = Math.round((same.hours + h) * 100) / 100;
+    else out.push({ date: d, hours: h, approved: null, note: "nachgetragen" });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 async function fileToSharePoint(ts: TimesheetRow, e: typeof schema.engagements.$inferSelect): Promise<TimesheetRow | null> {
@@ -352,6 +402,8 @@ export type BoardRow = {
   engagementId: string; person: string; kind: "INTERN" | "FREELANCER"; accountId: string; accountName: string; title: string; bdName: string; teamLeads: string[];
   ts: TimesheetRow | null; status: "ERWARTET" | "HOCHGELADEN" | "BESTAETIGT" | "KLAERUNG"; hours: number | null; route: BillingRoute; rule: ApprovalRule;
   billed: boolean; payoutOpen: boolean; revenue: number | null; warnings: number;
+  /** e93: Stunden laut Moco (Tagesabgleich) und ob für diesen Einsatz in Moco gebucht wird */
+  mocoMonth: number | null; mocoSyncedAt: Date | null; booking: boolean;
 };
 
 /** Monatstafel des Backoffice: jeder Einsatz, der im Monat lief, mit Stand, Menge, Abrechnungsweg und Abrechnung. */
@@ -361,7 +413,7 @@ export async function board(actor: Actor, month = previousMonth()) {
   const engs = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((e) => activeIn(e, month));
   const ids = engs.map((e) => e.id);
   const userIds = [...new Set(engs.flatMap((e) => [e.bdUserId, e.internalUserId]).filter((x): x is string => !!x))];
-  const [accs, fls, users, rows, settings, periods, members] = await Promise.all([
+  const [accs, fls, users, rows, settings, periods, members, mh] = await Promise.all([
     ids.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(engs.map((e) => e.accountId))]), columns: { id: true, name: true } }) : [],
     ids.length ? db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(engs.map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }) : [],
     userIds.length ? db.query.users.findMany({ where: inArray(schema.users.id, userIds), columns: { id: true, displayName: true } }) : [],
@@ -369,6 +421,7 @@ export async function board(actor: Actor, month = previousMonth()) {
     loadTsSettings(actor.workspaceId),
     ids.length ? db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, ids) }) : [],
     teamLeadsOf(actor.workspaceId, engs.map((e) => e.internalUserId).filter((x): x is string => !!x)),
+    ids.length ? db.query.mocoHours.findMany({ where: and(inArray(schema.mocoHours.engagementId, ids), eq(schema.mocoHours.month, month)) }) : [],
   ]);
   const routes = await routesFor(actor.workspaceId, engs, settings);
   const an = new Map(accs.map((a) => [a.id, a.name]));
@@ -391,6 +444,8 @@ export async function board(actor: Actor, month = previousMonth()) {
       billed: !!ts?.billedAt, payoutOpen: !!e.freelancerId && !!ts && ts.status === "BESTAETIGT" && !ts.payoutAt,
       revenue: Number.isFinite(hours) && rate ? Math.round(rate.unit === "STUNDE" ? hours * rate.vk : daysOf(hours) * rate.vk) : null,
       warnings: ts?.checks.filter((c) => c.level === "warn").length ?? 0,
+      mocoMonth: mh.find((x) => x.engagementId === e.id) ? Number(mh.find((x) => x.engagementId === e.id)!.hours) : null, mocoSyncedAt: mh.find((x) => x.engagementId === e.id)?.syncedAt ?? null,
+      booking: bookingFor(settings, e, ts),
     };
   }).sort((a, b) => a.accountName.localeCompare(b.accountName, "de") || a.person.localeCompare(b.person, "de"));
   const dueConsultant = workdayAfter(month, 3);

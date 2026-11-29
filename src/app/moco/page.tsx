@@ -63,11 +63,12 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
               </form>
               <form action={mocoSyncNowAction}>
                 <input type="hidden" name="back" value="/moco" />
-                <input type="hidden" name="full" value="1" />
-                <button className="btn btn-secondary btn-small" type="submit" title="Alle Projekte prüfen, auch unveränderte – übernimmt fehlende und spätere Enddaten">Vollabgleich (alle Projekte)</button>
+                <input type="hidden" name="full" value="daily" />
+                <button className="btn btn-secondary btn-small" type="submit" title="Derselbe Lauf wie jeden Morgen: alle Projekte, Personen und Teams, eindeutige Übernahmen, Stunden je Einsatz">Tagesabgleich jetzt</button>
               </form>
             </div>
           )}
+          {status.enabled && <p className="muted text-xs">Jeden Morgen ab 6 Uhr läuft der Tagesabgleich: Personen, Teams und Teamleitung, Projekte und Enddaten, Stunden je Einsatz. Eindeutiges übernimmt er selbst (neue Teams, Personen mit Moco-ID oder E-Mail, neue Zuweisungen an schon verknüpften Projekten) – alles andere erscheint unten als Hinweis bzw. im „Abgleich mit Moco“. In Moco wird dabei nichts geändert.</p>}
           {status.events.length > 0 && <p className="muted text-xs">Letzte Webhook-Ereignisse: {status.events.map((e) => `${e.target}/${e.event}${e.signatureOk ? "" : " (Signatur!)"}${e.error ? " ✗" : ""}`).join(" · ")}</p>}
         </section>
       )}

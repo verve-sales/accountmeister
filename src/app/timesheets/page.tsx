@@ -5,9 +5,11 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { todayIso } from "@/modules/work/calendar";
-import { canUseBoard, monthLabel, myTimesheets, previousMonth, statusLabel, type TimesheetRow } from "@/modules/timesheets/service";
+import { canUseBoard, loadTsSettings, monthLabel, myTimesheets, previousMonth, statusLabel, type TimesheetRow } from "@/modules/timesheets/service";
+import { bookingFor } from "@/modules/timesheets/booking";
+import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { confirmTimesheetAction, uploadTimesheetAction } from "../actions";
+import { bookTimesheetAction, confirmTimesheetAction, timesheetFeedbackAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
 
@@ -21,7 +23,11 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   const monthParam = typeof q.monat === "string" && /^\d{4}-\d{2}$/.test(q.monat) ? q.monat : previousMonth();
-  const [mine, backoffice] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor)]);
+  const [mine, backoffice, settings] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor), loadTsSettings(actor.workspaceId)]);
+  // e93: Pilot – bestätigte Tage gehen direkt nach Moco
+  const writeOn = mocoWriteOn();
+  const books = (ts: TimesheetRow | null) => writeOn && bookingFor(settings, { internalUserId: actor.userId, freelancerId: null }, ts);
+  const pilot = writeOn && (settings.moco.mode === "ALLE" || (settings.moco.mode === "PILOT" && settings.moco.pilot.includes(actor.userId)));
   const prev = shift(mine.month, -1);
   const next = shift(mine.month, 1);
   const back = `/timesheets?monat=${mine.month}`;
@@ -38,6 +44,9 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       </div>
       <p className="muted text-sm">Das vom Kunden freigegebene Timesheet als PDF (oder Excel) hochladen, die gelesene Summe prüfen, bestätigen – fertig. Bitte bis zum <strong>3. Arbeitstag</strong> ({fmtDate(mine.due)}). Das Original liegt danach in SharePoint, das Backoffice rechnet daraus ab.{backoffice && <> · <Link href="/abrechnung" className="link">Zur Monatstafel</Link></>}</p>
       <Feedback params={sp} />
+      {pilot && mine.items.length > 0 && (
+        <div className="callout" data-tone="warn"><div><strong>{settings.moco.mode === "PILOT" ? "Du bist im Pilot:" : "Neu:"}</strong> Nach dem Bestätigen bucht die Anwendung deine Stunden je Tag direkt in Moco. Bitte für diese Einsätze nicht mehr zusätzlich über den Langdock-Assistenten oder von Hand buchen. Stimmt etwas nicht, korrigiere die Tageswerte oder schreib eine kurze Rückmeldung – jede hilft.</div></div>
+      )}
 
       {mine.items.length === 0 ? (
         <section className="card"><p className="empty">Für {monthLabel(mine.month)} ist dir kein Einsatz zugeordnet. Stimmt das nicht, bitte dem Backoffice Bescheid geben – die Zuordnung kommt aus dem Einsatz.</p></section>
@@ -47,7 +56,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
             <h2 className="font-semibold">{e.accountName} <span className="muted font-normal">· {e.title}</span></h2>
             <span className="status ml-auto" data-tone={ts?.status === "BESTAETIGT" ? "ok" : "warn"}>{statusLabel[ts?.status ?? "ERWARTET"]}</span>
           </div>
-          {ts && <Reading ts={ts} back={back} open={open === ts.id || ts.status !== "BESTAETIGT"} />}
+          {ts && <Reading ts={ts} back={back} open={open === ts.id || ts.status !== "BESTAETIGT"} booking={books(ts)} />}
           {(!ts || ts.status !== "BESTAETIGT" || open === `neu-${e.id}`) && !ts?.billedAt ? (
             <form action={uploadTimesheetAction} encType="multipart/form-data" className="mt-3 flex flex-wrap items-center gap-3">
               <input type="hidden" name="engagementId" value={e.id} />
@@ -62,12 +71,29 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           ) : null}
         </section>
       ))}
-      <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. Moco wird in dieser Stufe noch nicht automatisch gebucht; der bisherige Weg läuft einen Monat parallel weiter.</p>
+      <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>
+      {pilot && (
+        <details className="card text-sm">
+          <summary className="cursor-pointer font-semibold">Rückmeldung zum Pilot</summary>
+          <form action={timesheetFeedbackAction} className="mt-2 space-y-2">
+            <input type="hidden" name="back" value={back} />
+            <div className="flex flex-wrap gap-3">
+              <label className="flex items-center gap-1"><input type="radio" name="verdict" value="FEHLER" defaultChecked /> etwas stimmt nicht</label>
+              <label className="flex items-center gap-1"><input type="radio" name="verdict" value="IDEE" /> Idee / Wunsch</label>
+              <label className="flex items-center gap-1"><input type="radio" name="verdict" value="PASST" /> alles gut</label>
+            </div>
+            <textarea name="note" className="input" rows={3} placeholder="Was ist passiert, was hättest du erwartet?" />
+            <button className="btn btn-secondary btn-small" type="submit">Senden</button>
+          </form>
+        </details>
+      )}
     </div>
   );
 }
 
-function Reading({ ts, back, open }: { ts: TimesheetRow; back: string; open: boolean }) {
+const mocoLabel: Record<string, string> = { GEBUCHT: "in Moco gebucht", VORHANDEN: "stand schon so in Moco", KONFLIKT: "nicht gebucht – in Moco stehen schon Einträge", FEHLER: "nicht in Moco gebucht", VERALTET: "in Moco steht noch die alte Fassung" };
+
+function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; open: boolean; booking: boolean }) {
   const hours = ts.confirmedHours ?? ts.readHours;
   const warns = ts.checks.filter((c) => c.level === "warn");
   const infos = ts.checks.filter((c) => c.level === "info");
@@ -81,9 +107,25 @@ function Reading({ ts, back, open }: { ts: TimesheetRow; back: string; open: boo
         {ts.billedAt && <span className="muted"> · abgerechnet</span>}
       </p>
       {ts.status === "KLAERUNG" && ts.clarifyNote && <p className="callout" data-tone="warn">Backoffice klärt: {ts.clarifyNote}</p>}
+      {booking && ts.mocoState && (
+        <div className="space-y-1">
+          <p><span className="status" data-tone={ts.mocoState === "GEBUCHT" || ts.mocoState === "VORHANDEN" ? "ok" : "warn"}>{mocoLabel[ts.mocoState] ?? ts.mocoState}</span>{ts.mocoState === "GEBUCHT" && <span className="muted"> · {ts.mocoActivities.length} Tage, {fmtHours(ts.mocoHours)} h{ts.mocoBookedAt ? ` am ${fmtDate(ts.mocoBookedAt.toISOString().slice(0, 10))}` : ""}</span>}</p>
+          {ts.mocoError && <p className="text-xs" style={{ color: "#8a5a00" }}>{ts.mocoError}</p>}
+          {ts.mocoState === "FEHLER" && !ts.mocoTasks?.length && <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><PendingButton className="btn btn-secondary btn-small" busy="Buche …">Erneut in Moco buchen</PendingButton></form>}
+          {ts.mocoState === "GEBUCHT" && (
+            <form action={timesheetFeedbackAction} className="flex flex-wrap items-center gap-2 text-xs">
+              <input type="hidden" name="timesheetId" value={ts.id} /><input type="hidden" name="back" value={back} />
+              <span className="muted">Stimmt die Buchung in Moco?</span>
+              <button className="btn btn-secondary btn-small" type="submit" name="verdict" value="PASST">Ja, passt</button>
+              <input name="note" className="input text-xs" style={{ padding: ".2rem .4rem", minWidth: 160, width: "auto", flex: 1 }} placeholder="Wenn nicht: was ist falsch?" />
+              <button className="btn btn-secondary btn-small" type="submit" name="verdict" value="FEHLER">Fehler melden</button>
+            </form>
+          )}
+        </div>
+      )}
       {open && (
         <>
-          {ts.entries.length > 0 && (
+          {ts.entries.length > 0 && !(booking && ts.status !== "BESTAETIGT") && (
             <details>
               <summary className="cursor-pointer">{ts.entries.length} Tage gelesen{ts.readSource === "KI" ? " (KI)" : ""} – {fmtHours(ts.readHours)} h</summary>
               <div className="table-wrap mt-1"><table className="list text-xs">
@@ -94,7 +136,7 @@ function Reading({ ts, back, open }: { ts: TimesheetRow; back: string; open: boo
           )}
           {warns.length > 0 && <div className="callout" data-tone="warn"><ul className="list-disc pl-5">{warns.map((c) => <li key={c.text}>{c.text}</li>)}</ul></div>}
           {infos.length > 0 && <ul className="muted text-xs list-disc pl-5">{infos.map((c) => <li key={c.text}>{c.text}</li>)}</ul>}
-          {ts.status !== "BESTAETIGT" && !ts.billedAt && (
+          {ts.status !== "BESTAETIGT" && !ts.billedAt && (booking && ts.entries.length ? <DaysForm ts={ts} back={back} label="Tage bestätigen und in Moco buchen" /> : (
             <form action={confirmTimesheetAction} className="flex flex-wrap items-end gap-3 mt-2">
               <input type="hidden" name="id" value={ts.id} />
               <input type="hidden" name="back" value={back} />
@@ -107,11 +149,42 @@ function Reading({ ts, back, open }: { ts: TimesheetRow; back: string; open: boo
               )}
               <input name="note" className="input" style={{ minWidth: 220, flex: 1 }} placeholder="Anmerkung, falls du die Summe änderst" />
               <PendingButton className="btn btn-primary btn-small" busy="Bestätige …">Summe bestätigen</PendingButton>
+              {booking && <p className="muted text-xs w-full">Ohne lesbare Tageswerte kann nicht in Moco gebucht werden – das Backoffice bucht diesen Monat von Hand.</p>}
             </form>
-          )}
+          ))}
         </>
       )}
+      {ts.status === "BESTAETIGT" && booking && !ts.billedAt && ts.entries.length > 0 && (
+            <details><summary className="cursor-pointer text-sm">Tageswerte korrigieren (bucht in Moco um)</summary><DaysForm ts={ts} back={back} label="Korrektur bestätigen und umbuchen" /></details>
+          )}
     </div>
+  );
+}
+
+/** e93: Tageswerte prüfen und korrigieren – die Summe ergibt sich aus den Tagen; leer oder 0 entfernt einen Tag. */
+function DaysForm({ ts, back, label }: { ts: TimesheetRow; back: string; label: string }) {
+  return (
+    <form action={confirmTimesheetAction} className="mt-2 space-y-2">
+      <input type="hidden" name="id" value={ts.id} />
+      <input type="hidden" name="back" value={back} />
+      <div className="table-wrap"><table className="list text-xs">
+        <thead><tr><th>Tag</th><th style={{ textAlign: "right" }}>Stunden</th><th>Tätigkeit</th></tr></thead>
+        <tbody>
+          {ts.entries.map((x) => (
+            <tr key={x.date}><td>{fmtDate(x.date)}</td><td style={{ textAlign: "right" }}><input name={`day.${x.date}`} defaultValue={fmtHours(x.hours)} inputMode="decimal" className="input text-xs" style={{ width: 70, padding: ".15rem .35rem", textAlign: "right" }} aria-label={`Stunden ${fmtDate(x.date)}`} /></td><td>{x.note}</td></tr>
+          ))}
+          {[0, 1].map((n) => (
+            <tr key={`n${n}`}><td><input type="date" name={`newDate.${n}`} className="input text-xs" style={{ padding: ".15rem .35rem" }} aria-label="Zusätzlicher Tag" min={`${ts.month}-01`} max={`${ts.month}-31`} /></td><td style={{ textAlign: "right" }}><input name={`newHours.${n}`} inputMode="decimal" className="input text-xs" style={{ width: 70, padding: ".15rem .35rem", textAlign: "right" }} placeholder="h" aria-label="Stunden zusätzlicher Tag" /></td><td className="muted">fehlender Tag</td></tr>
+          ))}
+        </tbody>
+      </table></div>
+      <div className="flex flex-wrap items-center gap-3">
+        {ts.customerApproved !== true && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="customerApproved" /> vom Kunden freigegeben</label>}
+        <input name="note" className="input text-sm" style={{ minWidth: 220, flex: 1 }} placeholder="Anmerkung, falls du etwas änderst" />
+        <PendingButton className="btn btn-primary btn-small" busy="Buche …">{label}</PendingButton>
+      </div>
+      <p className="muted text-xs">Gelesen: {fmtHours(ts.readHours)} h. Die bestätigte Summe ergibt sich aus den Tagen; leer oder 0 entfernt einen Tag.</p>
+    </form>
   );
 }
 

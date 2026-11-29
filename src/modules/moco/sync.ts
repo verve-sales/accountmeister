@@ -45,11 +45,46 @@ async function careUserIds(engagementId: string, bdUserId: string): Promise<stri
   return [...new Set([bdUserId, ...cares.map((c) => c.userId)])];
 }
 
-export type SyncCounts = { projekteGeprueft: number; hinweise: number; neueNutzer: number; neueFreelancer: number; endenUebernommen: number };
+export type SyncCounts = { projekteGeprueft: number; hinweise: number; neueNutzer: number; neueFreelancer: number; endenUebernommen: number; teamWechsel: number };
+
+/**
+ * e93: Team und Teamleitung aus Moco nachziehen (Linienorganisation). Fehlt das Team, wird es angelegt. Wechselt die
+ * Person das Team, endet die Mitgliedschaft im alten Moco-Team. Eine von Hand gesetzte Leitung bleibt stehen.
+ */
+async function syncTeamOf(ws: string, userId: string, u: { unit: { id: number; name: string } | null; role: { name: string } | null }, leadRole: string): Promise<number> {
+  if (!u.unit) return 0;
+  let team = await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.mocoUnitId, u.unit.id)) });
+  if (!team) {
+    const [t] = await db.insert(schema.teams).values({ workspaceId: ws, key: `moco:${u.unit.id}`, name: u.unit.name, description: "Aus Moco übernommenes Team (Linienorganisation).", mocoUnitId: u.unit.id }).onConflictDoNothing().returning();
+    team = t ?? (await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.key, `moco:${u.unit.id}`)) }));
+    if (!team) return 0;
+  }
+  const lead = (u.role?.name ?? "").trim().toLowerCase() === leadRole.trim().toLowerCase();
+  let changed = 0;
+  const mine = await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.userId, userId) });
+  const here = mine.find((m) => m.teamId === team!.id);
+  if (!here) {
+    await db.insert(schema.teamMembers).values({ teamId: team.id, userId, role: lead ? "LEITUNG" : "MITGLIED" }).onConflictDoNothing();
+    changed++;
+  } else if (lead && here.role !== "LEITUNG") {
+    await db.update(schema.teamMembers).set({ role: "LEITUNG" }).where(and(eq(schema.teamMembers.teamId, team.id), eq(schema.teamMembers.userId, userId)));
+    changed++;
+  }
+  // von Hand gesetzte Leitungen anderer Teams bleiben (eine Teamleitung muss nicht Mitglied im Moco-Team sein)
+  const otherMoco = mine.filter((m) => m.teamId !== team!.id && m.role !== "LEITUNG");
+  if (otherMoco.length) {
+    const mocoTeams = await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, ws), inArray(schema.teams.id, otherMoco.map((m) => m.teamId))), columns: { id: true, mocoUnitId: true } });
+    for (const t of mocoTeams.filter((x) => x.mocoUnitId != null)) {
+      await db.delete(schema.teamMembers).where(and(eq(schema.teamMembers.teamId, t.id), eq(schema.teamMembers.userId, userId)));
+      changed++;
+    }
+  }
+  return changed;
+}
 
 /** Delta-Abgleich: Projekte (inkl. archivierte, geändert seit `since`) und Nutzer. */
 export async function runMocoSync(opts: { since?: string; full?: boolean; client?: MocoClient; workspaceId?: string } = {}): Promise<SyncCounts> {
-  const counts: SyncCounts = { projekteGeprueft: 0, hinweise: 0, neueNutzer: 0, neueFreelancer: 0, endenUebernommen: 0 };
+  const counts: SyncCounts = { projekteGeprueft: 0, hinweise: 0, neueNutzer: 0, neueFreelancer: 0, endenUebernommen: 0, teamWechsel: 0 };
   if (!mocoEnabled()) return counts;
   const client = opts.client ?? getMocoClient();
   const cfg = getConfig();
@@ -86,6 +121,7 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
     }
     if (known) {
       if (!known.mocoUserId) await db.update(schema.users).set({ mocoUserId: u.id }).where(eq(schema.users.id, known.id));
+      counts.teamWechsel += await syncTeamOf(ws, known.id, u, cfg.MOCO_TEAMLEAD_ROLE);
       continue;
     }
     if (!u.email) continue;
@@ -93,11 +129,8 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
     if (created) {
       await db.insert(schema.roleAssignments).values({ workspaceId: ws, userId: created.id, role: "ANKER", scope: "WORKSPACE" });
       counts.neueNutzer++;
-      // Team-Zugehörigkeit nachziehen, wenn das Moco-Team bekannt ist
-      if (u.unit) {
-        const team = await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.mocoUnitId, u.unit.id)) });
-        if (team) await db.insert(schema.teamMembers).values({ teamId: team.id, userId: created.id, role: (u.role?.name ?? "").trim().toLowerCase() === cfg.MOCO_TEAMLEAD_ROLE.trim().toLowerCase() ? "LEITUNG" : "MITGLIED" }).onConflictDoNothing();
-      }
+      // Team-Zugehörigkeit aus Moco (Team wird bei Bedarf angelegt)
+      await syncTeamOf(ws, created.id, u, cfg.MOCO_TEAMLEAD_ROLE);
     }
   }
 
@@ -319,4 +352,33 @@ export async function resolveHintsBulk(actor: Actor, kind: HintKind, decision: "
     }
   }
   return n;
+}
+
+/**
+ * e93: Tagesabgleich mit Moco (einmal täglich im Hintergrund, auf der Moco-Seite auch von Hand):
+ * 1. Vollabgleich Personen, Teams, Teamleitung, Projekte, Projektenden (Hinweise wie bisher),
+ * 2. eindeutige Übernahmen automatisch (neue Teams, Personen mit Moco-ID/E-Mail, neue Zuweisungen an bereits
+ *    verknüpften Projekten) – alles Unsichere bleibt als Hinweis bzw. in der Prüfliste,
+ * 3. Stunden je Einsatz und Monat aus der Moco-Zeiterfassung (Vergleich mit den Timesheets).
+ * Schreibt nichts nach Moco.
+ */
+export async function runDailyMocoSync(opts: { client?: MocoClient & import("./client").MocoTimeClient } = {}): Promise<Record<string, number>> {
+  if (!opts.client && !mocoEnabled()) return {};
+  const sync = await runMocoSync({ full: true, client: opts.client });
+  const out: Record<string, number> = { ...sync };
+  for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) {
+    try {
+      const { autoImport } = await import("./auto");
+      const r = await autoImport(ws.id, opts.client);
+      out.autoUebernommen = (out.autoUebernommen ?? 0) + r.uebernommen;
+      out.autoFehler = (out.autoFehler ?? 0) + r.fehler;
+    } catch (e) {
+      console.error("Moco-Tagesabgleich: automatische Übernahme", (e as Error).message);
+      out.autoFehler = (out.autoFehler ?? 0) + 1;
+    }
+    const { syncMocoHours } = await import("@/modules/timesheets/moco");
+    const h = await syncMocoHours(ws.id, { client: opts.client });
+    out.stundenEinsaetze = (out.stundenEinsaetze ?? 0) + h.einsaetze;
+  }
+  return out;
 }

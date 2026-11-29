@@ -7,7 +7,7 @@ import { fmtDate } from "@/lib/labels";
 import { approvalLabel, board, canUseBoard, monthLabel, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { todayIso } from "@/modules/work/calendar";
-import { clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -49,7 +49,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
           {next <= todayIso().slice(0, 7) && <Link href={`/abrechnung?monat=${next}`} className="btn btn-secondary btn-small">{monthLabel(next)} →</Link>}
         </nav>
       </div>
-      <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), abgerechnet wird bis zum 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Moco wird in dieser Stufe nicht gebucht.</p>
+      <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), abgerechnet wird bis zum 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Spalte „Moco“: Stunden laut Moco-Zeiterfassung (Tagesabgleich) – im Pilot bucht die Anwendung selbst. <Link href="/abrechnung/pilot" className="link">Pilot &amp; Rückmeldungen</Link></p>
       <Feedback params={sp} />
 
       <section className="kpi-row" aria-label="Stand des Monats">
@@ -68,7 +68,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       <section className="card">
         {rows.length === 0 ? <p className="empty">{b.rows.length ? "Nichts in diesem Filter." : `Im ${monthLabel(month)} lief kein Einsatz.`}</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Menge</th><th>Weg</th><th>Nächster Schritt</th></tr></thead>
+            <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Menge</th><th>Moco</th><th>Weg</th><th>Nächster Schritt</th></tr></thead>
             <tbody>{rows.map((r) => <Row key={r.engagementId} r={r} back={back} month={month} />)}</tbody>
           </table></div>
         )}
@@ -122,6 +122,7 @@ function Row({ r, back, month }: { r: BoardRow; back: string; month: string }) {
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
         {r.hours !== null ? <>{fmtHours(r.hours)} h<div className="muted text-xs">{fmtHours(daysOf(r.hours))} T{r.revenue ? ` · ${eur(r.revenue)}` : ""}</div></> : <span className="muted">–</span>}
       </td>
+      <td className="text-xs" style={{ minWidth: 150 }}><MocoCell r={r} back={back} /></td>
       <td>
         <form action={timesheetSettingAction} className="flex items-center gap-1" data-inline>
           <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={back} />
@@ -184,6 +185,34 @@ function Row({ r, back, month }: { r: BoardRow; back: string; month: string }) {
         )}
       </td>
     </tr>
+  );
+}
+
+/** e93: Moco-Spalte – Stunden laut Moco, Abweichung zum Timesheet, Stand der Buchung im Pilot. */
+function MocoCell({ r, back }: { r: BoardRow; back: string }) {
+  const ts = r.ts;
+  const moco = ts?.mocoState === "GEBUCHT" || ts?.mocoState === "VORHANDEN" ? Number(ts.mocoHours) : r.mocoMonth;
+  const diff = moco !== null && r.hours !== null && r.status === "BESTAETIGT" ? Math.round((moco - r.hours) * 100) / 100 : null;
+  const label: Record<string, string> = { GEBUCHT: "gebucht", VORHANDEN: "stand schon drin", KONFLIKT: "fremde Einträge", FEHLER: "nicht gebucht", VERALTET: "alte Fassung" };
+  return (
+    <div className="space-y-1">
+      <div>{moco !== null ? <>{fmtHours(moco)} h{diff !== null && diff !== 0 ? <span style={{ color: "var(--danger)", fontWeight: 600 }}> ({diff > 0 ? "+" : ""}{fmtHours(diff)})</span> : diff === 0 ? <span style={{ color: "#1f6b3a" }}> ✓</span> : null}</> : <span className="muted">–</span>}{r.booking && <span className="muted"> · Pilot</span>}</div>
+      {ts?.mocoState && <span className="status" data-tone={ts.mocoState === "GEBUCHT" || ts.mocoState === "VORHANDEN" ? "ok" : "warn"} title={ts.mocoError ?? undefined}>{label[ts.mocoState] ?? ts.mocoState}</span>}
+      {ts?.mocoError && (ts.mocoState === "FEHLER" || ts.mocoState === "KONFLIKT") && <div style={{ color: "#8a5a00" }}>{ts.mocoError}</div>}
+      {ts && ts.mocoTasks?.length ? (
+        <form action={chooseMocoTaskAction} className="flex items-center gap-1" data-inline>
+          <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
+          <select name="taskId" className="input text-xs" style={{ width: "auto", padding: ".2rem .4rem" }} aria-label="Moco-Leistung">{ts.mocoTasks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <PendingButton className="btn btn-secondary btn-small" busy="…">buchen</PendingButton>
+        </form>
+      ) : ts && r.booking && r.status === "BESTAETIGT" && ts.mocoState !== "GEBUCHT" && ts.mocoState !== "VORHANDEN" ? (
+        <div className="flex flex-wrap gap-1">
+          <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><PendingButton className="btn btn-secondary btn-small" busy="…">{ts.mocoState ? "erneut buchen" : "in Moco buchen"}</PendingButton></form>
+          {ts.mocoState === "KONFLIKT" && <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="accept" value="1" /><PendingButton className="btn btn-secondary btn-small" busy="…">Moco-Stand gilt</PendingButton></form>}
+        </div>
+      ) : null}
+      {r.mocoSyncedAt && <div className="muted" style={{ fontSize: ".68rem" }}>Moco-Stand {fmtDate(r.mocoSyncedAt.toISOString().slice(0, 10))}</div>}
+    </div>
   );
 }
 

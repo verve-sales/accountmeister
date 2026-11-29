@@ -2061,10 +2061,11 @@ export async function mocoSyncNowAction(fd: FormData) {
     const { canRunMocoImport } = await import("@/modules/moco/import");
     if (!canRunMocoImport(actor)) throw new DomainError("FORBIDDEN", "Den Abgleich stoßen CEO oder Principal an.", 403);
     const { runJob } = await import("@/modules/notifications/worker");
-    const { runMocoSync } = await import("@/modules/moco/sync");
+    const { runMocoSync, runDailyMocoSync } = await import("@/modules/moco/sync");
     let counts: Record<string, number> = {};
-    await runJob("moco-sync", async () => (counts = (await runMocoSync({ since: data.since || undefined, full: data.full === "1" })) as unknown as Record<string, number>));
-    throw new PendingInfo(`Abgleich gelaufen: ${counts.projekteGeprueft ?? 0} Projekte geprüft, ${counts.endenUebernommen ?? 0} Enddaten aus Moco übernommen, ${counts.hinweise ?? 0} neue Hinweise, ${counts.neueNutzer ?? 0} neue Zugänge, ${counts.neueFreelancer ?? 0} neue Freelancer.`);
+    // e93: „Tagesabgleich jetzt“ = derselbe Lauf wie jede Nacht (inkl. eindeutiger Übernahmen und Stunden)
+    await runJob("moco-sync", async () => (counts = data.full === "daily" ? await runDailyMocoSync() : (await runMocoSync({ since: data.since || undefined, full: data.full === "1" })) as unknown as Record<string, number>));
+    throw new PendingInfo(`Abgleich gelaufen: ${counts.projekteGeprueft ?? 0} Projekte geprüft, ${counts.endenUebernommen ?? 0} Enddaten aus Moco übernommen, ${counts.hinweise ?? 0} neue Hinweise, ${counts.neueNutzer ?? 0} neue Zugänge, ${counts.neueFreelancer ?? 0} neue Freelancer${counts.teamWechsel ? `, ${counts.teamWechsel} Team-Zuordnungen nachgezogen` : ""}${data.full === "daily" ? `, ${counts.autoUebernommen ?? 0} eindeutige Übernahmen${counts.autoFehler ? ` (${counts.autoFehler} Fehler)` : ""}, Stunden für ${counts.stundenEinsaetze ?? 0} Einsätze` : ""}.`);
   }, "Abgleich gelaufen.");
 }
 
@@ -2693,7 +2694,8 @@ export async function confirmTimesheetAction(fd: FormData) {
     const { confirmTimesheet } = await import("@/modules/timesheets/service");
     const { fmtHours } = await import("@/modules/timesheets/parse");
     const ts = await confirmTimesheet(actor, data);
-    throw new PendingInfo(`Bestätigt: ${fmtHours(ts.confirmedHours)} h. ${ts.spWebUrl ? "Das Original liegt in SharePoint unter Timesheets › " + ts.month + "." : ts.spError ? `SharePoint-Ablage fehlgeschlagen (${ts.spError}) – das Backoffice sieht es.` : "Das Backoffice sieht es jetzt."}`, withoutParam(back, "pruefen"));
+    const moco = ts.mocoState === "GEBUCHT" ? ` In Moco gebucht (${ts.mocoActivities.length} Tage).` : ts.mocoState === "VORHANDEN" ? " Stand schon so in Moco." : ts.mocoState ? ` Nicht in Moco gebucht: ${ts.mocoError ?? ""}` : "";
+    throw new PendingInfo(`Bestätigt: ${fmtHours(ts.confirmedHours)} h.${moco} ${ts.spWebUrl ? "Das Original liegt in SharePoint unter Timesheets › " + ts.month + "." : ts.spError ? `SharePoint-Ablage fehlgeschlagen (${ts.spError}) – das Backoffice sieht es.` : "Das Backoffice sieht es jetzt."}`, withoutParam(back, "pruefen"));
   }, "");
 }
 
@@ -2730,4 +2732,50 @@ export async function refileTimesheetAction(fd: FormData) {
     const ts = await refileTimesheet(actor, data.id ?? "");
     throw new PendingInfo(ts.spWebUrl ? "In SharePoint abgelegt." : `Noch nicht abgelegt: ${ts.spError ?? "SharePoint ist nicht eingerichtet."}`);
   }, "");
+}
+
+// --- e93: Timesheets in Moco buchen (Pilot) ------------------------------------
+
+export async function bookTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { bookTimesheet, mocoStateLabel } = await import("@/modules/timesheets/moco");
+    const ts = await bookTimesheet(actor, data.id ?? "", { accept: data.accept === "1" });
+    throw new PendingInfo(ts.mocoState === "GEBUCHT" ? `In Moco gebucht: ${ts.mocoActivities.length} Tage.` : data.accept === "1" && ts.mocoState === "VORHANDEN" ? "Moco-Stand übernommen – nichts gebucht." : `${mocoStateLabel[ts.mocoState ?? ""] ?? "Moco"}${ts.mocoError ? ` – ${ts.mocoError}` : ""}`);
+  }, "");
+}
+
+export async function chooseMocoTaskAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { chooseTask, mocoStateLabel } = await import("@/modules/timesheets/moco");
+    const ts = await chooseTask(actor, data.id ?? "", Number(data.taskId));
+    throw new PendingInfo(ts.mocoState === "GEBUCHT" ? "Leistung gespeichert und in Moco gebucht." : `Leistung gespeichert. ${mocoStateLabel[ts.mocoState ?? ""] ?? ""}${ts.mocoError ? ` – ${ts.mocoError}` : ""}`);
+  }, "");
+}
+
+export async function timesheetFeedbackAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/timesheets"), async (actor) => {
+    const { giveFeedback } = await import("@/modules/timesheets/moco");
+    const r = await giveFeedback(actor, data);
+    throw new PendingInfo(r.verdict === "PASST" ? "Danke – vermerkt: passt." : "Danke – das Backoffice ist benachrichtigt.");
+  }, "");
+}
+
+export async function handleTimesheetFeedbackAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung/pilot"), async (actor) => {
+    const { handleFeedback } = await import("@/modules/timesheets/moco");
+    await handleFeedback(actor, data.id ?? "");
+  }, "Als erledigt markiert.");
+}
+
+export async function timesheetPilotAction(fd: FormData) {
+  const data = formToObject(fd);
+  const pilot = fd.getAll("pilot").map(String).filter(Boolean);
+  return run(backOf(data, "/abrechnung/pilot"), async (actor) => {
+    const { setBookingMode } = await import("@/modules/timesheets/moco");
+    await setBookingMode(actor, data.mode ?? "AUS", pilot);
+  }, "Gespeichert.");
 }

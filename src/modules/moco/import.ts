@@ -331,7 +331,8 @@ export async function discardImport(actor: Actor, id: string) {
 export type ApplyResult = { ok: string[]; skipped: string[]; errors: { key: string; message: string }[]; created: { nutzer: number; freelancer: number; teams: number; kunden: number; setups: number; einsaetze: number; verknuepft: number } };
 
 
-export async function applyImport(actor: Actor, id: string, decisionsOverride?: ImportDecisions): Promise<ApplyResult> {
+/** opts.auto (e93, Tagesabgleich): Übersprungenes wird nicht als „ignoriert“ gemerkt, offene Prüflisten bleiben stehen. */
+export async function applyImport(actor: Actor, id: string, decisionsOverride?: ImportDecisions, opts: { auto?: boolean } = {}): Promise<ApplyResult> {
   const imp = await getImport(actor, id);
   if (imp.status !== "ENTWURF") throw new ValidationError("Dieser Import ist bereits abgeschlossen.");
   const decisions: ImportDecisions = { ...imp.decisions, ...(decisionsOverride ?? {}) };
@@ -586,10 +587,10 @@ export async function applyImport(actor: Actor, id: string, decisionsOverride?: 
 
   // Bewusst Übersprungenes merken – erscheint in späteren Prüflisten nicht wieder (wieder aufnehmen auf der Moco-Seite)
   const skippedItems = (items as (ImportItem & ItemFlags)[]).filter((x) => !x.unchanged && !x.ignored && actionOf(x) === "SKIP");
-  if (skippedItems.length) await db.insert(schema.mocoIgnores).values(skippedItems.map((x) => ({ workspaceId: ws, itemKey: x.key, label: ignoreLabel(x), createdBy: actor.userId }))).onConflictDoNothing();
+  if (skippedItems.length && !opts.auto) await db.insert(schema.mocoIgnores).values(skippedItems.map((x) => ({ workspaceId: ws, itemKey: x.key, label: ignoreLabel(x), createdBy: actor.userId }))).onConflictDoNothing();
   await db.update(schema.mocoImports).set({ status: "UEBERNOMMEN", decisions, result: res as unknown as Record<string, unknown>, appliedAt: new Date() }).where(eq(schema.mocoImports.id, id));
   // Andere offene Vorschauen sind jetzt veraltet (ihre Vorschläge kennen die neuen Verknüpfungen nicht) → verwerfen
-  await db.update(schema.mocoImports).set({ status: "VERWORFEN", summary: sql`coalesce(summary, '') || ' – verworfen: durch neueren Import überholt'` }).where(and(eq(schema.mocoImports.workspaceId, ws), eq(schema.mocoImports.status, "ENTWURF")));
+  if (!opts.auto) await db.update(schema.mocoImports).set({ status: "VERWORFEN", summary: sql`coalesce(summary, '') || ' – verworfen: durch neueren Import überholt'` }).where(and(eq(schema.mocoImports.workspaceId, ws), eq(schema.mocoImports.status, "ENTWURF")));
   await recordAudit(db, actor, "moco.import_applied", "MOCO_IMPORT", id, { ...res.created, fehler: res.errors.length, uebersprungen: res.skipped.length });
   return res;
 }

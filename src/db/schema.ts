@@ -2832,10 +2832,51 @@ export const timesheets = pgTable(
     payoutAt: timestamp("payout_at", { withTimezone: true }),
     payoutBy: text("payout_by").references(() => users.id),
     versions: jsonb("versions").$type<{ versionNo: number; fileName: string; storagePath: string | null; uploadedAt: string; uploadedBy: string; hours: string | null; spWebUrl: string | null }[]>().notNull().default([]),
+    /** e93: Moco-Buchung – GEBUCHT | VORHANDEN (stand schon in Moco) | KONFLIKT | FEHLER; null = nicht gebucht */
+    mocoState: text("moco_state"),
+    /** von hier angelegte Moco-Zeiteinträge – nur diese werden beim Umbuchen gelöscht */
+    mocoActivities: jsonb("moco_activities").$type<{ id: number; date: string; hours: number }[]>().notNull().default([]),
+    mocoHours: numeric("moco_hours", { precision: 8, scale: 2 }),
+    mocoBookedAt: timestamp("moco_booked_at", { withTimezone: true }),
+    mocoError: text("moco_error"),
+    /** Auswahl, wenn das Moco-Projekt mehrere Leistungen hat */
+    mocoTasks: jsonb("moco_tasks").$type<{ id: number; name: string }[]>(),
     uploadedBy: text("uploaded_by").notNull().references(() => users.id),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: updatedAt(),
     version: version(),
   },
   (t) => [uniqueIndex("timesheets_eng_month_uq").on(t.engagementId, t.month), index("timesheets_ws_month_idx").on(t.workspaceId, t.month)],
+);
+
+/** e93: Stunden je Einsatz und Monat laut Moco (Tagesabgleich) – Vergleich mit dem Timesheet. */
+export const mocoHours = pgTable(
+  "moco_hours",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    engagementId: text("engagement_id").notNull().references(() => engagements.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    hours: numeric("hours", { precision: 8, scale: 2 }).notNull(),
+    entries: integer("entries").notNull().default(0),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("moco_hours_eng_month_uq").on(t.engagementId, t.month)],
+);
+
+/** e93: Rückmeldungen aus dem Pilot (Timesheets und Moco-Buchung). */
+export const timesheetFeedback = pgTable(
+  "timesheet_feedback",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    timesheetId: text("timesheet_id").references(() => timesheets.id, { onDelete: "set null" }),
+    userId: text("user_id").notNull().references(() => users.id),
+    verdict: text("verdict").notNull(), // PASST | FEHLER | IDEE
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    handledBy: text("handled_by").references(() => users.id),
+  },
+  (t) => [index("timesheet_feedback_ws_idx").on(t.workspaceId, t.createdAt)],
 );

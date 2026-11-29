@@ -153,7 +153,25 @@ export interface MocoWriteClient {
   createProjectTask(projectId: number, p: { name: string; billable: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number; name: string }>;
   createProjectContract(projectId: number, p: { user_id: number; billable: boolean; active: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number }>;
 }
-export type MocoFullClient = MocoClient & MocoWriteClient;
+/**
+ * e93: Zeiterfassung (Timesheets Stufe 2). Gebucht wird stellvertretend für die Person (Kopfzeile
+ * X-IMPERSONATE-USER-ID; der API-Schlüssel braucht dafür Administrationsrechte in Moco). Gelöscht werden ausschließlich
+ * Einträge, die der Accountmeister selbst angelegt hat (IDs stehen am Timesheet).
+ */
+export type MocoActivity = { id: number; date: string; hours: number; description: string; billed: boolean; locked: boolean; projectId: number | null; taskId: number | null; userId: number | null };
+export type MocoTask = { id: number; name: string; active: boolean; billable: boolean };
+export interface MocoTimeClient {
+  activities(p: { from: string; to: string; projectId?: number; userId?: number }): Promise<MocoActivity[]>;
+  projectTasks(projectId: number): Promise<MocoTask[]>;
+  createActivity(p: { date: string; project_id: number; task_id: number; hours: number; description: string }, asUserId: number): Promise<MocoActivity>;
+  deleteActivity(id: number, asUserId: number): Promise<void>;
+}
+export type MocoFullClient = MocoClient & MocoWriteClient & MocoTimeClient;
+
+export function pickActivity(raw: Record<string, unknown>): MocoActivity {
+  const o = (k: string) => (raw[k] && typeof raw[k] === "object" ? (raw[k] as Record<string, unknown>) : null);
+  return { id: Number(raw.id), date: String(raw.date ?? ""), hours: Number(raw.hours ?? 0), description: String(raw.description ?? ""), billed: raw.billed === true, locked: raw.locked === true, projectId: o("project") ? Number(o("project")!.id) : null, taskId: o("task") ? Number(o("task")!.id) : null, userId: o("user") ? Number(o("user")!.id) : null };
+}
 
 function pickContact(raw: Record<string, unknown>): MocoContact {
   const c = raw.company && typeof raw.company === "object" ? (raw.company as Record<string, unknown>) : null;
@@ -260,7 +278,7 @@ function pickGroup(raw: Record<string, unknown>): MocoProjectGroup {
 // HTTP-Client (Produktion)
 // ---------------------------------------------------------------------------
 
-export class HttpMocoClient implements MocoClient, MocoWriteClient {
+export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClient {
   readonly kind = "http" as const;
   constructor(private readonly subdomain: string, private readonly apiKey: string, private readonly fetchImpl: typeof fetch = fetch) {}
 
@@ -381,6 +399,41 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient {
     const r = await this.write(`projects/${projectId}/contracts`, p, "Person eintragen");
     return { id: Number(r.id) };
   }
+  // e93: Zeiterfassung
+  async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
+    return (await this.getAll("activities", { from: p.from, to: p.to, project_id: p.projectId ? String(p.projectId) : undefined, user_id: p.userId ? String(p.userId) : undefined })).map(pickActivity);
+  }
+  async projectTasks(projectId: number) {
+    return (await this.getAll(`projects/${projectId}/tasks`)).map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), active: t.active !== false, billable: t.billable !== false }));
+  }
+  private async asUser(pathname: string, method: "POST" | "DELETE", asUserId: number, body?: unknown): Promise<Response> {
+    for (let i = 0; i < 4; i++) {
+      const res = await this.fetchImpl(`https://${this.subdomain}.mocoapp.com/api/v1/${pathname}`, {
+        method,
+        headers: { Authorization: `Token token=${this.apiKey}`, Accept: "application/json", "Content-Type": "application/json", "X-IMPERSONATE-USER-ID": String(asUserId) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      if (res.status !== 429) return res;
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+    throw new Error(`Moco ${pathname}: Ratenbegrenzung`);
+  }
+  private static async detail(res: Response): Promise<string> {
+    try {
+      return JSON.stringify(await res.json()).slice(0, 300);
+    } catch {
+      return "";
+    }
+  }
+  async createActivity(p: { date: string; project_id: number; task_id: number; hours: number; description: string }, asUserId: number) {
+    const res = await this.asUser("activities", "POST", asUserId, p);
+    if (!res.ok) throw new Error(`Moco Zeit buchen ${p.date}: HTTP ${res.status} ${await HttpMocoClient.detail(res)}`.trim());
+    return pickActivity((await res.json()) as Record<string, unknown>);
+  }
+  async deleteActivity(id: number, asUserId: number) {
+    const res = await this.asUser(`activities/${id}`, "DELETE", asUserId);
+    if (!res.ok && res.status !== 404) throw new Error(`Moco Zeit löschen ${id}: HTTP ${res.status} ${await HttpMocoClient.detail(res)}`.trim());
+  }
   async updateProjectFinishDate(projectId: number, finishDate: string) {
     const res = await this.post(`projects/${projectId}`, { finish_date: finishDate }, "PUT");
     if (!res.ok) {
@@ -400,7 +453,7 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient {
 // Fixture-Client (Tests, Entwicklung ohne Moco-Zugang) – liest JSON-Dateien im Format der Moco-API
 // ---------------------------------------------------------------------------
 
-export class FixtureMocoClient implements MocoClient, MocoWriteClient {
+export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeClient {
   readonly kind = "fixture" as const;
   constructor(private readonly dir: string) {}
   private async load(name: string): Promise<Record<string, unknown>[]> {
@@ -496,6 +549,29 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient {
   async createProjectContract(projectId: number, p: { user_id: number; billable: boolean; active: boolean; hourly_rate?: number; budget?: number }) {
     FixtureMocoClient.written.push({ what: "contract", payload: { projectId, ...p } });
     return { id: ++FixtureMocoClient.seq };
+  }
+  // e93: Zeiterfassung im Speicher; Tests legen „fremde“ Einträge mit addActivity an
+  static activityRows: (MocoActivity & { userId: number })[] = [];
+  static taskRows = new Map<number, MocoTask[]>();
+  static failDates = new Set<string>();
+  static addActivity(a: Omit<MocoActivity, "id"> & { userId: number }) { const row = { ...a, id: ++FixtureMocoClient.seq }; FixtureMocoClient.activityRows.push(row); return row; }
+  static resetActivities() { FixtureMocoClient.activityRows = []; FixtureMocoClient.taskRows.clear(); FixtureMocoClient.failDates.clear(); }
+  async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
+    return FixtureMocoClient.activityRows.filter((a) => a.date >= p.from && a.date <= p.to && (!p.projectId || a.projectId === p.projectId) && (!p.userId || a.userId === p.userId)).map((a) => ({ ...a }));
+  }
+  async projectTasks(projectId: number) {
+    return FixtureMocoClient.taskRows.get(projectId) ?? [{ id: 5000 + (projectId % 1000), name: "Beratung", active: true, billable: true }];
+  }
+  async createActivity(p: { date: string; project_id: number; task_id: number; hours: number; description: string }, asUserId: number) {
+    if (FixtureMocoClient.failDates.has(p.date)) throw new Error(`Moco Zeit buchen ${p.date}: HTTP 422 {"message":"Zeitraum gesperrt"}`);
+    FixtureMocoClient.written.push({ what: "activity", payload: { ...p, asUserId } });
+    return FixtureMocoClient.addActivity({ date: p.date, hours: p.hours, description: p.description, billed: false, locked: false, projectId: p.project_id, taskId: p.task_id, userId: asUserId });
+  }
+  async deleteActivity(id: number, asUserId: number) {
+    const a = FixtureMocoClient.activityRows.find((x) => x.id === id);
+    if (a?.billed || a?.locked) throw new Error(`Moco Zeit löschen ${id}: HTTP 422 {"message":"abgerechnet"}`);
+    FixtureMocoClient.written.push({ what: "activity.delete", payload: { id, asUserId } });
+    FixtureMocoClient.activityRows = FixtureMocoClient.activityRows.filter((x) => x.id !== id);
   }
   /** Angelegte Leads bleiben nur im Prozess (Tests, Entwicklung); neue IDs ab 90001. */
   private static createdDeals: MocoDeal[] = [];

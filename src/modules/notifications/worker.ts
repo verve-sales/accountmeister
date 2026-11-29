@@ -30,6 +30,13 @@ export async function runJob(name: string, fn: () => Promise<Record<string, numb
   }
 }
 
+/** Lief der Job heute (Berliner Datum) schon erfolgreich? */
+export async function ranToday(name: string, date: string): Promise<boolean> {
+  const { and, desc } = await import("drizzle-orm");
+  const last = await db.query.jobRuns.findFirst({ where: and(eq(schema.jobRuns.name, name), eq(schema.jobRuns.ok, true)), orderBy: desc(schema.jobRuns.startedAt) });
+  return !!last && berlinHourAndDate(last.startedAt).date === date;
+}
+
 export function startNotificationWorker(): void {
   if (g.__amWorker) return;
   g.__amWorker = true;
@@ -72,12 +79,13 @@ export function startNotificationWorker(): void {
           const { dailyCheckAll } = await import("@/modules/o2o/sync");
           return dailyCheckAll();
         });
-        // Moco-Abgleich (Etappe 31): stündlich als Rückfallebene zu den Webhooks; nur wenn eingeschaltet
+        // e93: Moco-Tagesabgleich einmal am Tag (ab 6 Uhr; vorher stündlich) – Personen, Teams, Projekte, eindeutige
+        // Übernahmen, Stunden je Einsatz. Ein Neustart des Servers löst keinen zweiten Lauf am selben Tag aus.
         const { mocoEnabled } = await import("@/modules/moco/client");
-        if (mocoEnabled()) {
+        if (mocoEnabled() && !(await ranToday("moco-sync", date))) {
           await runJob("moco-sync", async () => {
-            const { runMocoSync } = await import("@/modules/moco/sync");
-            return (await runMocoSync()) as unknown as Record<string, number>;
+            const { runDailyMocoSync } = await import("@/modules/moco/sync");
+            return runDailyMocoSync();
           });
         }
       }
