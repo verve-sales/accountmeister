@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sinceLabel } from "@/lib/since";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moveOpportunityStageAction } from "../actions";
@@ -57,7 +58,7 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
                     <div className="board-meta text-xs">
                       <span>{c.heads} {c.heads === 1 ? "Kopf" : "Köpfe"}</span>
                       {c.vkPerDay ? <span>{eur(c.vkPerDay)}/Tag</span> : null}
-                      <span className="muted board-age" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} title="So lange steht die Chance schon in dieser Stufe – ab 14 Tagen gelb, ab 30 Tagen rot">seit {c.daysInStage} {c.daysInStage === 1 ? "Tag" : "Tagen"}</span>
+                      <span className="muted board-age" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} title="So lange steht die Chance schon in dieser Stufe – ab 14 Tagen gelb, ab 30 Tagen rot">{sinceLabel(c.daysInStage)}</span>
                     </div>
                     <div className="muted text-xs">{c.ownerName}</div>
                     {c.stageLag && <Link href={`/bedarfe/${c.id}?reiter=besetzung#auftrag`} className="chip" data-tone={lagging >= 3 ? undefined : "warn"} title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“">{lagging >= 3 ? "↻ nachziehen" : "Einsatz läuft – Stufe nachziehen"}</Link>}

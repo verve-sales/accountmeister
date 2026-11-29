@@ -23,11 +23,10 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       db.query.staffingPositions.findMany({ where: eq(schema.staffingPositions.opportunityId, id), columns: { id: true, title: true, status: true, vkMin: true, vkMax: true, rateUnit: true, desiredStart: true, plannedEnd: true } }),
       db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, title: true, plannedEnd: true } }),
     ]);
-    const openActions = d.linked.actions.filter((a) => a.status !== "ERLEDIGT" && a.status !== "VERWORFEN").sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
-    const days = Math.max(0, Math.floor((Date.now() - o.updatedAt.getTime()) / 86400000));
+    const { chanceFacts, sinceLabel } = await import("@/modules/opportunities/facts");
+    const f = (await chanceFacts([o])).get(o.id)!;
+    const days = f.daysInStage;
     const pos = positions.find((p) => p.status !== "ABGEBROCHEN");
-    const { NEXT_CHANCE_STEP } = await import("@/lib/chanceStages");
-    const stageNext = NEXT_CHANCE_STEP[o.status]?.label ?? null;
     const rate = pos?.vkMax ?? pos?.vkMin;
     return {
       kind: "Chance",
@@ -37,15 +36,15 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       tone: o.status === "BEAUFTRAGT" ? "ok" : days >= 30 ? "bad" : days >= 14 ? "warn" : null,
       facts: [
         ["Verantwortlich", d.userNames.get(o.ownerUserId) ?? "?"],
-        ["In dieser Stufe seit", `${days} ${days === 1 ? "Tag" : "Tagen"}`],
+        ["In dieser Stufe", sinceLabel(days)],
         ...(rate ? ([["Verkaufssatz", `${Number(rate)} € je ${pos!.rateUnit === "STUNDE" ? "Stunde" : "Tag"}`]] as [string, string][]) : []),
         ...(pos?.desiredStart ? ([["Zeitraum", `${de(pos.desiredStart)} – ${de(pos.plannedEnd)}`]] as [string, string][]) : []),
         ["Angebote", String(d.offers.length)],
         ["Buying Center", `${d.participations.length} ${d.participations.length === 1 ? "Person" : "Personen"}`],
         ...(engs.length ? ([["Einsatz", `läuft${engs[0]!.plannedEnd ? ` bis ${de(engs[0]!.plannedEnd)}` : ""}`]] as [string, string][]) : []),
       ],
-      // dieselbe Quelle wie die Chance-Seite: der nächste Schritt der Stufe; eine geplante Aufgabe steht dahinter
-      next: engs.length && o.status !== "BEAUFTRAGT" ? "Einsatz läuft bereits – Beauftragung an der Chance erfassen." : [stageNext, openActions[0] ? `Geplant: ${openActions[0].title}${openActions[0].dueDate ? ` (fällig ${de(openActions[0].dueDate)})` : ""}` : null].filter(Boolean).join(" · ") || null,
+      // eine Quelle (opportunities/facts): Schritt der Stufe, dahinter die geplante Aufgabe
+      next: [f.next, f.planned ? `Geplant: ${f.planned.title}${f.planned.due ? ` (fällig ${de(f.planned.due)})` : ""}` : null].filter(Boolean).join(" · ") || null,
       href: `/bedarfe/${id}`,
       links: [{ label: "Kunde", href: `/kunden/${d.ctx.account.id}` }, { label: "Projekt", href: `/setups/${d.ctx.setup.id}` }, ...engs.slice(0, 1).map((e) => ({ label: "Einsatz", href: `/einsaetze/${e.id}` }))],
     };
@@ -83,7 +82,8 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       db.query.opportunities.findMany({ where: and(eq(schema.opportunities.accountId, id), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])), columns: { id: true } }),
       db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, plannedEnd: true } }),
       a.responsibleBdUserId ? db.query.users.findFirst({ where: eq(schema.users.id, a.responsibleBdUserId), columns: { displayName: true } }) : null,
-      db.query.accountHealthSnapshots.findFirst({ where: eq(schema.accountHealthSnapshots.accountId, id), orderBy: (h, { desc }) => [desc(h.createdAt)] }),
+      // derselbe berechnete Wert wie in Kundenliste und Akte (nicht der zuletzt gespeicherte Stand)
+      (await import("@/modules/health/service")).computeHealthFor([{ id, name: a.name }]).then((r) => r[0] ?? null).catch(() => null),
     ]);
     const nextEnd = engs.map((e) => e.plannedEnd).filter((x): x is string => !!x).sort()[0] ?? null;
     return {

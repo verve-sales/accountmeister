@@ -41,6 +41,8 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
   for (const a of active) nameCount.set(normName(a.name), (nameCount.get(normName(a.name)) ?? 0) + 1);
   const mayClean = canClean(actor);
   // e68: „Meine BDs“ als Filter und Spalten der Kundenliste (Principal, GF, Coach); die Kurzfassung je Kunde bleibt
+  // e84: der Link „Kurzfassung zum Durchgehen“ (Meine BDs) nur für Rollen, die die Seite öffnen dürfen
+  const leaderView = canBrowsePortfolio(actor);
   // e83: der BD sieht für seine eigenen Kunden dieselben Spalten wie die Führung
   const portfolio = canBrowsePortfolio(actor) ? await buildPortfolio(actor).catch(() => null) : await buildPortfolio(actor, { own: true }).then((r) => (r.rows.length ? r : null)).catch(() => null);
   const pf = new Map((portfolio?.rows ?? []).map((r) => [r.accountId, r]));
@@ -80,7 +82,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
                         <td style={{ textAlign: "right" }}>{r?.runningEngagements ?? "–"}</td>
                         <td className="text-sm">{r?.nextEnd ? <>{fmtDate(r.nextEnd)}{r.nextEndPerson ? <div className="muted text-xs">{r.nextEndPerson}</div> : null}</> : "–"}</td>
                         <td className="text-sm">{r ? <>{r.chancesInWork} in Arbeit{r.chancesAnticipated ? <span className="muted"> · {r.chancesAnticipated} antizipiert</span> : null}</> : "–"}</td>
-                        <td className="text-sm">{r ? <Link href={`/meine-bds/${a.id}`} title="Kurzfassung zum Durchgehen">{agoLabel(r.daysSinceActivity)}</Link> : "–"}</td>
+                        <td className="text-sm">{r ? (leaderView ? <Link href={`/meine-bds/${a.id}`} title="Kurzfassung zum Durchgehen">{agoLabel(r.daysSinceActivity)}</Link> : agoLabel(r.daysSinceActivity)) : "–"}</td>
                       </>
                     );
                   })()}

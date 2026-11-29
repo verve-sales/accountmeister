@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { countWorkload } from "@/lib/workload";
 import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { Pills, Segmented } from "@/components/ViewSwitch";
 import { Hint } from "@/components/Hint";
@@ -84,6 +85,8 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   // e65: gleiche Erläuterung bei vielen Standardaufgaben nur einmal aufklappbar statt in jeder Zeile
   const agreementCount = new Map<string, number>();
   for (const a of actions) if (a.agreement) agreementCount.set(a.agreement, (agreementCount.get(a.agreement) ?? 0) + 1);
+  // e84: dieselbe Zählung und Aufschlüsselung wie „Zu erledigen“ auf dem Start
+  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: openSupport.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: work.requested.filter((w) => w.status === "ZUR_PRUEFUNG").length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length });
   // e80: gleichlautende Aufgaben (gleicher Hintergrund) als eine aufklappbare Gruppe statt vieler Zeilen
   const grouped = (a: (typeof actions)[number]) => !!a.agreement && (agreementCount.get(a.agreement) ?? 0) > 1;
   const singleActions = actions.filter((a) => !grouped(a));
@@ -119,11 +122,17 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       <Feedback params={params} />
       {/* e73: drei Reiter statt einer langen Seite – Zu tun (alles, was an mich geht), Vorgänge, Mein Bestand */}
       <DetailTabsBar initial={initialTab} label="Bereiche von Meine Arbeit" tabs={[
-        { key: "zutun", label: "Zu tun", count: actions.length + others.length + renewalCards.filter((c) => c.forMe).length + checkins.length || null },
+        { key: "zutun", label: "Zu tun", count: load.total || null },
         { key: "vorgaenge", label: "Vorgänge", count: work.counts.requested + outgoing.length || null },
         { key: "bestand", label: "Mein Bestand", count: null },
       ]} />
       <TabPanel tab="zutun" initial={initialTab}>
+      {load.total > 0 && (
+        <p className="text-sm hint-line" aria-label="Aufschlüsselung">
+          <span className="muted">{load.total} offen:</span>
+          {load.parts.filter((x) => x.n > 0).map((x) => <a key={x.label} href={x.href.replace("/meine-arbeit", "")} className="pill">{x.label}<span className="pill-count">{x.n}</span></a>)}
+        </p>
+      )}
       {/* e67: hier nur, was an mich geht – Verlängerungen des Teams stehen eingeklappt darunter (wie auf Start „im Blick“) */}
       <RenewalCards cards={renewalCards.filter((c) => c.forMe)} back="/meine-arbeit#entscheidungen" />
       {renewalCards.some((c) => !c.forMe) && (
@@ -134,7 +143,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       )}
 
       <section className="card" id="aktionen">
-        <h2 className="font-semibold mb-2">Meine Aufgaben ({actions.length + others.length})</h2>
+        <h2 className="font-semibold mb-2">Meine Aufgaben <span className="muted text-sm font-normal">· {actions.length + others.length} in dieser Liste</span></h2>
         {actions.length + others.length === 0 ? (<p className="empty">Keine offenen Aufgaben.</p>
         ) : (
           <>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { countWorkload } from "@/lib/workload";
 import { Segmented } from "@/components/ViewSwitch";
 import { Hint } from "@/components/Hint";
 import { KpiRow, KpiTile } from "@/components/Kpi";
@@ -116,8 +117,9 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const myRenewals = renewalCards.filter((c) => c.forMe && (asgUser || c.mode === "ANSTOSSEN"));
   const teamRenewals = renewalCards.filter((c) => !c.forMe);
   // e67: dieselbe Zählung wie „Meine Arbeit“ – jede Verlängerungsentscheidung, die an mich geht
-  const nDecide = renewalCards.filter((c) => c.forMe && c.mode === "ENTSCHEIDEN").length + openIncoming.length + support.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length + reviewItems.length;
-  const nTasks = work.assigned.length + checkins.length + actions.length + myRenewals.filter((c) => c.mode === "ANSTOSSEN").length + support.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length;
+  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: support.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: support.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: reviewItems.length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length });
+  const nDecide = load.decide;
+  const nTasks = load.total - load.decide;
   const nSuggest = suggestions.length + hints.length + eingangJobs.running.length + (eingangJobs.lastError ? 1 : 0);
   const eingangStatus = (eingangJobs.running.length > 0 || eingangJobs.lastError) && (
     <div id="auswertung" className="text-sm">
@@ -149,12 +151,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         {nDecide + nTasks > 0 ? (
           <ToDoSummary
             today={today}
-            counts={[
-              { label: "zu entscheiden", n: renewalCards.filter((c) => c.forMe && c.mode === "ENTSCHEIDEN").length + openIncoming.length + support.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length + reviewItems.length, href: "/meine-arbeit#entscheidungen" },
-              { label: "Check-ins", n: checkins.length, href: "/meine-arbeit#checkins" },
-              { label: "Aufgaben", n: actions.length + work.assigned.length, href: "/meine-arbeit#aktionen" },
-              { label: "Verlängerungen anzustoßen", n: myRenewals.filter((r) => r.mode === "ANSTOSSEN").length, href: "/meine-arbeit#entscheidungen" },
-            ]}
+            counts={load.parts}
             next={[...timelineTasks].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999")).slice(0, 5)}
           />
         ) : null}
@@ -305,6 +302,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         </KpiRow>
       )}
       {wins}
+      {/* e84: BD – erst „Zu erledigen / Heute zuerst“, dann der Wochenplan */}
+      {!leader && !readOnly ? arbeitsliste : null}
       {!(leader && shownTasks.length === 0) && timeline}
       {personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />}
       {readOnly ? (
@@ -318,7 +317,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
               <strong>Coach-Zugang.</strong> Echte Kunden siehst du nur lesend; in deinem Testkunden darfst du alles ausprobieren. Zum Durchgehen: <Link href="/meine-bds">Meine BDs</Link> · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>.
             </section>
           )}
-          {leader ? null : arbeitsliste}
+
         </>
       )}
       {(d.view === "PRINCIPAL" || d.view === "CEO") && (
@@ -427,7 +426,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {d.empty && <p className="card text-sm">{d.empty}</p>}
       {d.accounts.length > 0 && (
         <details className="card" open>
-          <summary className="font-semibold" id="uebersicht-chancen">Chancen je Stufe ({Object.values(chanceCounts).reduce((a, b) => a + b, 0)})</summary>
+          <summary className="font-semibold" id="uebersicht-chancen">Chancen je Stufe ({openChances} offen{(chanceCounts["BEAUFTRAGT"] ?? 0) > 0 ? ` · ${chanceCounts["BEAUFTRAGT"]} beauftragt` : ""}{(chanceCounts["ZURUECKGESTELLT"] ?? 0) > 0 ? ` · ${chanceCounts["ZURUECKGESTELLT"]} zurückgestellt` : ""})</summary>
           <BarChart
             title="Chancen je Stufe"
             labelWidth={220}

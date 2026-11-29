@@ -78,11 +78,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
 
       <Feedback params={sp} />
       {(toStartShare >= 0.6 || noContactShare >= 0.6) && (
-        <p className="text-sm hint-line">
-          <span className="muted">Betrifft die meisten Einsätze:</span>
-          {toStartShare >= 0.6 && <Link href="/einsaetze?f=enden_8w" className="pill">Verlängerung zu klären<span className="pill-count">{toStart}</span></Link>}
-          {noContactShare >= 0.6 && <Link href="/einsaetze?f=ohne_ansprechpartner" className="pill">ohne Verlängerungs-Ansprechpartner<span className="pill-count">{noContact}</span></Link>}
-        </p>
+        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
       )}
 
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">

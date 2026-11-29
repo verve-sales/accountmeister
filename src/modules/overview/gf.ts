@@ -23,7 +23,7 @@ export const DAYS_PER_MONTH = 20;
 
 export type GfExpiring = { engagementId: string; person: string; accountId: string; accountName: string; end: string; daysToEnd: number; renewal: string; decided: boolean; owner: string; mood: string | null; urgent: boolean };
 export type GfCustomer = { accountId: string; name: string; ampel: "ROT" | "GELB" | "GRUEN"; score: number | null; level: string | null; coverage: number | null; heads: number; headsDelta: number; nextEnd: string | null; owner: string; sentence: string };
-export type GfPipeline = { opportunityId: string; title: string; accountId: string; accountName: string; status: string; daysInStage: number; owner: string; heads: number; vkPerDay: number | null; next: string | null; nextDue: string | null; overdue: boolean; stageLag: boolean };
+export type GfPipeline = { opportunityId: string; title: string; accountId: string; accountName: string; status: string; daysInStage: number; /** nächster Schritt der Stufe (eine Quelle: opportunities/facts) */ stageStep?: string | null; owner: string; heads: number; vkPerDay: number | null; next: string | null; nextDue: string | null; overdue: boolean; stageLag: boolean };
 export type GfTeam = { userId: string; name: string; open: number; overdue: number; oldestOverdue: string | null; lastActive: string | null };
 export type GfOverview = {
   /** e82: Umsatz-Ausblick je Monat – gesichert, mit offener Verlängerung, gewichtete Pipeline */
@@ -46,7 +46,6 @@ export type GfOverview = {
 };
 
 const num = (v: string | null | undefined): number | null => (v == null || v === "" ? null : Number(v));
-const dayDiff = (a: string, b: string) => Math.round((new Date(a).getTime() - new Date(b).getTime()) / 86400000);
 
 export async function buildGfOverview(actor: Actor, today = todayIso()): Promise<GfOverview> {
   if (!hasRole(actor, "CEO")) throw new ForbiddenError("Die GF-Übersicht sieht die Geschäftsführung.");
@@ -113,10 +112,9 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
   const opps = await db.query.opportunities.findMany({ where: and(eq(schema.opportunities.workspaceId, ws), inArray(schema.opportunities.status, [...OPEN_OPP])) });
   const oppIds = opps.map((o) => o.id);
-  const [accs, positions, events, oppActions] = await Promise.all([
+  const [accs, positions, oppActions] = await Promise.all([
     opps.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(opps.map((o) => o.accountId))]), columns: { id: true, name: true } }) : Promise.resolve([]),
     oppIds.length ? db.query.staffingPositions.findMany({ where: and(inArray(schema.staffingPositions.opportunityId, oppIds), notInArray(schema.staffingPositions.status, ["ABGEBROCHEN"])) }) : Promise.resolve([]),
-    oppIds.length ? db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.objectType, "OPPORTUNITY"), inArray(schema.auditEvents.objectId, oppIds), eq(schema.auditEvents.action, "opportunity.status_changed")), orderBy: desc(schema.auditEvents.at), columns: { objectId: true, at: true } }) : Promise.resolve([]),
     oppIds.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.opportunityId, oppIds), inArray(schema.actions.status, [...OPEN_ACTION])), columns: { opportunityId: true, title: true, dueDate: true } }) : Promise.resolve([]),
   ]);
   const runningOpp = new Set((oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
@@ -133,12 +131,13 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     const mid = lo != null && hi != null ? (lo + hi) / 2 : lo ?? hi;
     return perDay(mid, p.rateUnit);
   };
+  const facts = await (await import("@/modules/opportunities/facts")).chanceFacts(opps);
   const pipeline: GfPipeline[] = opps.map((o) => {
     const ps = positions.filter((p) => p.opportunityId === o.id);
     const heads = ps.length || o.headcount || 1;
     const vks = ps.map(positionVk).filter((x): x is number => x != null);
     const vkPerDay = vks.length ? vks.reduce((a, b) => a + b, 0) + (ps.length > vks.length && vks.length ? (vks.reduce((a, b) => a + b, 0) / vks.length) * (ps.length - vks.length) : 0) : null;
-    const lastChange = events.find((e) => e.objectId === o.id)?.at ?? o.createdAt;
+
     const next = oppActions.filter((a) => a.opportunityId === o.id).sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"))[0] ?? null;
     return {
       opportunityId: o.id,
@@ -146,7 +145,8 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       accountId: o.accountId,
       accountName: an.get(o.accountId) ?? "?",
       status: o.status,
-      daysInStage: Math.max(0, dayDiff(today, lastChange.toISOString().slice(0, 10))),
+      daysInStage: facts.get(o.id)?.daysInStage ?? 0,
+      stageStep: facts.get(o.id)?.next ?? null,
       owner: un.get(o.ownerUserId) ?? "?",
       heads,
       vkPerDay: vkPerDay != null ? Math.round(vkPerDay) : null,

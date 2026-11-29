@@ -668,7 +668,4 @@ main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-
 @media (max-width: 640px) { .first-up li { grid-template-columns: 1.4rem minmax(0, 1fr); } .first-up li > span { grid-column: 2; } }
 .hint-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; }
 
-/* e83: Bearbeiten-Auslöser ruhiger – ein Stift-Link statt vieler gleich schwerer Schaltflächen; die Hauptaktion der Seite bleibt die einzige gefüllte */
-main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn) {
-  border-color: transparent; background: transparent; box-shadow: none; padding: .2rem .35rem; margin-left: -.35rem; color: var(--accent-ink); font-weight: 500; }
-main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn):hover { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+/* e84: Bearbeiten-Auslöser bleiben Schaltflächen (Umriss mit Stift); die Hauptaktion der Seite ist die gefüllte */

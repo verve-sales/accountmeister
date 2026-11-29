@@ -19,7 +19,7 @@ export async function NotificationBell({ actor, unread }: { actor: Actor; unread
   const open = list.filter((n) => !n.readAt);
   return (
     <details className="nav-more bell-menu">
-      <summary className="icon-btn" aria-label={unread ? `Benachrichtigungen: ${unread} ungelesen` : "Benachrichtigungen"} title="Benachrichtigungen">
+      <summary className="icon-btn" aria-label={unread ? `Benachrichtigungen: ${unread} ungelesen` : "Benachrichtigungen"} title={unread ? `${unread} ungelesene Benachrichtigungen` : "Benachrichtigungen"}>
         <Icon name="bell" size={19} />
         {unread > 0 && <span className="icon-badge">{unread > 99 ? "99+" : unread}</span>}
       </summary>

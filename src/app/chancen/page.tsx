@@ -6,7 +6,7 @@ import { drilldown, type DrillParams } from "@/modules/opportunities/drilldown";
 import { fmtDate } from "@/lib/labels";
 import { BOARD_STAGES, boardData } from "@/modules/opportunities/board";
 import { PipelineBoard } from "./PipelineBoard";
-import { NEXT_CHANCE_STEP } from "@/lib/chanceStages";
+import { sinceLabel } from "@/lib/since";
 
 /** Drill-down hinter den Kennzahlen (Etappe 46): die Chancen bzw. Kunden, aus denen eine Zahl gezählt ist. */
 export default async function ChancenPage({ searchParams }: { searchParams: Promise<DrillParams & { ansicht?: string }> }) {
@@ -49,28 +49,26 @@ export default async function ChancenPage({ searchParams }: { searchParams: Prom
           )
         ) : r.chances.length === 0 ? <p className="empty">Keine Chancen.</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Chance</th><th>Kunde · Projekt</th><th>Art</th><th>Stand</th><th>BD</th><th style={{ textAlign: "right" }}>Köpfe</th><th style={{ textAlign: "right" }}>VK/Tag</th><th style={{ textAlign: "right" }}>in Stufe seit</th><th>Nächster Schritt</th><th>angelegt</th>{sp.vorgestellt ? <th style={{ textAlign: "right" }}>vorgestellt</th> : null}</tr></thead>
+            <thead><tr><th>Chance · Art</th><th>Kunde · Projekt</th><th>Stand</th><th>BD</th><th title="Köpfe × Verkaufssatz je Tag">Köpfe × VK</th><th>in Stufe seit</th><th>Nächster Schritt</th><th>angelegt</th>{sp.vorgestellt ? <th style={{ textAlign: "right" }}>vorgestellt</th> : null}</tr></thead>
             <tbody>
               {r.chances.map((c) => (
                 <tr key={c.id}>
-                  <td><Link href={`/bedarfe/${c.id}`}>{c.title}</Link></td>
+                  <td><Link href={`/bedarfe/${c.id}`}>{c.title}</Link><div className="muted text-xs">{c.kind}</div></td>
                   <td><Link href={`/kunden/${c.accountId}?b=strategie`}>{c.accountName}</Link>{c.setupName ? <span className="muted"> · {c.setupName}</span> : null}</td>
-                  <td>{c.kind}</td>
                   <td>{c.status}{c.stageLag && <span className="chip" data-tone="warn" title="Einsatz läuft bereits – Stufe auf der Chance nachziehen" style={{ marginLeft: 6 }}>Einsatz läuft</span>}</td>
                   <td>{c.bdName}</td>
                   {(() => {
                     const b = cardById.get(c.id);
-                    const next = b ? NEXT_CHANCE_STEP[b.status]?.label ?? null : null;
+                    const open = b && b.status !== "BEAUFTRAGT";
                     return (
                       <>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{b ? b.heads : "–"}</td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{b?.vkPerDay ? eurDay(b.vkPerDay) : "–"}</td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: b && b.status !== "BEAUFTRAGT" && b.daysInStage >= 30 ? "var(--danger)" : b && b.status !== "BEAUFTRAGT" && b.daysInStage >= 14 ? "#8a5a00" : undefined }}>{b ? `${b.daysInStage} ${b.daysInStage === 1 ? "Tag" : "Tagen"}` : "–"}</td>
-                        <td className="muted">{b?.stageLag ? "Beauftragung erfassen" : next ?? "–"}</td>
+                        <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{b ? `${b.heads} × ${b.vkPerDay ? eurDay(b.vkPerDay) : "–"}` : "–"}</td>
+                        <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: open && b.daysInStage >= 30 ? "var(--danger)" : open && b.daysInStage >= 14 ? "#8a5a00" : undefined }}>{b ? sinceLabel(b.daysInStage).replace(/^seit /, "") : "–"}</td>
+                        <td className="muted">{b?.next ?? "–"}</td>
                       </>
                     );
                   })()}
-                  <td>{fmtDate(c.createdAt)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmtDate(c.createdAt)}</td>
                   {sp.vorgestellt ? <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{c.offers}</td> : null}
                 </tr>
               ))}
