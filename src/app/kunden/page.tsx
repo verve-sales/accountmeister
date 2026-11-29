@@ -48,6 +48,9 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
   const pf = new Map((portfolio?.rows ?? []).map((r) => [r.accountId, r]));
   const bdChoices = [...new Map(active.filter((a) => a.responsibleBdUserId).map((a) => [a.responsibleBdUserId!, bdNames.get(a.responsibleBdUserId!) ?? "?"])).entries()].sort((x, y) => x[1].localeCompare(y[1], "de"));
   const shown = params.bd ? active.filter((a) => (params.bd === "offen" ? !a.responsibleBdUserId : a.responsibleBdUserId === params.bd)) : active;
+  // e87: steht in jeder Zeile dasselbe (BD, Status), wird es einmal über der Tabelle genannt
+  const oneBd = shown.length >= 3 && shown.every((a) => a.responsibleBdUserId && a.responsibleBdUserId === shown[0]!.responsibleBdUserId) ? bdNames.get(shown[0]!.responsibleBdUserId!) ?? null : null;
+  const oneStatus = shown.length >= 3 && shown.every((a) => a.status === shown[0]!.status) ? accountStatusLabel[shown[0]!.status] ?? shown[0]!.status : null;
   const healthBy = new Map((await computeHealthFor(active.map((a) => ({ id: a.id, name: a.name })))).map((h) => [h.accountId, h]));
 
   return (
@@ -65,15 +68,16 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               ...(active.some((a) => !a.responsibleBdUserId) ? [{ href: "/kunden?bd=offen", label: "ohne BD", active: params.bd === "offen", count: active.filter((a) => !a.responsibleBdUserId).length }] : []),
             ]} />
           )}
+          {(oneBd || oneStatus) && <p className="text-xs muted mb-2">Für alle {shown.length} Kunden gleich: {[oneBd ? `BD ${oneBd}` : null, oneStatus ? `Status ${oneStatus}` : null].filter(Boolean).join(" · ")}</p>}
           <div className="table-wrap">
           <table className="list">
-            <thead><tr><th>Kunde</th><th>Zuständiger BD</th><th>Status</th><th>Health-Check</th>{portfolio && <><th style={{ textAlign: "right" }}>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th></>}</tr></thead>
+            <thead><tr><th>Kunde</th>{!oneBd && <th>Zuständiger BD</th>}{!oneStatus && <th>Status</th>}<th>Health-Check</th>{portfolio && <><th style={{ textAlign: "right" }}>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th></>}</tr></thead>
             <tbody>
               {shown.map((a) => (
                 <tr key={a.id}>
                   <td><Link href={`/kunden/${a.id}`}>{a.name}</Link>{a.isDemo && <span className="muted text-sm"> · Demo</span>}{(nameCount.get(normName(a.name)) ?? 0) > 1 && (mayClean ? <Link href="/bereinigung" className="chip" data-tone="warn" style={{ marginLeft: 6 }} title="Gleichnamiger Kunde vorhanden – in der Bereinigung zusammenführen">möglicherweise doppelt</Link> : <span className="chip" data-tone="warn" style={{ marginLeft: 6 }} title="Gleichnamiger Kunde vorhanden">möglicherweise doppelt</span>)}<div className="muted text-xs">{orgTypeLabel[a.orgType] ?? a.orgType}</div></td>
-                  <td>{a.responsibleBdUserId ? bdNames.get(a.responsibleBdUserId) : <Status label="offen" />}</td>
-                  <td><Status label={accountStatusLabel[a.status] ?? a.status} /></td>
+                  {!oneBd && <td>{a.responsibleBdUserId ? bdNames.get(a.responsibleBdUserId) : <Status label="offen" />}</td>}
+                  {!oneStatus && <td><Status label={accountStatusLabel[a.status] ?? a.status} /></td>}
                   <td>{healthBy.get(a.id) ? <Link href={`/kunden/${a.id}/health`}><HealthBadge score={healthBy.get(a.id)!.score} level={healthBy.get(a.id)!.level} coverage={healthBy.get(a.id)!.coverage} /></Link> : null}</td>
                   {portfolio && (() => {
                     const r = pf.get(a.id);

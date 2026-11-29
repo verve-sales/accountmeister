@@ -62,7 +62,8 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const noContact = items.filter((e) => !e.contacts.renewal).length;
   const noContactShare = items.length >= 4 ? noContact / items.length : 0;
   // e81: dasselbe für „Verlängerung anstoßen“ – einmal als Sammelzeile, in der Zeile dann als ruhiger Link
-  const toStart = items.filter((e) => (!e.renewalStatus || e.renewalStatus === "ZU_KLAEREN") && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)).length;
+  // e87: dieselbe Zählung wie Start und Meine Arbeit – „zu klären“ heißt: die Verlängerung ist dran (Entscheidung offen)
+  const toStart = items.filter((e) => e.renewalStatus === "ZU_KLAEREN" && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)).length;
   const toStartShare = items.length >= 4 ? toStart / items.length : 0;
   // e85: steht in jeder Zeile derselbe BD bzw. dieselbe Betreuung, wird das einmal über der Tabelle genannt
   const careOf = (e: (typeof items)[number]) => e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ");
@@ -81,8 +82,8 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
       </div>
 
       <Feedback params={sp} />
-      {(toStartShare >= 0.6 || noContactShare >= 0.6) && (
-        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung noch nicht angestoßen` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
+      {(toStartShare >= 0.4 || noContactShare >= 0.6) && (
+        <p className="text-sm muted">Sammelhinweis: {[toStartShare >= 0.4 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
       )}
 
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">
@@ -136,7 +137,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
                     <td className="text-xs">
                       {e.renewalStatus ? <>{renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}{e.renewalTo && e.renewalStatus !== "ZU_KLAEREN" ? <> bis {fmtDate(e.renewalTo)}</> : null}</> : <span className="muted">–</span>}
                       {e.contacts.renewal ? <> · <span title={[e.contacts.renewal.role, e.contacts.renewal.email, e.contacts.renewal.phone].filter(Boolean).join(" · ") || undefined}>{e.contacts.renewal.name}</span></> : <span className={noContactShare >= 0.6 ? "muted" : undefined} style={noContactShare >= 0.6 ? undefined : { color: "#b7791f" }} title="Verlängerungs-Ansprechpartner noch nicht hinterlegt"> · {noContactShare >= 0.6 ? "AP offen" : "Ansprechpartner offen"}</span>}{e.contacts.approach ? <span className="muted"> · spricht an: {approachLabel[e.contacts.approach]}</span> : null}
-                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && (toStartShare >= 0.6 ? <> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>anstoßen</Link></> : <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>)}
+                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && (toStartShare >= 0.4 ? <> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>anstoßen</Link></> : <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>)}
                     </td>
                     {!oneCare && <td className="text-xs">{e.careNames.length ? careOf(e) : <span className="muted">offen</span>}</td>}
                   </tr>

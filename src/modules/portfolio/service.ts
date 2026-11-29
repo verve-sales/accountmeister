@@ -81,7 +81,7 @@ export async function buildPortfolio(actor: Actor, opts: { own?: boolean } = {})
     db.query.accounts.findMany({ where: inArray(schema.accounts.id, ids), columns: { id: true, responsibleBdUserId: true } }),
     db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, ["AKTIV", "PAUSIERT", "GEPLANT", "VORBEREITUNG"])), columns: { id: true, accountId: true, plannedEnd: true, freelancerId: true, internalUserId: true } }),
     db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...IN_WORK, "ANTIZIPIERT"])), columns: { accountId: true, status: true } }),
-    db.query.renewalDecisions.findMany({ where: and(eq(schema.renewalDecisions.workspaceId, actor.workspaceId), inArray(schema.renewalDecisions.status, ["IN_ABSTIMMUNG", "ANGEBOTEN"])), columns: { engagementId: true } }),
+    db.query.renewalDecisions.findMany({ where: and(eq(schema.renewalDecisions.workspaceId, actor.workspaceId), inArray(schema.renewalDecisions.status, ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"])), columns: { engagementId: true } }),
     computeHealthFor(cards.map((c) => ({ id: c.accountId, name: c.accountName }))).catch(() => []),
     teamFor(actor.workspaceId, ids),
   ]);

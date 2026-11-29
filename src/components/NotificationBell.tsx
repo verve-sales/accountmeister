@@ -17,6 +17,10 @@ export async function NotificationBell({ actor, unread }: { actor: Actor; unread
   const rank = (n: { kind: string; title: string; readAt: Date | null }) => (n.readAt ? 9 : n.kind === "SOS" ? 0 : n.kind === "UEBERFAELLIG" ? 1 : urgentRenewal(n.title) ? 2 : needsAction(n.kind) ? 3 : 4);
   const shown = [...list].sort((a, b) => rank(a) - rank(b) || b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 12);
   const open = list.filter((n) => !n.readAt);
+  // e87: Ungelesenes nach Art zusammengefasst – „8 ungelesen: 6 Check-in fällig · 2 Aufgabe“
+  const byKind = new Map<string, number>();
+  for (const n of open) { const l = notificationKindLabel[n.kind as NotificationKind] ?? n.kind; byKind.set(l, (byKind.get(l) ?? 0) + 1); }
+  const kinds = [...byKind.entries()].sort((a, b) => b[1] - a[1]);
   return (
     <details className="nav-more bell-menu">
       <summary className="icon-btn" aria-label={unread ? `Benachrichtigungen: ${unread} ungelesen` : "Benachrichtigungen"} title={unread ? `${unread} ungelesene Benachrichtigungen` : "Benachrichtigungen"}>
@@ -33,6 +37,7 @@ export async function NotificationBell({ actor, unread }: { actor: Actor; unread
             </form>
           )}
         </div>
+        {kinds.length > 1 && <p className="muted text-xs" style={{ padding: ".1rem .75rem .4rem" }}>{open.length} ungelesen: {kinds.map(([l, n]) => `${n} ${l}`).join(" · ")}</p>}
         {shown.length === 0 ? (
           <p className="muted text-sm" style={{ padding: ".5rem .75rem" }}>Keine Benachrichtigungen.</p>
         ) : (

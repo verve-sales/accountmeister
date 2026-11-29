@@ -163,6 +163,9 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
   const openSeats = convs.filter((x) => ["LAUFEND", "RUHEND"].includes(x.conversion.status) && x.position && !x.position.personName).length;
   const staffingManage = staffingOn && !closed ? await canManageStaffingAt(actor, opp.id).catch(() => false) : false;
   const staffingFreelancers = staffingManage ? await freelancerOptions(actor).catch(() => []) : [];
+  // e87: Hauptaktion im Kopf – derselbe nächste Schritt wie in Liste, Board und Kurzansicht (opportunities/facts)
+  const headFact = (await (await import("@/modules/opportunities/facts")).chanceFacts([opp])).get(opp.id);
+  const headNext = headFact?.next ? { label: headFact.next, href: headFact.stageLag ? "#auftrag" : `#${NEXT_CHANCE_STEP[opp.status]?.anchor ?? "chance"}` } : null;
   return (
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/chancen">Pipeline</Link><Link href="/chancen">Chancen</Link><Link href={`/kunden/${ctx.account.id}`}>{ctx.account.name}</Link><Link href={`/setups/${ctx.setup.id}`}>{ctx.setup.name}</Link></nav>
@@ -176,8 +179,11 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         {opp.mocoDealId && <span className="muted text-xs">Lead in Moco (#{opp.mocoDealId}){mocoDealUrl(opp.mocoDealId) ? <> · <a href={mocoDealUrl(opp.mocoDealId)!} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}</span>}
         {!opp.mocoDealId && opp.mocoProjectId && <span className="muted text-xs">Projekt in Moco (#{opp.mocoProjectId})</span>}
       </div>
+      {/* e87: Aktenkopf wie am Einsatz – der nächste Schritt als Hauptaktion, daneben Seltenes und „Weitere Aktionen“ */}
+      <div className="head-actions" style={{ marginTop: 0 }}>
+      {headNext && canEdit && !closed && <a href={headNext.href} className="btn btn-small">{headNext.label}</a>}
       {mayReassign && !closed && (
-        <details className="text-sm">
+        <details className="text-sm head-action">
         <summary className="muted" style={{ cursor: "pointer" }}>Verantwortung umstellen</summary>
         <form action={reassignOpportunityOwnerAction} className="flex flex-wrap items-end gap-2 text-sm mt-2">
           <input type="hidden" name="opportunityId" value={opp.id} />
@@ -193,6 +199,18 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         </form>
         </details>
       )}
+      <details className="head-action row-more">
+        <summary>Weitere Aktionen</summary>
+        <div className="row-more-menu head-menu">
+          {canEdit && !closed && <a href="#chance">Chance bearbeiten, zurückstellen oder beenden</a>}
+          <a href="#besetzung">Besetzung: Person hinterlegen oder suchen lassen</a>
+          <a href="#angebote">Angebote</a>
+          <a href="#auftrag">Auftrag und Beauftragung</a>
+          <a href="#buying-center">Buying Center</a>
+          <a href="#vorgaenge">Vorgang anlegen oder anfragen</a>
+        </div>
+      </details>
+      </div>
       <Feedback params={sp} />
 
       {/* Kompakter Gesamtverlauf (9.1) – Zustände bleiben je Objekt getrennt */}
@@ -203,12 +221,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           skipped={opp.confirmedAt ? [] : ["BESTAETIGT"]}
           endState={isSideBranch ? { label: opportunityStatusLabel[opp.status] ?? opp.status, reason: opp.statusReason, tone: opp.status === "ZURUECKGESTELLT" ? "warn" : "muted" } : null}
         />
-        {canEdit && NEXT_CHANCE_STEP[opp.status] && (
-          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            <span className="muted">Nächster Schritt:</span>
-            <a href={`#${NEXT_CHANCE_STEP[opp.status]!.anchor}`} className="btn btn-small">{NEXT_CHANCE_STEP[opp.status]!.label}</a>
-          </p>
-        )}
+        {/* e87: der nächste Schritt steht als Hauptaktion im Kopf der Akte (eine Quelle: opportunities/facts) */}
       </section>
 
       {staffingOn && runningEngs.length > 0 && ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(opp.status) && (
@@ -217,7 +230,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           <div>
             <strong>Einsatz läuft bereits – die Chance steht noch auf „{opportunityStatusLabel[opp.status] ?? opp.status}“.</strong>{" "}
             {runningEngs.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/einsaetze/${x.id}`}>{x.title}</Link></span>)}.{" "}
-            {canEdit ? <>Stufe nachziehen: <a href="#auftrag" className="btn btn-small" style={{ marginLeft: ".25rem" }}>Beauftragung erfassen</a></> : "Die Stufe zieht der BD über „Beauftragung bestätigen“ nach."}
+            {canEdit ? <>Stufe nachziehen über „Beauftragung erfassen“ oben.</> : "Die Stufe zieht der BD über „Beauftragung bestätigen“ nach."}
           </div>
         </div>
       )}
@@ -736,7 +749,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
 
       </TabPanel>
       <TabPanel tab="buying" initial={initialTab}>
-      <section className="card">
+      <section className="card" id="buying-center">
         <h2 className="font-semibold mb-2">Buying Center für diese Chance ({d.participations.length})</h2>
         {d.participations.length === 0 ? <p className="empty">Noch keine Rollen erfasst.</p> : (
           <div className="table-wrap"><table className="list">
