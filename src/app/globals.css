@@ -617,10 +617,10 @@ details[data-sheet][open] form .btn { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { details[data-sheet][open] { animation: none; } }
 
 /* e81: Bearbeiten-Auslöser als erkennbare Schaltfläche (Aufklapper mit genau einem Formular öffnen als Seitenblatt) */
-main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn) {
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not(.role-area):not([data-inline]):not([open]) > summary:not(.btn) {
   display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text-2); font-size: .84rem; font-weight: 550; box-shadow: var(--shadow-sm); }
-main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn):hover { background: var(--surface-2); color: var(--text); border-color: #b5bcc7; }
-main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) > summary:not(.btn)::before { content: "✎"; border: 0; width: auto; height: auto; transform: none; opacity: .7; font-size: .85em; margin: 0; }
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not(.role-area):not([data-inline]):not([open]) > summary:not(.btn):hover { background: var(--surface-2); color: var(--text); border-color: #b5bcc7; }
+main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not(.role-area):not([data-inline]):not([open]) > summary:not(.btn)::before { content: "✎"; border: 0; width: auto; height: auto; transform: none; opacity: .7; font-size: .85em; margin: 0; }
 
 /* e81: Erfolgsmoment */
 .success-moment { display: flex; align-items: center; gap: .65rem; font-weight: 550; animation: success-in .28s ease-out; }
@@ -695,7 +695,7 @@ main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-
 .chain [aria-current] { font-weight: 600; color: var(--text); }
 .head-actions > details.row-more > summary::before { content: none !important; display: none !important; }
 /* e85: geschlossene Bearbeiten-Schaltflächen stehen nebeneinander statt untereinander */
-main.page details:has(> form, > div > form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) { display: inline-block; margin-right: .4rem; vertical-align: top; }
+main.page details:has(> form, > div > form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not(.role-area):not([data-inline]):not([open]) { display: inline-block; margin-right: .4rem; vertical-align: top; }
 
 /* e86: Heute-Linie liegt hinter den Balken (schneidet keine Beschriftung), Balken leicht durchscheinend an der Linie */
 .tl-today { z-index: 0; }
@@ -723,3 +723,11 @@ details[data-sheet][open] > summary::after { content: "Abbrechen ✕"; font-size
 .picture-meta { display: flex; flex-wrap: wrap; gap: .2rem .45rem; align-items: center; font-size: .75rem; color: var(--muted); margin-bottom: .15rem; }
 .picture-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; padding: .3rem 0; border-bottom: 1px solid var(--border); }
 .picture-row:last-child { border-bottom: 0; }
+
+/* e94: Bereiche je Rolle auf der Startseite – untereinander, einklappbar, ohne Umschalten */
+.role-area { border-top: 1px solid var(--border); padding-top: .9rem; }
+.role-area > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem; }
+.role-area > summary::-webkit-details-marker { display: none; }
+.role-area > summary::before { content: "›"; display: inline-block; width: 1rem; transition: transform .15s; color: var(--muted); font-size: 1.2rem; }
+.role-area[open] > summary::before { transform: rotate(90deg); }
+.role-area-title { font-size: 1.2rem; font-weight: 650; }

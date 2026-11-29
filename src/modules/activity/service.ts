@@ -263,9 +263,10 @@ export type TeamMemberActivity = { userId: string; name: string; current: Activi
 export type TeamActivity = { teamId: string; teamName: string; days: number; members: TeamMemberActivity[] };
 
 /** Teams, die der Akteur leitet (Rolle LEITUNG) – ohne Sales-Operations-Warteschlange. */
-export async function buildTeamActivity(actor: Actor, opts: { days?: number } = {}): Promise<TeamActivity[]> {
+export async function buildTeamActivity(actor: Actor, opts: { days?: number; teamIds?: string[] } = {}): Promise<TeamActivity[]> {
   const days = opts.days ?? 28;
-  const leads = await db.query.teamMembers.findMany({ where: and(eq(schema.teamMembers.userId, actor.userId), eq(schema.teamMembers.role, "LEITUNG")) });
+  // e94: teamIds = ausdrücklich gewählte Teams (Berechtigung prüft der Aufrufer), sonst die Teams, die die Person leitet
+  const leads = opts.teamIds ? opts.teamIds.map((teamId) => ({ teamId })) : await db.query.teamMembers.findMany({ where: and(eq(schema.teamMembers.userId, actor.userId), eq(schema.teamMembers.role, "LEITUNG")) });
   if (!leads.length) return [];
   const since = new Date();
   since.setDate(since.getDate() - days);

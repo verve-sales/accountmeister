@@ -39,11 +39,12 @@ Ablehnen mit Grund lohnt sich: die zuletzt abgelehnten Vorschläge gehen als Hin
   },
   {
     id: "hut",
-    title: "Hut: in welcher Rolle arbeite ich gerade?",
-    where: "Kopfzeile → dein Name „als …“ ▾",
-    keywords: ["hut", "rolle", "sicht", "wechseln", "geschaeftsfuehrung", "principal", "bd", "coach", "navigation", "ueberladen"],
-    body: `Wer mehrere Rollen hat (z. B. Geschäftsführung, Principal und BD), arbeitet immer in einer: dem Hut. Er steht oben rechts neben deinem Namen und wird mit einem Klick gewechselt; gemerkt wird er je Person, auch auf anderen Geräten.
-Der Hut bestimmt die erste Reihe der Navigation (alles Weitere unter „Mehr“) und die Startseite – nicht deine Rechte. Die Arbeitsliste (Entscheidungen, Aufgaben, Vorschläge) ist immer persönlich: Verlängerungen der BDs erscheinen bei Principal und Geschäftsführung im Block „Bei deinen BDs im Blick“, nicht als eigene Entscheidung – außer sie wurden an dich weitergegeben.`,
+    title: "Mehrere Rollen: Startseite, „Mein Team“ und „Meine Rechte“",
+    where: "Start · Steuerung › Mein Team (Teamleitung) · Kopfzeile → dein Name → Meine Rechte · Einrichtung › Rechte (Geschäftsführung, Verwaltung)",
+    keywords: ["hut", "rolle", "rollen", "sicht", "wechseln", "rechte", "meine rechte", "was darf ich", "warum sehe ich", "mein team", "teamleitung", "teamleiter", "geschaeftsfuehrung", "principal", "bd", "coach"],
+    body: `Es gibt keine „Sichten“ mehr zum Umschalten. Die Startseite zeigt oben, was du persönlich zu tun hast (Zu erledigen, Wochenplan, Wochenfragen), darunter je Rolle einen Bereich – „Als Geschäftsführung“, „Als Principal“, „Als BD“ … –, den ersten aufgeklappt, die anderen zum Aufklappen. Rollen bestimmen weiterhin, was du siehst und darfst.
+Teamleitungen sehen den Bereich „Mein Team“: Fakten zu ihren Teammitgliedern – Einsätze, Timesheets, Aufgaben, Wochenfragen, Aktivität –, sortiert nach Name, ohne Bewertungen und ohne Inhalte aus den Kunden. Team und Leitung kommen aus Moco.
+„Meine Rechte“ (Personenmenü) zeigt, was du siehst und darfst und warum – Rollen, Rollen an einzelnen Kunden, Teams. Geschäftsführung und Verwaltung sehen das für jede Person unter Einrichtung › Rechte.`,
   },
   {
     id: "meine-principals",

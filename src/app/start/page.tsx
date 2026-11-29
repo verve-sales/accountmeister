@@ -8,10 +8,9 @@ import { pl } from "@/lib/labels";
 import { PendingButton } from "@/components/PendingButton";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { listRunningEingang } from "@/modules/eingang/service";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
-import { buildDashboard, loadHat, viewLabel } from "@/modules/dashboard/service";
+import { availableViews, buildDashboard, viewLabel, type DashboardView } from "@/modules/dashboard/service";
 import { canBrowsePortfolio } from "@/modules/portfolio/service";
 import { hasAnyContentRole, hasRole, isCoach, isReadOnlyActor, type Actor } from "@/modules/identity/actor";
 import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
@@ -56,7 +55,6 @@ import { eq } from "drizzle-orm";
 import { Vorschlaege } from "@/components/Arbeitsliste";
 import { canUseAssignments } from "@/modules/assignments/service";
 
-const DASHBOARD_VIEW_COOKIE = "am_sicht";
 /** Sekunden seit einem Zeitpunkt (für Laufzeit-Hinweise; außerhalb der Komponente, damit das Rendern rein bleibt). */
 function secondsSince(ms: number): number {
   return Math.max(1, Math.round((Date.now() - ms) / 1000));
@@ -70,8 +68,10 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   if (!actor) redirect("/anmelden");
   // e92: wer nur Berater ist (keine fachliche Rolle), landet direkt beim Timesheet
   if (await (await import("@/modules/timesheets/service")).isConsultantOnly(actor).catch(() => false)) redirect("/timesheets");
-  const store = await cookies();
-  const { hat } = await loadHat(actor, store.get(DASHBOARD_VIEW_COOKIE)?.value ?? null);
+  const available = await availableViews(actor);
+  // e94: keine Sichten mehr – die Startseite zeigt alle Bereiche der eigenen Rollen untereinander, ohne Umschalten
+  const views = ORDER.filter((v) => (available ?? []).includes(v));
+  const hat: DashboardView | null = views[0] ?? null;
   // Fällige Standardaufgaben (Fokus Freelancer) erzeugen, bevor „Diese Woche dran“ geladen wird
   await ensureStandardTasksSafe(actor);
   // Verlängerungsregel: am Auslösetag das Vorgehen „Verlängerung“ anstoßen (Etappe 23)
@@ -80,7 +80,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   await ensureOverdueNotificationsSafe(actor);
   const work = await listMyWork(actor);
   const openSos = await listOpenSosForActor(actor);
-  const d = await buildDashboard(actor, hat);
   const staffing = getConfig().FEATURE_BESETZUNG === "true";
   const today = new Date().toISOString().slice(0, 10);
   const ai = getProviderStatus();
@@ -183,7 +182,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const scope: TimelineScope = teamAllowed && (params as { zl?: string }).zl === "team" ? "team" : "mine";
   const shownTasks = scope === "team" ? await teamTimeline(actor, hat) : timelineTasks;
   const scopeSwitch = teamAllowed ? (
-    <Segmented label="Wessen Aufgaben" className="mb-2" items={[{ href: hat === "CEO" ? "/start?reiter=wochenplan" : "/start#zeitleiste", label: "Meine", active: scope === "mine" }, { href: hat === "CEO" ? "/start?zl=team&reiter=wochenplan" : "/start?zl=team#zeitleiste", label: hat === "CEO" ? "Ganzes Team" : "Team meiner Kunden", active: scope === "team" }]} />
+    <Segmented label="Wessen Aufgaben" className="mb-2" items={[{ href: "/start#zeitleiste", label: "Meine", active: scope === "mine" }, { href: "/start?zl=team#zeitleiste", label: hat === "CEO" ? "Ganzes Team" : "Team meiner Kunden", active: scope === "team" }]} />
   ) : null;
   // e78: Fortschritt der Woche – eigene Aufgaben, die diese Woche erledigt wurden, gegen die noch offenen bis Sonntag
   const weekProgress = scope === "mine" ? await (async () => {
@@ -212,7 +211,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   ) : null;
   const timeline = !readOnly && hasAnyContentRole(actor) && <TaskTimeline canAdd={scope === "mine" && !!taskEntry} progress={weekProgress} tasks={shownTasks} today={today} title={scope === "team" ? (hat === "CEO" ? "Aufgaben im Team" : "Aufgaben an meinen Kunden") : undefined}>{scopeSwitch}{scope === "mine" ? taskEntry : null}</TaskTimeline>;
 
-  if (!d) {
+  if (!hat) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Start</h1>
@@ -230,33 +229,123 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       </div>
     );
   }
-  // GF-Hut (e48): eine Seite, nichts eingeklappt – Kennzahlen, Entscheidungen, Auslaufendes, Kunden, Pipeline, Team
-  if (d.view === "CEO" && hasRole(actor, "CEO")) {
-    const o = await buildGfOverview(actor);
-    const gfTabs = ["laeuft-aus", "kunden", "pipeline", "team", "koepfe", "wochenplan"];
-    const gfTab = gfTabs.includes(String((params as { reiter?: string }).reiter ?? "")) ? String((params as { reiter?: string }).reiter) : "laeuft-aus";
-    return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-semibold">Start</h1>
-        <Feedback params={params} />
-        <SosBanner sos={openSos} />
-        <GfKpis o={o} />
-        {wins}
-        <AsksCard actor={actor} />
-        {arbeitsliste}
-        <GfOutlook o={o} saveAction={saveTargetsAction} />
-        {/* e85: zweite Ebene als Reiter – alle Inhalte bleiben, die Seite wird kürzer */}
-        <DetailTabsBar label="Übersichten" initial={gfTab} tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }, { key: "wochenplan", label: scope === "team" ? "Wochenplan (Team)" : "Wochenplan", count: shownTasks.length || null }]} />
-        <TabPanel tab="laeuft-aus" initial={gfTab}><GfExpiring o={o} /></TabPanel>
-        <TabPanel tab="kunden" initial={gfTab}><GfCustomers o={o} /></TabPanel>
-        <TabPanel tab="pipeline" initial={gfTab}><GfPipeline o={o} /></TabPanel>
-        <TabPanel tab="team" initial={gfTab}><GfTeam o={o} /></TabPanel>
-        <TabPanel tab="koepfe" initial={gfTab}><GfHeadsTrend o={o} /></TabPanel>
-        {/* e86: der Wochenplan steht bei der Geschäftsführung immer im Reiter – auch „Ganzes Team“ bleibt dort */}
-        <TabPanel tab="wochenplan" initial={gfTab}>{timeline}</TabPanel>
+  const overdueMine = timelineTasks.filter((t) => t.due && t.due < today).length;
+  const leads = await (await import("@/modules/teamlead/service")).ledTeams(actor, { own: true }).catch(() => []);
+  const backoffice = await (await import("@/modules/conversion/profile")).isBackoffice(actor).catch(() => false);
+  const props = { actor, today, overdueMine, teamRenewals, readOnly };
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Start</h1>
+      <Feedback params={params} />
+      <SosBanner sos={openSos} />
+      {wins}
+      <AsksCard actor={actor} />
+      {!readOnly ? arbeitsliste : null}
+      {timeline}
+      {work.myTeams.length > 0 && (
+        <p className="text-sm muted">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="mr-3">{work.queue.filter((q) => q.teamId === t.id).length} im Eingang {t.name}</Link>)}</p>
+      )}
+      {leads.length > 0 && <TeamLeadArea actor={actor} />}
+      {backoffice && <BackofficeArea actor={actor} />}
+      {views.map((v, i) => views.length === 1 ? (
+        <RoleArea key={v} view={v} {...props} />
+      ) : (
+        <details key={v} className="role-area" open={i === 0}>
+          <summary><span className="role-area-title">Als {viewLabel[v]}</span><span className="muted text-sm"> · {AREA_HINT[v]}</span></summary>
+          <div className="space-y-6 mt-4"><RoleArea view={v} {...props} /></div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+const ORDER: DashboardView[] = ["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ANKER", "COACH"];
+const AREA_HINT: Record<DashboardView, string> = {
+  CEO: "Kennzahlen, Ausblick, Auslaufendes, Bestandskunden, Pipeline, Team",
+  PRINCIPAL: "Kunden deiner BDs, Ziele, Kundenrunde",
+  BD: "deine Kunden, Chancen, Performance",
+  SALES_OPS: "Verlängerungen, Unterlagen, Übergaben",
+  ANKER: "Kunden, an denen du Kontaktpate bist",
+  COACH: "lesender Zugang",
+};
+
+
+type AreaProps = { actor: Actor; today: string; overdueMine: number; teamRenewals: Awaited<ReturnType<typeof listRenewalCards>>; readOnly: boolean };
+
+async function RoleArea(p: AreaProps & { view: DashboardView }) {
+  if (p.view === "CEO" && hasRole(p.actor, "CEO")) return <CeoArea actor={p.actor} />;
+  if (p.view === "SALES_OPS") return <><SalesOpsKpis actor={p.actor} /><SalesOpsStart actor={p.actor} /></>;
+  return <GeneralArea {...p} />;
+}
+
+/** e94: Bereich „Mein Team“ für Teamleitungen – Fakten, keine Bewertungen; Details unter /mein-team. */
+async function TeamLeadArea({ actor }: { actor: Actor }) {
+  const { ledTeams, teamFacts } = await import("@/modules/teamlead/service");
+  const teams = await ledTeams(actor, { own: true });
+  if (!teams.length) return null;
+  const facts = await Promise.all(teams.map((t) => teamFacts(actor, t.id).catch(() => null)));
+  return (
+    <section className="card" aria-label="Mein Team">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="font-semibold">Mein Team</h2>
+        <Link href="/mein-team" className="text-sm ml-auto">Alle Fakten je Person</Link>
       </div>
-    );
-  }
+      {facts.filter((f): f is NonNullable<typeof f> => !!f).map((f) => (
+        <div key={f.team.id} className="flex flex-wrap gap-2 mt-2 text-sm">
+          <Link href={`/mein-team?team=${f.team.id}`} className="font-medium mr-2">{f.team.name}</Link>
+          <span className="chip">{f.summary.members} Mitglieder</span>
+          <span className="chip">{f.summary.inEngagement} im Einsatz</span>
+          {f.summary.withoutEngagement > 0 && <span className="chip">{f.summary.withoutEngagement} ohne Einsatz</span>}
+          {f.summary.endingSoon > 0 && <span className="chip">{f.summary.endingSoon} Einsatz endet in 8 Wochen</span>}
+          {f.summary.timesheetsMissing > 0 && <span className="chip">{f.summary.timesheetsMissing} Timesheets fehlen</span>}
+          {f.summary.tasksOverdue > 0 && <span className="chip">{f.summary.tasksOverdue} Aufgaben überfällig</span>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** e94: Bereich Backoffice – Stand der Timesheets des Vormonats und offene Übergaben. */
+async function BackofficeArea({ actor }: { actor: Actor }) {
+  const { board, monthLabel, previousMonth } = await import("@/modules/timesheets/service");
+  const b = await board(actor, previousMonth()).catch(() => null);
+  if (!b) return null;
+  return (
+    <section className="card" aria-label="Backoffice">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="font-semibold">Backoffice · Timesheets {monthLabel(b.month)}</h2>
+        <Link href="/abrechnung" className="text-sm ml-auto">Zur Monatstafel</Link>
+      </div>
+      <div className="flex flex-wrap gap-2 mt-2 text-sm">
+        <Link href="/abrechnung?filter=fehlt" className="chip"><strong>{b.counts.missing}</strong> fehlen</Link>
+        <Link href="/abrechnung?filter=pruefen" className="chip"><strong>{b.counts.toConfirm + b.counts.clarify}</strong> zu bestätigen</Link>
+        <Link href="/abrechnung?filter=abrechnen" className="chip"><strong>{b.counts.billable}</strong> abzurechnen</Link>
+        <span className="chip"><strong>{b.counts.billed}</strong> erledigt</span>
+        <Link href="/uebergaben" className="chip">Übergaben</Link>
+      </div>
+    </section>
+  );
+}
+
+async function CeoArea({ actor }: { actor: Actor }) {
+  const o = await buildGfOverview(actor);
+  return (
+    <>
+      <GfKpis o={o} />
+      <GfOutlook o={o} saveAction={saveTargetsAction} />
+      <DetailTabsBar label="Übersichten" initial="laeuft-aus" tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }]} />
+      <TabPanel tab="laeuft-aus" initial="laeuft-aus"><GfExpiring o={o} /></TabPanel>
+      <TabPanel tab="kunden" initial="laeuft-aus"><GfCustomers o={o} /></TabPanel>
+      <TabPanel tab="pipeline" initial="laeuft-aus"><GfPipeline o={o} /></TabPanel>
+      <TabPanel tab="team" initial="laeuft-aus"><GfTeam o={o} /></TabPanel>
+      <TabPanel tab="koepfe" initial="laeuft-aus"><GfHeadsTrend o={o} /></TabPanel>
+    </>
+  );
+}
+
+async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, readOnly }: AreaProps & { view: DashboardView }) {
+  const d = await buildDashboard(actor, view);
+  if (!d) return null;
   const focus = await getFocus(actor.workspaceId);
   const fl = focus.freelancerLever ? await freelancerStats(actor, d.accounts.map((c) => c.accountId)) : null;
   const healthAll = await computeHealthFor(d.accounts.map((c) => ({ id: c.accountId, name: c.accountName })));
@@ -281,7 +370,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const endingSoon = new Set(healthAll.flatMap((h) => h.engagements.filter((x) => x.plannedEnd && x.plannedEnd >= today && x.plannedEnd <= in56).map((x) => x.engagementId ?? x.orderId))).size;
   // e79: persönliche Kennzahlen mit Trend und „Köpfe im Einsatz“ auch für BD und Principal (eigene Kunden)
   const openChances = Object.entries(chanceCounts).filter(([k]) => !["BEAUFTRAGT", "ZURUECKGESTELLT", "BEENDET"].includes(k)).reduce((a, [, b]) => a + b, 0);
-  const overdueMine = timelineTasks.filter((t) => t.due && t.due < today).length;
   const personal = d.view === "BD" || d.view === "PRINCIPAL" ? await (async () => {
     const { db: dbt, schema: st } = await import("@/db/client");
     const { and: andt, inArray: inA, notInArray: notIn } = await import("drizzle-orm");
@@ -298,11 +386,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const headsTrendCard = personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />;
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-baseline gap-4">
-        <h1 className="text-2xl font-semibold">Start</h1>
-      </div>
-      <Feedback params={params} />
-      <SosBanner sos={openSos} />
       {d.view === "SALES_OPS" ? <SalesOpsKpis actor={actor} /> : (
         <KpiRow>
           {personal && <KpiTile value={personal.headsTrend[12]?.value ?? 0} label={<>Köpfe im Einsatz{pt("koepfe", personal.headsTrend[12]?.value ?? 0, true)}</>} href="#koepfe" />}
@@ -313,11 +396,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           <KpiTile value={overdueMine} label={<>überfällige Aufgaben{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
         </KpiRow>
       )}
-      {wins}
-        <AsksCard actor={actor} />
-      {/* e84: BD – erst „Zu erledigen / Heute zuerst“, dann der Wochenplan */}
-      {!leader && !readOnly ? arbeitsliste : null}
-      {!(leader && shownTasks.length === 0) && timeline}
       {!leader && headsTrendCard}
       {readOnly ? (
         <section className="card text-sm">
@@ -325,7 +403,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         </section>
       ) : (
         <>
-          {hat === "COACH" && (isCoach(actor) || [...actor.accountRoles.values()].some((r) => r.has("COACH"))) && (
+          {view === "COACH" && (isCoach(actor) || [...actor.accountRoles.values()].some((r) => r.has("COACH"))) && (
             <section className="card text-sm">
               <strong>Coach-Zugang.</strong> Echte Kunden siehst du nur lesend; in deinem Testkunden darfst du alles ausprobieren. Zum Durchgehen: <Link href="/meine-bds">Meine BDs</Link> · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>.
             </section>
@@ -383,7 +461,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       )}
       {/* e86: bei Principal und Geschäftsführung steht „Bei deinen BDs im Blick“ vor dem Diagramm */}
       {leader && headsTrendCard}
-      {leader && !readOnly ? arbeitsliste : null}
       {round && round.accounts + (round.radar ?? 0) > 0 && (
         <section className="card flex flex-wrap items-center gap-4 text-sm" aria-label="Kundenrunde">
           <strong>Kundenrunde</strong>
@@ -434,9 +511,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           </div>
         </section>
       )}
-      {work.myTeams.length > 0 && (
-        <p className="text-sm muted">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="mr-3">{work.queue.filter((q) => q.teamId === t.id).length} im Eingang {t.name}</Link>)}</p>
-      )}
 
       {d.empty && <p className="card text-sm">{d.empty}</p>}
       {d.accounts.length > 0 && (
@@ -457,7 +531,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         </details>
       )}
 
-      {leader && shownTasks.length === 0 && timeline}
       {/* e68: alles Weitere eine Ebene tiefer – Start zeigt Kennzahlen, Zu erledigen, Wochenplan und Pipeline */}
       <details className="overview-more" id="uebersichten">
         <summary>
@@ -465,7 +538,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           <span className="muted text-sm"> · Health-Check, Verlängerungen, Ausbaupotenzial, Ideen, Performance und mehr · als {viewLabel[d.view]}: {pl(d.accounts.length, "Kunde", "Kunden")}</span>
         </summary>
         <div className="space-y-4 mt-3">
-          {d.available.length > 1 && <p className="muted text-xs">Den Hut wechselst du oben rechts neben deinem Namen. Er bestimmt Navigation und Übersichten, nicht deine Rechte.</p>}
 
       {healthGaps.length > 0 && (
         <details className="card" aria-label="Health-Check: fehlende Angaben" id="uebersicht-health">
@@ -740,30 +812,6 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           <Hint>{d.bdPerformance.note} Personenbezogen (nicht rollengebündelt): nur eigene dokumentierte Ereignisse und eigene Chancen (Verantwortlich = ich).</Hint>
         </details>
       )}
-
-      {d.teamActivity.map((t) => (
-        <details className="card" key={t.teamId}>
-          <summary className="font-semibold">Mein Team: {t.teamName}</summary>
-          <Hint>Aktivitätsindex der letzten {t.days} Tage je Mitglied – Zählungen dokumentierter Ereignisse (Beobachtungen, Aktionen, Vorschläge, Weeklys, Kontakte, Check-ins). Nur Zahlen, keine Inhalte; die Sichtbarkeit von Kunden und Projekte bleibt unverändert.</Hint>
-          <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Mitglied</th><th>Index</th><th>Vorperiode</th><th>Beobachtungen</th><th>Aktionen</th><th>Kontakte</th><th>Check-ins</th><th>Zuletzt aktiv</th></tr></thead>
-            <tbody>
-              {t.members.map((m) => (
-                <tr key={m.userId} style={m.total === 0 ? { color: "var(--danger)" } : undefined}>
-                  <td>{m.name}</td>
-                  <td><strong>{m.total}</strong></td>
-                  <td>{m.previousTotal}{m.total > m.previousTotal ? " ↑" : m.total < m.previousTotal ? " ↓" : ""}</td>
-                  <td>{m.current.beobachtungenErfasst}</td>
-                  <td>{m.current.aktionenErfasstOderErledigt}</td>
-                  <td>{m.current.kontakteGepflegt}</td>
-                  <td>{m.checkinsErledigt}</td>
-                  <td>{m.lastActivityDays === null ? "noch nie" : m.lastActivityDays === 0 ? "heute" : `vor ${m.lastActivityDays} Tagen`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        </details>
-      ))}
 
       {d.view === "BD" && (
         <details className="card">

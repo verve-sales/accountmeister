@@ -4,9 +4,8 @@ import Image from "next/image";
 import "./globals.css";
 import { getConfig } from "@/lib/config";
 import { getCurrentActor } from "@/modules/identity/session";
-import { cookies } from "next/headers";
-import { logoutAction, setHatAction } from "./actions";
-import { loadHat, viewLabel, viewDescription } from "@/modules/dashboard/service";
+import { logoutAction } from "./actions";
+import { availableViews, viewLabel } from "@/modules/dashboard/service";
 import { ALL_LINKS } from "@/modules/dashboard/hat";
 import { canSetTargets } from "@/modules/principals/service";
 import { canSeeRound } from "@/modules/rounds/service";
@@ -50,7 +49,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (actor) await (await import("@/modules/settings/deadlines")).loadDeadlines().catch(() => null);
   const roles = actor ? [...actor.roles].filter((r) => r !== "ADMIN").map((r) => roleLabel[r] ?? r) : [];
   if (actor && actor.accountRoles.size > 0) roles.push("kundenbezogene Rollen");
-  const { hat, available } = actor ? await loadHat(actor, (await cookies()).get("am_sicht")?.value ?? null).catch(() => ({ hat: null, available: [] })) : { hat: null, available: [] };
+  // e94: keine Sichten mehr – im Personenmenü stehen nur noch die Rollen
+  const available = actor ? await availableViews(actor).catch(() => []) : [];
+  const hat = (["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ANKER", "COACH"] as const).find((v) => available.includes(v)) ?? null;
   const staffing = cfg.FEATURE_BESETZUNG === "true";
   const allowed = new Set<string>(["start", "kunden", "ziele"]);
   if (actor && canBrowsePortfolio(actor)) allowed.add("bds");
@@ -71,6 +72,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // e92: Timesheets – Berater laden hoch (eigener Einstieg), das Backoffice sieht die Monatstafel; Nur-Berater sehen nur das
   const tsMod = actor ? await import("@/modules/timesheets/service") : null;
   const [tsConsultant, tsBoard, tsOnly] = actor && tsMod ? await Promise.all([tsMod.isConsultant(actor).catch(() => false), tsMod.canUseBoard(actor).catch(() => false), tsMod.isConsultantOnly(actor).catch(() => false)]) : [false, false, false];
+  // e94: Bereich „Mein Team“ für Teamleitungen (und die Geschäftsführung)
+  const teamLead = actor ? (await (await import("@/modules/teamlead/service")).ledTeams(actor).catch(() => [])).length > 0 : false;
   // e64: eine Oberfläche – Seitenleiste mit Bereichen (Accountmeister und Assignmentmanager), dieselben Ziele wie zuvor
   const L = (key: string, icon: string): NavItem | null => (allowed.has(key) ? { ...ALL_LINKS[key]!, icon } : null);
   // e66: sieben Bereiche statt bis zu 24 Menüpunkten – die Seiten eines Bereichs erscheinen als Reiter über dem Inhalt (alle Adressen bleiben)
@@ -83,9 +86,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { label: "Kunden", icon: "building", items: only([allowed.has("runde") ? { href: "/kunden", label: "Kundenliste", icon: "building" } : L("kunden", "building"), L("runde", "refresh"), L("bds", "users")]) },
         { label: "Pipeline", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("besetzung", "userplus"), allowed.has("besetzung") && canBrowseFreelancerPool(actor) ? { href: "/besetzung/freelancer", label: "Freelancer-Pool", icon: "users" } : null]) },
         { label: "Einsätze", icon: "briefcase", items: only([asgAllowed ? { href: "/assignments", label: "Einsätze", icon: "calendar" } : allowed.has("einsaetze") ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null, ...(intakeAllowed ? [{ href: "/auftragseingang", label: "Angebot & Bestellung", icon: "file", badge: intake.drafts }] : []), ...(asgAllowed ? [{ href: "/uebergaben", label: "Übergaben", icon: "swap" }] : []), ...(tsBoard ? [{ href: "/abrechnung", label: "Timesheets & Abrechnung", icon: "calculator" }] : [])]) },
-        { label: "Steuerung", icon: "chart", items: only([L("ziele", "chart"), L("principals", "users"), ...(actor && (actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || [...actor.accountRoles.values()].some((r) => r.has("PRINCIPAL"))) ? [{ href: "/entwicklung", label: "Kundenentwicklung (KI)", icon: "route" }] : []), ...(actor && actor.roles.has("CEO") ? [{ href: "/fragen/bericht", label: "Wochenfragen – Teilnahme", icon: "users" }] : []), ...(actor && actor.roles.has("CEO") ? [{ href: "/abrechnung/pilot", label: "Timesheet-Pilot", icon: "calendar" }] : []), ...(cfg.FEATURE_WEEKLYS === "true" ? [{ href: "/weeklys", label: "Weeklys", icon: "calendar" }] : [])]) },
+        { label: "Steuerung", icon: "chart", items: only([L("ziele", "chart"), L("principals", "users"), ...(actor && (actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || [...actor.accountRoles.values()].some((r) => r.has("PRINCIPAL"))) ? [{ href: "/entwicklung", label: "Kundenentwicklung (KI)", icon: "route" }] : []), ...(actor && actor.roles.has("CEO") ? [{ href: "/fragen/bericht", label: "Wochenfragen – Teilnahme", icon: "users" }] : []), ...(actor && actor.roles.has("CEO") ? [{ href: "/abrechnung/pilot", label: "Timesheet-Pilot", icon: "calendar" }] : []), ...(teamLead ? [{ href: "/mein-team", label: "Mein Team", icon: "users" }] : []), ...(cfg.FEATURE_WEEKLYS === "true" ? [{ href: "/weeklys", label: "Weeklys", icon: "calendar" }] : [])]) },
         { label: "Operations", icon: "clipboard", items: only([L("salesops", "clipboard"), L("bereinigung", "broom"), ...(mocoLink ? [{ href: "/moco", label: "Moco", icon: "link" }] : [])]) },
-        { label: "Einrichtung", icon: "settings", items: only([...(asgAllowed && (actor.roles.has("CEO") || actor.roles.has("ADMIN")) ? [{ href: "/verwaltung/sharepoint", label: "SharePoint-Ablage", icon: "file" }] : []), ...(actor.roles.has("ADMIN") ? [{ href: "/verwaltung", label: "Verwaltung", icon: "settings" }] : [])]) },
+        { label: "Einrichtung", icon: "settings", items: only([...(actor.roles.has("CEO") || actor.roles.has("ADMIN") ? [{ href: "/rechte", label: "Rechte", icon: "users" }] : []), ...(asgAllowed && (actor.roles.has("CEO") || actor.roles.has("ADMIN")) ? [{ href: "/verwaltung/sharepoint", label: "SharePoint-Ablage", icon: "file" }] : []), ...(actor.roles.has("ADMIN") ? [{ href: "/verwaltung", label: "Verwaltung", icon: "settings" }] : [])]) },
         { label: "Wissen & Werkzeuge", icon: "book", items: [...(cfg.FEATURE_VORGEHEN === "true" ? [{ href: "/vorgehen", label: "Vorgehensmuster", icon: "route" }] : []), ...(cfg.FEATURE_ARTEFAKTE === "true" ? [{ href: "/artefakte", label: "Artefakte", icon: "book" }] : []), ...(provisionAccess(actor).allowed ? [{ href: "/provision", label: "Provisionsrechner", icon: "calculator" }] : []), { href: "/hilfe", label: "Hilfe", icon: "help" }] },
       ].filter((s) => s.items.length > 0)
     : [];
@@ -105,25 +108,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <NotificationBell actor={actor} unread={unread} />
         {/* e62: ein Personenmenü – Name, Rolle bzw. Startseiten-Ansicht, Einstellungen, Abmelden */}
         <details className="nav-more nav-hat" aria-label="Mein Konto">
-          <summary title="Mein Konto: Ansicht der Startseite, Einstellungen, Abmelden" className="user-chip">
+          <summary title="Mein Konto: Rollen, Rechte, Einstellungen, Abmelden" className="user-chip">
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="user-chip-text">
               <span className="user-chip-name">{actor.displayName}</span>
-              {hat ? <span className="user-chip-role">{viewLabel[hat]}</span> : null}
+              {hat ? <span className="user-chip-role">{viewLabel[hat]}{available.length > 1 ? ` +${available.length - 1}` : ""}</span> : null}
             </span>
           </summary>
           <div className="nav-more-menu" style={{ minWidth: 260 }}>
             <span className="muted text-xs" style={{ padding: "4px 8px" }}>Rollen: {roles.join(", ") || "keine fachliche Rolle"}{actor.roles.has("ADMIN") ? " · Betriebsverwaltung" : ""}</span>
-            {hat && available.length > 1 && (
-              <form action={setHatAction} className="flex flex-col gap-1" style={{ padding: "4px 8px" }}>
-                <span className="muted text-xs">Startseite zeigen als:</span>
-                {available.map((v) => (
-                  <button key={v} name="hat" value={v} type="submit" className={v === hat ? "btn btn-small" : "btn btn-secondary btn-small"} aria-pressed={v === hat} title={viewDescription[v]} style={{ textAlign: "left" }}>
-                    {viewLabel[v]}
-                  </button>
-                ))}
-              </form>
-            )}
+            <Link href={`/rechte/${actor.userId}`}>Meine Rechte</Link>
             <Link href="/einstellungen">Einstellungen</Link>
             <form action={logoutAction} style={{ padding: "4px 8px" }}>
               <button className="btn btn-secondary btn-small" type="submit" style={{ width: "100%" }}>
