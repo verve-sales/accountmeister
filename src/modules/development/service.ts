@@ -17,6 +17,7 @@ import { computeHealthFor } from "@/modules/health/service";
 import { notify } from "@/modules/notifications/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { knowledgeFor } from "@/modules/asks/service";
+import { accountPicture, pictureText, type AccountPicture } from "@/modules/picture/service";
 
 /**
  * e89: KI-Vorschläge zur Kundenentwicklung. Principal oder Geschäftsführung stoßen sie an – für einen Kunden oder für
@@ -48,7 +49,7 @@ export function canLeadDevelopment(actor: Actor, accountId?: string): boolean {
   return hasRole(actor, "CEO") || (accountId ? hasRole(actor, "PRINCIPAL", accountId) : actor.roles.has("PRINCIPAL") || [...actor.accountRoles.values()].some((r) => r.has("PRINCIPAL")));
 }
 
-type Line = { key: string; category: DevelopmentCategory; accountId: string; accountName: string; setupId: string | null; bdUserId: string | null; fact: string; step: string; weight: number; dueInDays: number };
+type Line = { key: string; category: DevelopmentCategory; /** e91: Quelle des Belegs und Gegenstand (für Abgleich mit offenen Aufgaben) */ source?: string; subject?: string; opportunityId?: string | null; accountId: string; accountName: string; setupId: string | null; bdUserId: string | null; fact: string; step: string; weight: number; dueInDays: number };
 
 /** Grundgewicht je Art – Fristen und Umsatz zuerst, Pflege zuletzt. */
 const BASE: Record<DevelopmentCategory, number> = { VERLAENGERUNG: 100, CHANCE: 70, KONTAKT: 60, AUSBAU: 55, HEALTH: 45, PIPELINE_PFLEGE: 35, ANSPRECHPARTNER: 30, SONSTIGES: 10 };
@@ -80,25 +81,25 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
       const decided = ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(e.renewalStatus ?? "");
       if (e.daysToEnd !== null && e.daysToEnd <= 56 && !decided && e.plannedEnd) {
         const talking = ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus ?? "");
-        out.push({ ...base, category: "VERLAENGERUNG", setupId: e.setupId, weight: BASE.VERLAENGERUNG + Math.max(0, 56 - e.daysToEnd), dueInDays: e.daysToEnd <= 21 ? 2 : 5,
+        out.push({ ...base, category: "VERLAENGERUNG", source: "Einsatzakte", subject: e.personName, setupId: e.setupId, weight: BASE.VERLAENGERUNG + Math.max(0, 56 - e.daysToEnd), dueInDays: e.daysToEnd <= 21 ? 2 : 5,
           fact: `Einsatz ${e.personName} bei ${a.name} endet am ${fmtDate(e.plannedEnd)} (in ${e.daysToEnd} Tagen), Verlängerung ${talking ? "in Abstimmung, noch nicht bestätigt" : "noch nicht geklärt"}${e.contacts.renewal ? `; Ansprechpartner ${e.contacts.renewal.name}` : "; kein Verlängerungs-Ansprechpartner hinterlegt"}`,
           step: talking ? `Verlängerung von ${e.personName} mit dem Kunden zum Abschluss bringen` : `Verlängerung von ${e.personName} mit dem Kunden klären` });
       }
     }
     // Ansprechpartner fehlt – ein Zug je Kunde
     const noContact = myEngs.filter((e) => !e.contacts.renewal);
-    if (noContact.length) out.push({ ...base, category: "ANSPRECHPARTNER", setupId: noContact[0]!.setupId, weight: BASE.ANSPRECHPARTNER + noContact.length, dueInDays: 10,
-      fact: `Bei ${noContact.length} von ${myEngs.length} laufenden Einsätzen bei ${a.name} fehlt der Verlängerungs-Ansprechpartner (${noContact.slice(0, 4).map((e) => e.personName).join(", ")})`,
+    if (noContact.length) out.push({ ...base, category: "ANSPRECHPARTNER", source: "Einsatzakten", subject: "Ansprechpartner", setupId: noContact[0]!.setupId, weight: BASE.ANSPRECHPARTNER + noContact.length, dueInDays: 10,
+      fact: `Bei ${noContact.length} von ${myEngs.length} laufenden Einsätzen bei ${a.name} fehlt der Verlängerungs-Ansprechpartner (${[...new Set(noContact.map((e) => e.personName))].slice(0, 4).join(", ")})`,
       step: `Verlängerungs-Ansprechpartner bei ${a.name} hinterlegen` });
     // Chancen: Stufe hängt nach, oder steht seit zwei Wochen
     const lag = myOpps.filter((o) => facts.get(o.id)?.stageLag);
-    if (lag.length) out.push({ ...base, category: "PIPELINE_PFLEGE", setupId: lag[0]!.setupId, weight: BASE.PIPELINE_PFLEGE + lag.length, dueInDays: 7,
+    if (lag.length) out.push({ ...base, category: "PIPELINE_PFLEGE", source: "Chancen", subject: "Beauftragung", opportunityId: lag.length === 1 ? lag[0]!.id : null, setupId: lag[0]!.setupId, weight: BASE.PIPELINE_PFLEGE + lag.length, dueInDays: 7,
       fact: `Bei ${lag.length} ${lag.length === 1 ? "Chance" : "Chancen"} von ${a.name} läuft der Einsatz schon, die Stufe steht noch davor (${lag.slice(0, 3).map((o) => o.title).join(", ")})`,
       step: `Beauftragung an ${lag.length === 1 ? `„${lag[0]!.title}“` : `${lag.length} Chancen bei ${a.name}`} nachziehen` });
     for (const o of myOpps) {
       const f = facts.get(o.id);
       if (!f || f.stageLag || f.daysInStage < 14) continue;
-      out.push({ ...base, category: "CHANCE", setupId: o.setupId, weight: BASE.CHANCE + Math.min(30, f.daysInStage), dueInDays: 5,
+      out.push({ ...base, category: "CHANCE", source: "Chance", subject: o.title, opportunityId: o.id, setupId: o.setupId, weight: BASE.CHANCE + Math.min(30, f.daysInStage), dueInDays: 5,
         fact: `Chance „${o.title}“ bei ${a.name} steht seit ${f.daysInStage} Tagen auf „${opportunityStatusLabel[o.status] ?? o.status}“${f.planned ? `; geplant: ${f.planned.title}` : "; nichts geplant"}`,
         step: `Chance „${o.title}“ voranbringen: ${f.next ?? "nächsten Schritt festlegen"}` });
     }
@@ -106,16 +107,16 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
     const touched = new Set([a.id, ...mySetups.map((s) => s.id), ...myOpps.map((o) => o.id), ...myEngs.map((e) => e.id)]);
     const last = lastActions.find((x) => x.actorUserId && touched.has(x.objectId))?.at ?? null;
     const silent = last ? Math.floor((Date.now() - last.getTime()) / 86400000) : 61;
-    if (silent > 14 && (myEngs.length || myOpps.length)) out.push({ ...base, category: "KONTAKT", setupId: fallbackSetup, weight: BASE.KONTAKT + Math.min(30, silent), dueInDays: 5,
+    if (silent > 14 && (myEngs.length || myOpps.length)) out.push({ ...base, category: "KONTAKT", source: "Protokoll der Anwendung", setupId: fallbackSetup, weight: BASE.KONTAKT + Math.min(30, silent), dueInDays: 5,
       fact: `Bei ${a.name} ist seit ${silent > 60 ? "über 60" : silent} Tagen nichts dokumentiert (${myEngs.length} laufende Einsätze, ${myOpps.length} offene Chancen)`,
       step: `Bei ${a.name} melden und den Stand festhalten` });
     // Health-Check
     const h = health.find((x) => x.accountId === a.id);
-    if (h && h.score !== null && h.score < 60) out.push({ ...base, category: "HEALTH", setupId: fallbackSetup, weight: BASE.HEALTH + (60 - h.score), dueInDays: 7,
+    if (h && h.score !== null && h.score < 60) out.push({ ...base, category: "HEALTH", source: "Health-Check", subject: "Health", setupId: fallbackSetup, weight: BASE.HEALTH + (60 - h.score), dueInDays: 7,
       fact: `Health-Check ${a.name}: ${h.score} von 100${h.questions.length ? `, ${h.questions.length} Angaben offen (${h.questions.slice(0, 2).map((q) => q.text).join(" · ")})` : ""}`,
       step: h.questions.length ? `Health-Check bei ${a.name} vervollständigen und das größte Risiko ansprechen` : `Größtes Risiko im Health-Check von ${a.name} mit dem Kunden ansprechen` });
     // Ausbau: Einsätze laufen, aber keine Chance in Arbeit
-    if (myEngs.length > 0 && myOpps.filter((o) => !facts.get(o.id)?.stageLag).length === 0) out.push({ ...base, category: "AUSBAU", setupId: fallbackSetup, weight: BASE.AUSBAU + myEngs.length, dueInDays: 14,
+    if (myEngs.length > 0 && myOpps.filter((o) => !facts.get(o.id)?.stageLag).length === 0) out.push({ ...base, category: "AUSBAU", source: "Einsätze und Chancen", setupId: fallbackSetup, weight: BASE.AUSBAU + myEngs.length, dueInDays: 14,
       fact: `Bei ${a.name} laufen ${myEngs.length} Einsätze, aber es gibt keine offene Chance auf weitere Rollen`,
       step: `Bei ${a.name} nach weiterem Bedarf im Team fragen` });
   }
@@ -173,20 +174,37 @@ export async function proposeDevelopment(actor: Actor, target: { accountId?: str
   } else throw new ValidationError("Bitte einen Kunden oder einen BD wählen.");
 
   const exp = await experience(actor.workspaceId);
+  // e91: das Kundenbild je Kunde – Aussagen, Einschätzungen, Plan und offene Aufgaben mit Quelle und Alter
+  const pictures = (await Promise.all(accounts.slice(0, 12).map((a) => accountPicture(actor, a.id).catch(() => null)))).filter((p): p is AccountPicture => !!p);
+  const pictureOf = new Map(pictures.map((p) => [p.account.id, p]));
+  // Was schon jemand tut, wird nicht noch einmal vorgeschlagen: offene Aufgabe zur selben Chance oder zum selben Gegenstand
+  const coveredBy = (l: Omit<Line, "key">): string | null => {
+    const tasks = pictureOf.get(l.accountId)?.items.filter((i) => i.layer === "AUFGABE") ?? [];
+    const hit = tasks.find((t) => (l.opportunityId && t.opportunityId === l.opportunityId) || (l.subject && l.subject.length > 3 && t.text.toLowerCase().includes(l.subject.toLowerCase())));
+    return hit ? hit.text : null;
+  };
   const weighted = (await situation(actor, accounts.map((a) => a.id)))
-    .map((l) => ({ ...l, weight: l.weight * learnedFactor(exp, l.category) }))
+    .map((l) => { const cov = coveredBy(l); return { ...l, weight: l.weight * learnedFactor(exp, l.category) * (cov ? 0.25 : 1), fact: cov ? `${l.fact} – dazu gibt es schon eine offene Aufgabe: ${cov}` : l.fact, covered: !!cov }; })
     .sort((x, y) => y.weight - x.weight);
   // Mischung statt Serie: je Art zunächst höchstens drei, der Rest dahinter – sonst verdrängen z. B. Verlängerungen alles andere
   const seen = new Map<string, number>();
   const front: typeof weighted = [];
   const rest: typeof weighted = [];
-  for (const l of weighted) { const n = seen.get(l.category) ?? 0; seen.set(l.category, n + 1); (n < 3 ? front : rest).push(l); }
+  // Abgedecktes bleibt draußen – die KI sieht die Aufgabe im Kundenbild (T…) und kann bei Überfälligem nachhaken lassen
+  for (const l of weighted.filter((x) => !x.covered)) { const n = seen.get(l.category) ?? 0; seen.set(l.category, n + 1); (n < 3 ? front : rest).push(l); }
   const lines = [...front, ...rest].map((l, i) => ({ ...l, key: `K${i + 1}` }));
-  if (!lines.length) return { batchId: "", created: 0, source: "REGEL", note: `Für ${subject} gibt es gerade keinen Ansatzpunkt: keine Frist, keine hängende Chance, keine Lücke.` };
+  if (!lines.length) return { batchId: "", created: 0, source: "REGEL", note: weighted.length ? `Für ${subject} ist alles, was das Lagebild hergibt, schon als offene Aufgabe in Arbeit.` : `Für ${subject} gibt es gerade keinen Ansatzpunkt: keine Frist, keine hängende Chance, keine Lücke.` };
   const maxMoves = scope === "BD" ? 6 : 5;
   const byKey = new Map(lines.map((l) => [l.key, l]));
   type Draft = { title: string; why: string; category: DevelopmentCategory; line: Line; dueInDays: number };
-  let drafts: Draft[] = lines.slice(0, maxMoves).map((l) => ({ title: l.step, why: l.fact, category: l.category, line: l, dueInDays: l.dueInDays }));
+  let drafts: Draft[] = lines.filter((l) => !l.covered).slice(0, maxMoves).map((l) => ({ title: l.step, why: l.fact, category: l.category, line: l, dueInDays: l.dueInDays }));
+  // Kundenbild-Zeilen als Belege: bei mehreren Kunden mit Kennung je Kunde (B1A3 = Kunde 1, Aussage 3)
+  const pictureLine = new Map<string, Line>();
+  const pictureTexts = pictures.map((p, idx) => {
+    const pre = pictures.length > 1 ? `B${idx + 1}` : "";
+    for (const it of p.items) pictureLine.set(`${pre}${it.key}`, { key: `${pre}${it.key}`, category: "SONSTIGES", accountId: p.account.id, accountName: p.account.name, setupId: it.setupId ?? p.setupIds[0] ?? null, bdUserId: p.account.bdUserId, opportunityId: it.opportunityId, fact: it.text, step: "", weight: 0, dueInDays: 7, source: [it.source, it.who, it.at ? fmtDate(it.at) : null].filter(Boolean).join(", ") });
+    return pre ? pictureText(p, 30).replace(/^\[([A-Z])(\d+)\|/gm, `[${pre}$1$2|`) : pictureText(p, 45);
+  });
   let source: "KI" | "REGEL" = "REGEL";
   let aiJobId: string | null = null;
   let note = "";
@@ -194,7 +212,7 @@ export async function proposeDevelopment(actor: Actor, target: { accountId?: str
   if (provider.info().enabled && provider.planDevelopment) {
     // e90: Auskünfte aus den Wochenfragen (letzte 60 Tage) – was die Beteiligten selbst gesagt haben
     const told = (await knowledgeFor(accounts.map((a) => a.id))).slice(0, 25).map((k) => `Auskunft ${k.who} am ${fmtDate(k.at.toISOString().slice(0, 10))} (${accounts.find((a) => a.id === k.accountId)?.name ?? "?"}) – ${k.question} Antwort: ${k.answer}`);
-    const input = { scope, subject, situationText: lines.slice(0, 40).map(lineText).join("\n"), knowledgeText: told.join("\n"), experienceText: experienceText(exp), maxMoves };
+    const input = { scope, subject, situationText: lines.slice(0, 40).map(lineText).join("\n"), pictureText: pictureTexts.join("\n\n"), knowledgeText: told.join("\n"), experienceText: experienceText(exp), maxMoves };
     try {
       const run = await runAiJob(actor, { task: "DEVELOPMENT", promptVersion: DEVELOPMENT_PROMPT_VERSION, inputText: JSON.stringify(input), dedupeKey: `development:${target.accountId ?? target.bdUserId}:${Date.now()}`, provider }, async (p, opts) => {
         const parsed = developmentProposalSchema.safeParse(await p.planDevelopment!(input, opts));
@@ -202,9 +220,12 @@ export async function proposeDevelopment(actor: Actor, target: { accountId?: str
         let rejected = 0;
         const ok: Draft[] = [];
         for (const m of parsed.data.moves) {
-          const line = m.refs.map((r) => byKey.get(r.replace(/[[\]]/g, ""))).find(Boolean);
+          const refs = m.refs.map((r) => r.replace(/[[\]\s]/g, ""));
+          // ein Zug braucht eine Zeile aus Lagebild oder Kundenbild; Belege aus beiden werden zusammengeführt
+          const line = refs.map((r) => byKey.get(r)).find(Boolean) ?? refs.map((r) => pictureLine.get(r)).find(Boolean);
           if (!line) { rejected++; continue; }
-          ok.push({ title: m.title, why: m.why || line.fact, category: m.category, line, dueInDays: m.dueInDays });
+          const extra = refs.map((r) => pictureLine.get(r)).filter((x): x is Line => !!x && x !== line).map((x) => `${x.source}: ${x.fact}`);
+          ok.push({ title: m.title, why: m.why || line.fact, category: m.category, line: extra.length ? { ...line, fact: `${line.fact} | ${extra.join(" | ")}`.slice(0, 600) } : line, dueInDays: m.dueInDays });
         }
         return { result: { ok: ok.slice(0, maxMoves), rejected }, itemCount: ok.length, rejectedCount: rejected };
       });
@@ -215,12 +236,13 @@ export async function proposeDevelopment(actor: Actor, target: { accountId?: str
     }
   } else note = "KI deaktiviert – Vorschläge regelbasiert aus dem Lagebild.";
 
+  if (!drafts.length) return { batchId: "", created: 0, source, note: `Für ${subject} ist alles, was das Lagebild hergibt, schon als offene Aufgabe in Arbeit.` };
   const batchId = randomUUID();
   const today = todayIso();
   await db.transaction(async (tx) => {
     // offene Vorschläge desselben Zuschnitts ersetzen – sonst stapeln sich Wiederholungen
     await tx.delete(schema.aiMoves).where(and(eq(schema.aiMoves.workspaceId, actor.workspaceId), eq(schema.aiMoves.status, "OFFEN"), eq(schema.aiMoves.createdBy, actor.userId), inArray(schema.aiMoves.accountId, accounts.map((a) => a.id))));
-    await tx.insert(schema.aiMoves).values(drafts.map((d) => ({ workspaceId: actor.workspaceId, batchId, origin: scope, accountId: d.line.accountId, setupId: d.line.setupId, forUserId: scope === "BD" ? target.bdUserId! : d.line.bdUserId, category: d.category, title: d.title.slice(0, 200), why: d.why.slice(0, 600), evidence: d.line.fact.slice(0, 600), dueDate: plusDaysIso(today, d.dueInDays), source, aiJobId, createdBy: actor.userId })));
+    await tx.insert(schema.aiMoves).values(drafts.map((d) => ({ workspaceId: actor.workspaceId, batchId, origin: scope, accountId: d.line.accountId, setupId: d.line.setupId, forUserId: scope === "BD" ? target.bdUserId! : d.line.bdUserId, category: d.category, title: d.title.slice(0, 200), why: d.why.slice(0, 600), evidence: `${d.line.source ? `${d.line.source}: ` : ""}${d.line.fact}`.slice(0, 600), dueDate: plusDaysIso(today, d.dueInDays), source, aiJobId, createdBy: actor.userId })));
     await recordAudit(tx, actor, "development.proposed", "ACCOUNT", accounts[0]!.id, { zuschnitt: scope, anzahl: drafts.length, quelle: source });
   });
   return { batchId, created: drafts.length, source, note };

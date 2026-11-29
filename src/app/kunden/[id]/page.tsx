@@ -151,6 +151,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </>
           )}
         </span>
+        <Link href={`/kunden/${account.id}/bild`} className="btn btn-small">Kundenbild</Link>
         {canLeadDevelopment(actor, account.id) && (
           <form action={proposeDevelopmentAction} data-inline>
             <input type="hidden" name="accountId" value={account.id} />

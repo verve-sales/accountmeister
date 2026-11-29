@@ -713,3 +713,13 @@ details[data-sheet][open] > summary::after { content: "Abbrechen ✕"; font-size
 .asks-list > li + li { border-top: 1px solid var(--border); padding-top: .9rem; }
 .asks-answer { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .45rem; }
 .asks-answer > .input { flex: 1 1 18rem; max-width: 34rem; }
+
+/* e91: Kundenbild */
+.picture-timeline { list-style: none; margin: 0; padding: 0 0 0 .9rem; border-left: 2px solid var(--border); display: grid; gap: .8rem; }
+.picture-timeline > li { position: relative; }
+.picture-timeline > li::before { content: ""; position: absolute; left: calc(-.9rem - 6px); top: .35rem; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
+.picture-timeline > li[data-stale] { opacity: .6; }
+.picture-timeline > li[data-stale]::before { background: var(--border-strong); }
+.picture-meta { display: flex; flex-wrap: wrap; gap: .2rem .45rem; align-items: center; font-size: .75rem; color: var(--muted); margin-bottom: .15rem; }
+.picture-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; padding: .3rem 0; border-bottom: 1px solid var(--border); }
+.picture-row:last-child { border-bottom: 0; }

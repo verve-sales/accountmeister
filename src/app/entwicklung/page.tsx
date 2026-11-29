@@ -82,7 +82,12 @@ export default async function EntwicklungPage({ searchParams }: { searchParams: 
                   </div>
                   <input name="title" className="input font-medium" defaultValue={m.title} maxLength={200} aria-label="Aufgabe für den BD" />
                   <p className="text-sm">{m.why}</p>
-                  {m.evidence && m.evidence !== m.why && <p className="muted text-xs">Beleg aus dem Lagebild: {m.evidence}</p>}
+                  {m.evidence && (() => {
+                    const i = m.evidence.indexOf(": ");
+                    const src = i > 0 && i < 80 ? m.evidence.slice(0, i) : null;
+                    const rest = src ? m.evidence.slice(i + 2) : m.evidence;
+                    return <p className="muted text-xs">{rest === m.why ? <>Quelle: {src ?? "Lagebild"}</> : <>Beleg{src ? ` (${src})` : ""}: {rest}</>}{m.setupId ? <> · <Link href={`/kunden/${m.accountId}/bild`}>Kundenbild</Link></> : null}</p>;
+                  })()}
                   <div className="flex flex-wrap items-end gap-2 text-sm">
                     <div><label className="label" htmlFor={`o-${m.id}`}>Aufgabe an</label>
                       <select id={`o-${m.id}`} name="forUserId" className="select" defaultValue={m.forUserId ?? ""} data-native>

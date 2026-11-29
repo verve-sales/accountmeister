@@ -288,6 +288,16 @@ export async function buildContextText(actor: Actor, res: Resolved, mention?: st
       for (const e of engs) lines.push(`- ${e.person} – Kunde ${e.accountName}, Projekt „${e.setupName}“, Ende ${e.end ?? "offen"}; Verlängerung fachlich über: ${e.contact ?? "offen"}; Bestellung/Vertrag über: ${e.orderContact ?? "offen"}; spricht an: ${e.approach ?? "offen"}`);
     }
   }
+  // e91: das Kundenbild – alle KI-Funktionen mit Kundenbezug (Assistent, Strategiefaden, Chancen- und Buying-Center-
+  // Berater, Schritt-Assistent, Formularvorschläge) bekommen dasselbe Gesamtbild mit Quelle und Alter je Aussage
+  if (res.account) {
+    try {
+      const { accountPicture, pictureText } = await import("@/modules/picture/service");
+      lines.push(pictureText(await accountPicture(actor, res.account.id), 40));
+    } catch (e) {
+      console.error("Kundenbild", (e as Error).message);
+    }
+  }
   return lines.join("\n");
 }
 

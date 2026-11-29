@@ -65,6 +65,14 @@ Die Kundenrunde (alle zwei Wochen) zeigt je Kundenverantwortlichem seine Bestand
 Vier-Augen bei Account Leads: Eine Verlängerung mit geänderten Konditionen geht bei einem Account-Lead-Kunden zur Freigabe an die Geschäftsführung; unveränderte Konditionen werden direkt bestätigt.`,
   },
   {
+    id: "kundenbild",
+    title: "Kundenbild: alles zu einem Kunden an einer Stelle – und was die KI davon weiß",
+    where: "Kunde → „Kundenbild“",
+    keywords: ["kundenbild", "gesamtbild", "lagebild", "alles zum kunden", "kontext", "was weiss die ki", "aussagen", "luecken", "veraltet", "quelle"],
+    body: `Das Kundenbild trägt alles zusammen, was die Anwendung über einen Kunden weiß, in Schichten: Fakten (Einsätze, Chancen, Personen, Buying Center), Aussagen von Beteiligten (Check-ins, Beobachtungen, Fragen, Wochenfragen, Kundenrunde, Entscheidungen, Health-Angaben), Einschätzungen (Health-Check, Strategiefaden, Berater), Plan (Prioritäten, Kundenagenda, Züge) und laufende Aufgaben. Jede Zeile nennt Quelle, Person und Alter; ältere Aussagen sind blasser.
+Genau dieses Bild bekommt die KI – in der Kundenentwicklung, im Assistenten, im Strategiefaden und in den Beratern. Dadurch werden Vorschläge konkreter, nennen ihre Quelle und schlagen nichts vor, wofür schon eine Aufgabe läuft. Oben stehen die Lücken – was fehlt oder veraltet ist und wer es am ehesten weiß; daraus entstehen die Wochenfragen. Nicht im Kundenbild: Einkaufssätze, vertrauliche Notizen, Einschätzungen von Personen.`,
+  },
+  {
     id: "wochenfragen",
     title: "Wochenfragen: Fragen an dich, Auskünfte am Kunden, Teilnahme",
     where: "Start → „Fragen an dich“ · Kunde → „Auskünfte aus den Wochenfragen“ · Steuerung → Wochenfragen – Teilnahme (Geschäftsführung)",

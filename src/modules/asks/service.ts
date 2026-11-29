@@ -6,6 +6,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { loadRenewalContacts } from "@/modules/engagements/contacts";
 import { chanceFacts } from "@/modules/opportunities/facts";
+import { recentlyDocumented } from "@/modules/picture/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 
 /**
@@ -67,8 +68,19 @@ export async function candidates(workspaceId: string, today = todayIso()): Promi
   const decided = new Set(decisions.filter((d) => ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(d.status)).map((d) => d.engagementId));
   const lastHeld = new Map<string, number>();
   for (const c of held) { const t = (c.heldAt ?? c.updatedAt).getTime(); if (t > (lastHeld.get(c.engagementId) ?? 0)) lastHeld.set(c.engagementId, t); }
+  // e91: nicht fragen, was kürzlich schon dokumentiert wurde (Beobachtung, Frage, Check-in-Notiz, Kundenrunde, Berater)
+  const recent = await recentlyDocumented(workspaceId, 42);
+  const fresh = (m: Map<string, string>, key: string, days: number) => { const d = m.get(key); return !!d && d >= plusDaysIso(today, -days); };
+  const renewalMoving = new Set(decisions.filter((d) => ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(d.status)).map((d) => d.engagementId));
   const out: Candidate[] = [];
-  const add = (c: Candidate) => { if (active.has(c.userId)) out.push(c); };
+  const add = (c: Candidate) => {
+    if (!active.has(c.userId)) return;
+    if (c.kind === "STIMMUNG" && fresh(recent.bySubject, c.subjectId, 42)) return;
+    if (c.kind === "CHANCE_STAND" && fresh(recent.bySubject, c.subjectId, 14)) return;
+    if (c.kind === "PULS" && fresh(recent.byAccount, c.accountId, 21)) return;
+    if (c.kind === "VERLAENGERUNG_ABSICHT" && renewalMoving.has(c.subjectId)) return;
+    out.push(c);
+  };
   const daysTo = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
 
   for (const e of engs) {

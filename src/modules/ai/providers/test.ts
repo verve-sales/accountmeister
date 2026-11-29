@@ -593,7 +593,8 @@ export class TestProvider implements AIProvider {
   }
 
   async suggestForm(input: FormSuggestInput): Promise<FormSuggestion> {
-    const ctx = input.contextText;
+    // Faustregeln nur auf dem Projektkontext – das Kundenbild (e91) enthält auch andere Projekte des Kunden
+    const ctx = input.contextText.split("=== KUNDENBILD")[0]!;
     const line = (prefix: string) => ctx.split("\n").find((l) => l.startsWith(prefix))?.slice(prefix.length).trim() ?? "";
     const kunde = line("Kunde:").split(" (")[0] ?? "";
     const setup = line("Projekt:");
