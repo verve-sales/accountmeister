@@ -36,7 +36,7 @@ export type GfOverview = {
   windowDays: number;
   /** e65: Köpfe je Woche – 12 Wochen zurück (aus Start/Ende der Einsätze) und 12 Wochen voraus (geplante Enden) */
   headsTrend: { date: string; value: number; future: boolean }[];
-  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; pipelineWeighted?: number };
+  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; plannedMonth?: number | null; pipelineWeighted?: number };
   expiring: GfExpiring[];
   customers: GfCustomer[];
   /** e66: gefährdete Kunden ohne laufenden Einsatz – stehen nicht in der Kundenrunde, sollen aber nicht fehlen */
@@ -85,6 +85,9 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     expiring.unshift({ engagementId: e.id, person: e.personName, accountId: e.accountId, accountName: e.accountName, end: e.endDate ?? e.plannedEnd ?? today, daysToEnd: e.daysToEnd ?? 0, renewal: "Ende überschritten – abschließen oder verlängern", decided: false, owner: e.bdName, mood: e.moodKunde?.mood ?? null, urgent: true });
   }
 
+  // e86: nächstes Ende je Kunde aus allen laufenden Einsätzen (nicht nur denen im Auslauf-Fenster) – wie in der Kundenliste
+  const nextEndByAccount = new Map<string, string>();
+  for (const e of engs.items) if (e.plannedEnd && e.plannedEnd >= today && (!nextEndByAccount.has(e.accountId) || e.plannedEnd < nextEndByAccount.get(e.accountId)!)) nextEndByAccount.set(e.accountId, e.plannedEnd);
   // 2) Kunden – Kundenrunde als Tabelle
   const customers: GfCustomer[] = round.groups
     .flatMap((g) => g.accounts.map((a) => ({ a, owner: g.userId ? g.name : "offen" })))
@@ -97,7 +100,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       coverage: a.health?.coverage ?? null,
       heads: a.headsNow,
       headsDelta: a.headsNow - a.headsBefore,
-      nextEnd: a.ending[0]?.plannedEnd ?? null,
+      nextEnd: a.ending[0]?.plannedEnd ?? nextEndByAccount.get(a.accountId) ?? null,
       owner,
       sentence: a.reasons[0] ?? (a.ending.length ? `${a.ending[0]!.person}: ${a.ending[0]!.renewal}` : "Keine Auffälligkeit."),
     }))
@@ -202,7 +205,9 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       yellow: customers.filter((c) => c.ampel === "GELB").length,
       teamOverdue: team.reduce((s, t) => s + t.overdue, 0),
       openSuggestions,
-      ...(await revenueKpis(engs.items.map((e) => e.id), new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId)))),
+      // e86: „laufend“ heißt gestartet – geplante Einsätze stehen daneben, damit Kachel und Ausblick dieselbe Zahl zeigen
+      ...(await revenueKpis(engs.items.filter((e) => !NOT_STARTED.includes(e.status)).map((e) => e.id), new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId)))),
+      plannedMonth: (await revenueKpis(engs.items.filter((e) => NOT_STARTED.includes(e.status)).map((e) => e.id), new Set())).revenueMonth,
     },
     expiring,
     customers,
@@ -275,6 +280,8 @@ export async function engagementRates(engagementIds: string[]): Promise<Map<stri
   }
   return out;
 }
+
+const NOT_STARTED = ["VORBEREITUNG", "GEPLANT"];
 
 export async function revenueKpis(engagementIds: string[], expiringIds: Set<string>): Promise<{ revenueMonth: number | null; expiringMonth: number | null }> {
   if (!engagementIds.length) return { revenueMonth: null, expiringMonth: null };

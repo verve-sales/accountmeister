@@ -118,7 +118,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const myRenewals = renewalCards.filter((c) => c.forMe && (asgUser || c.mode === "ANSTOSSEN"));
   const teamRenewals = renewalCards.filter((c) => !c.forMe);
   // e67: dieselbe Zählung wie „Meine Arbeit“ – jede Verlängerungsentscheidung, die an mich geht
-  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: support.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: support.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: reviewItems.length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length });
+  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: support.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: support.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: reviewItems.length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length, suggested: actions.filter((a) => a.status === "VORGESCHLAGEN").length, checkinPeople: new Set(checkins.map((c) => c.engagementId)).size });
   const nDecide = load.decide;
   const nTasks = load.total - load.decide;
   const nSuggest = suggestions.length + hints.length + eingangJobs.running.length + (eingangJobs.lastError ? 1 : 0);
@@ -157,8 +157,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           />
         ) : null}
         {nSuggest > 0 ? <Vorschlaege suggestions={suggestions} hints={hints} userNames={userNames} users={users} back={back} aiEnabled={ai.enabled} status={eingangStatus || null} /> : null}
-        {[nDecide ? null : "nichts zu entscheiden", nTasks ? null : "nichts fällig", nSuggest ? null : "keine offenen Vorschläge"].filter(Boolean).length > 0 && (
-          <p className="muted text-sm">Außerdem: {[nDecide ? null : "nichts zu entscheiden", nTasks ? null : "nichts fällig", nSuggest ? null : "keine offenen Vorschläge"].filter(Boolean).join(" · ")}.</p>
+        {[nDecide ? null : "nichts zu entscheiden", nTasks ? null : "nichts fällig", nSuggest ? null : "keine offenen KI-Vorschläge"].filter(Boolean).length > 0 && (
+          <p className="muted text-sm">Außerdem: {[nDecide ? null : "nichts zu entscheiden", nTasks ? null : "nichts fällig", nSuggest ? null : "keine offenen KI-Vorschläge"].filter(Boolean).join(" · ")}.</p>
         )}
       </>
     );
@@ -180,7 +180,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const scope: TimelineScope = teamAllowed && (params as { zl?: string }).zl === "team" ? "team" : "mine";
   const shownTasks = scope === "team" ? await teamTimeline(actor, hat) : timelineTasks;
   const scopeSwitch = teamAllowed ? (
-    <Segmented label="Wessen Aufgaben" className="mb-2" items={[{ href: "/start#zeitleiste", label: "Meine", active: scope === "mine" }, { href: "/start?zl=team#zeitleiste", label: hat === "CEO" ? "Ganzes Team" : "Team meiner Kunden", active: scope === "team" }]} />
+    <Segmented label="Wessen Aufgaben" className="mb-2" items={[{ href: hat === "CEO" ? "/start?reiter=wochenplan" : "/start#zeitleiste", label: "Meine", active: scope === "mine" }, { href: hat === "CEO" ? "/start?zl=team&reiter=wochenplan" : "/start?zl=team#zeitleiste", label: hat === "CEO" ? "Ganzes Team" : "Team meiner Kunden", active: scope === "team" }]} />
   ) : null;
   // e78: Fortschritt der Woche – eigene Aufgaben, die diese Woche erledigt wurden, gegen die noch offenen bis Sonntag
   const weekProgress = scope === "mine" ? await (async () => {
@@ -207,7 +207,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {weekProgress.total > 0 && weekProgress.done >= weekProgress.total && <span className="wins-title">· Wochenplan geschafft</span>}
     </section>
   ) : null;
-  const timeline = !readOnly && hasAnyContentRole(actor) && <TaskTimeline progress={weekProgress} tasks={shownTasks} today={today} title={scope === "team" ? (hat === "CEO" ? "Aufgaben im Team" : "Aufgaben an meinen Kunden") : undefined}>{scopeSwitch}{scope === "mine" ? taskEntry : null}</TaskTimeline>;
+  const timeline = !readOnly && hasAnyContentRole(actor) && <TaskTimeline canAdd={scope === "mine" && !!taskEntry} progress={weekProgress} tasks={shownTasks} today={today} title={scope === "team" ? (hat === "CEO" ? "Aufgaben im Team" : "Aufgaben an meinen Kunden") : undefined}>{scopeSwitch}{scope === "mine" ? taskEntry : null}</TaskTimeline>;
 
   if (!d) {
     return (
@@ -238,18 +238,17 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <SosBanner sos={openSos} />
         <GfKpis o={o} />
         {wins}
-        {shownTasks.length > 0 && timeline}
         {arbeitsliste}
         <GfOutlook o={o} saveAction={saveTargetsAction} />
         {/* e85: zweite Ebene als Reiter – alle Inhalte bleiben, die Seite wird kürzer */}
-        <DetailTabsBar label="Übersichten" initial={gfTab} tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }, ...(shownTasks.length === 0 ? [{ key: "wochenplan", label: "Wochenplan" }] : [])]} />
+        <DetailTabsBar label="Übersichten" initial={gfTab} tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }, { key: "wochenplan", label: scope === "team" ? "Wochenplan (Team)" : "Wochenplan", count: shownTasks.length || null }]} />
         <TabPanel tab="laeuft-aus" initial={gfTab}><GfExpiring o={o} /></TabPanel>
         <TabPanel tab="kunden" initial={gfTab}><GfCustomers o={o} /></TabPanel>
         <TabPanel tab="pipeline" initial={gfTab}><GfPipeline o={o} /></TabPanel>
         <TabPanel tab="team" initial={gfTab}><GfTeam o={o} /></TabPanel>
         <TabPanel tab="koepfe" initial={gfTab}><GfHeadsTrend o={o} /></TabPanel>
-        {/* e80: leerer Wochenplan steht bei der Geschäftsführung hinten statt als erster Block */}
-        {shownTasks.length === 0 && <TabPanel tab="wochenplan" initial={gfTab}>{timeline}</TabPanel>}
+        {/* e86: der Wochenplan steht bei der Geschäftsführung immer im Reiter – auch „Ganzes Team“ bleibt dort */}
+        <TabPanel tab="wochenplan" initial={gfTab}>{timeline}</TabPanel>
       </div>
     );
   }
@@ -263,6 +262,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const chanceCounts = await countChancesByStatus(d.accounts.map((c) => c.accountId));
   // Principal/GF-Hut: erst „Bei deinen BDs im Blick“, dann die persönliche Arbeitsliste
   const leader = d.view === "PRINCIPAL" || d.view === "CEO";
+  // e86: Start zählt Kunden mit Projekt, die Kundenliste alle sichtbaren – die Kachel nennt beide Zahlen
+  const visibleAccounts = d.view === "BD" ? 0 : (await listVisibleAccounts(actor)).filter((a) => a.status !== "ARCHIVED").length;
   const round = d.view === "CEO" || d.view === "PRINCIPAL" ? await roundTeaser(actor).catch(() => null) : null;
   const principalsQ = d.view === "CEO" ? await buildPrincipalOverview(actor).catch(() => null) : null;
   const mine = d.view === "PRINCIPAL" ? await myPrincipalSummary(actor).catch(() => null) : null;
@@ -289,6 +290,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
     return { headsTrend, base, since: base ? base.day.split("-").reverse().slice(0, 2).join(".") + "." : "" };
   })().catch(() => null) : null;
   const pt = (key: string, nowVal: number, goodUp: boolean) => (personal?.base ? <Trend now={nowVal} base={personal.base.values[key]} since={personal.since} goodUp={goodUp} /> : null);
+  const headsTrendCard = personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-baseline gap-4">
@@ -299,7 +301,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {d.view === "SALES_OPS" ? <SalesOpsKpis actor={actor} /> : (
         <KpiRow>
           {personal && <KpiTile value={personal.headsTrend[12]?.value ?? 0} label={<>Köpfe im Einsatz{pt("koepfe", personal.headsTrend[12]?.value ?? 0, true)}</>} href="#koepfe" />}
-          <KpiTile value={d.accounts.length} label={<>{d.view === "BD" ? "meine Kunden" : "Kunden im Blick"}{pt("kunden", d.accounts.length, true)}</>} href="/kunden" />
+          <KpiTile value={d.accounts.length} label={<>{d.view === "BD" ? "meine Kunden" : visibleAccounts > d.accounts.length ? `Kunden mit Projekt · ${visibleAccounts} in der Kundenliste` : "Kunden im Blick"}{pt("kunden", d.accounts.length, true)}</>} href="/kunden" />
           <KpiTile value={openChances} label={<>offene Chancen{pt("chancen", openChances, true)}</>} href="/chancen" />
           <KpiTile value={endingSoon} label={<>Einsätze enden in 8 Wochen{pt("enden", endingSoon, false)}</>} href="/einsaetze?f=enden_8w" tone={endingSoon ? "warn" : null} />
           <KpiTile value={healthGaps.length} label={<>Kunden mit fehlenden Health-Angaben{pt("health", healthGaps.length, false)}</>} href="#uebersicht-health" tone={healthGaps.length ? "warn" : null} />
@@ -310,7 +312,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {/* e84: BD – erst „Zu erledigen / Heute zuerst“, dann der Wochenplan */}
       {!leader && !readOnly ? arbeitsliste : null}
       {!(leader && shownTasks.length === 0) && timeline}
-      {personal && personal.headsTrend.some((x) => x.value > 0) && <GfHeadsTrend o={personal} title={d.view === "BD" ? "Köpfe im Einsatz bei meinen Kunden – Verlauf und Ausblick" : "Köpfe im Einsatz bei den Kunden meiner BDs – Verlauf und Ausblick"} />}
+      {!leader && headsTrendCard}
       {readOnly ? (
         <section className="card text-sm">
           <strong>Coach-Zugang (nur lesen).</strong> Zum Durchgehen: <Link href="/meine-bds">Meine BDs</Link> (Kunden je BD mit Stand) · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>. Unten die Übersichten zum Aufklappen. Änderungen sind in diesem Zugang nicht möglich.
@@ -373,6 +375,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
           )}
         </section>
       )}
+      {/* e86: bei Principal und Geschäftsführung steht „Bei deinen BDs im Blick“ vor dem Diagramm */}
+      {leader && headsTrendCard}
       {leader && !readOnly ? arbeitsliste : null}
       {round && round.accounts + (round.radar ?? 0) > 0 && (
         <section className="card flex flex-wrap items-center gap-4 text-sm" aria-label="Kundenrunde">
@@ -829,16 +833,17 @@ function SalesOpsStart({ actor }: { actor: Actor }) {
 }
 
 /** e65: Start zeigt die Lage – was ansteht, mit Zählern und den nächsten fünf Punkten; abgearbeitet wird in „Meine Arbeit“. */
-function ToDoSummary({ counts, next = [], today = "" }: { counts: { label: string; n: number; href: string }[]; next?: TimelineTask[]; today?: string }) {
-  const total = counts.reduce((s, c) => s + c.n, 0);
+function ToDoSummary({ counts, next = [], today = "" }: { counts: { label: string; n: number; href: string; extra?: boolean }[]; next?: TimelineTask[]; today?: string }) {
+  const total = counts.filter((c) => !c.extra).reduce((s, c) => s + c.n, 0);
+  const extra = counts.filter((c) => c.extra).reduce((s, c) => s + c.n, 0);
   return (
     <section className="card" id="arbeitsliste">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="font-semibold">Zu erledigen ({total})</h2>
+        <h2 className="font-semibold">Zu erledigen ({total}){extra > 0 && <span className="muted text-sm font-normal"> · dazu {extra} {extra === 1 ? "vorgeschlagene Aufgabe" : "vorgeschlagene Aufgaben"}</span>}</h2>
         <Link href="/meine-arbeit" className="btn btn-small ml-auto">In Meine Arbeit abarbeiten</Link>
       </div>
       <div className="flex flex-wrap gap-2 mt-2">
-        {counts.filter((c) => c.n > 0).map((c) => <Link key={c.label} href={c.href} className="chip"><strong>{c.n}</strong> {c.label}</Link>)}
+        {counts.filter((c) => c.n > 0).map((c) => <Link key={c.label} href={c.href} className="chip" style={c.extra ? { opacity: 0.75 } : undefined}><strong>{c.n}</strong> {c.label}</Link>)}
       </div>
       {/* e83: „Heute zuerst“ – die drei dringendsten Punkte (überfällig, dann nächste Fälligkeit); alles Weitere in Meine Arbeit */}
       {next.length > 0 && (

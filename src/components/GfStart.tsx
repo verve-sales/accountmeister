@@ -41,9 +41,9 @@ export function GfKpis({ o }: { o: GfOverview }) {
     <section className="kpi-row" aria-label="Kennzahlen">
       <KpiTile value={k.persons} label={<>Köpfe im Einsatz<span className="muted"> · {k.heads} Einsätze</span>{t("persons", true)}<Sparkline values={o.headsTrend.map((p) => p.value)} futureFrom={13} /></>} href="#koepfe" />
       <Kpi value={k.endingUndecided} label={`enden in ${EXPIRY_WINDOW_LABEL}, offen`} href="#laeuft-aus" warn={k.endingUndecided > 0} trend={t("endingUndecided", false)} />
-      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}`} href="#laeuft-aus" trend={t("revenueMonth", true, true)} />}
+      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueMonth", true, true)} />}
       <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}`} href="#pipeline" trend={t("pipelinePerDay", true, true, 20)} />
-      <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span><span className="muted text-sm font-normal"> · {k.yellow} beobachten</span></>} label="Kunden mit Handlungsbedarf" href="#kunden" warn={k.red > 0} trend={t("red", false)} />
+      <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span></>} label={`Kunden mit Handlungsbedarf · ${k.yellow} beobachten`} href="#kunden" warn={k.red > 0} trend={t("red", false)} />
       <Kpi value={k.teamOverdue} label="überfällig im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
     </section>
@@ -262,7 +262,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
               <span className="outlook-seg" data-kind="weighted" style={{ width: pct(m.weighted) }} />
               {t.revenueMonth ? <span className="outlook-target" style={{ left: pct(t.revenueMonth) }} /> : null}
             </span>
-            <span className="outlook-sum">{eur(m.secured + m.open + m.weighted)}</span>
+            <span className="outlook-sum" title={`gesichert ${eur(m.secured)} · Verlängerung offen ${eur(m.open)} · Pipeline gewichtet ${eur(m.weighted)}`}>{eur(m.secured + m.open + m.weighted)}</span>
           </div>
         ))}
       </div>
@@ -271,6 +271,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
         <span><span className="outlook-key" data-kind="open" /> endet in dem Monat, Verlängerung offen</span>
         <span><span className="outlook-key" data-kind="weighted" /> Pipeline, gewichtet nach Stufe (10 / 25 / 50 / 70 / 90 %)</span>
         {t.revenueMonth ? <span><span className="outlook-key" data-kind="target" /> Ziel</span> : null}
+        <span>Zahl rechts: Summe der drei Teile</span>
       </p>
       <h3 className="font-medium text-sm mt-4 mb-1">Verlauf der letzten zwölf Wochen</h3>
       {hist.length < 2 ? <p className="muted text-sm">Der Verlauf entsteht aus den täglichen Ständen – ab dem zweiten Tag erscheint hier die Linie für Umsatz, gewichtete Pipeline und Köpfe.</p> : (

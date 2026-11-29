@@ -310,7 +310,7 @@ export async function findPlausibility(actor: Actor): Promise<PlausibilityFindin
   const key = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, "").replace(/\b(gmbh|ag|se|kg|co|mbh|eg|e\.?v)\b\.?/g, "").replace(/[^a-z0-9äöüß]+/g, "");
   const groups = new Map<string, typeof accounts>();
   for (const a of accounts.filter((x) => x.status !== "ARCHIVED")) groups.set(key(a.name), [...(groups.get(key(a.name)) ?? []), a]);
-  for (const g of groups.values()) if (g.length > 1) for (const a of g) out.push({ kind: "KUNDE_DOPPELT", title: a.name, detail: `${g.length}× angelegt – zusammenlegen: Projekte über „In ein anderes Projekt überführen“, danach den leeren Kunden archivieren`, href: `/kunden/${a.id}` });
+  for (const g of groups.values()) if (g.length > 1) for (const [n, a] of g.entries()) out.push({ kind: "KUNDE_DOPPELT", title: a.name, detail: `Eintrag ${n + 1} von ${g.length} – zusammenlegen: Projekte über „In ein anderes Projekt überführen“, danach den leeren Kunden archivieren`, href: `/kunden/${a.id}` });
   return out;
 }
 

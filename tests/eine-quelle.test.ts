@@ -44,5 +44,9 @@ describe("e84 eine Quelle für Alter, nächsten Schritt und Health", () => {
     const w = countWorkload({ renewalCards: [{ forMe: true, mode: "ENTSCHEIDEN" }, { forMe: true, mode: "ANSTOSSEN" }, { forMe: false, mode: "ENTSCHEIDEN" }], openIncoming: 1, supportAsked: 0, supportAccepted: 2, reviewItems: 0, assigned: 3, checkins: 8, actions: 14 });
     expect([w.decide, w.checkins, w.tasks, w.renewals, w.total]).toEqual([2, 8, 19, 1, 30]);
     expect(w.parts.reduce((n, p) => n + p.n, 0)).toBe(w.total);
+    // e86: Vorschläge stehen daneben, Kunde und Freelancer derselben Person sind ein Check-in-Gespräch
+    const b = countWorkload({ renewalCards: [], openIncoming: 0, supportAsked: 0, supportAccepted: 0, reviewItems: 0, assigned: 0, checkins: 8, checkinPeople: 4, actions: 14, suggested: 10 });
+    expect([b.checkins, b.tasks, b.total, b.suggested]).toEqual([4, 4, 8, 10]);
+    expect(b.parts.filter((p) => !p.extra).reduce((n, p) => n + p.n, 0)).toBe(b.total);
   });
 });

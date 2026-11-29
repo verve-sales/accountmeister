@@ -696,3 +696,7 @@ main.page details:has(form):not(:has(table)):not(.card):not(.row-more):not(.nav-
 .head-actions > details.row-more > summary::before { content: none !important; display: none !important; }
 /* e85: geschlossene Bearbeiten-Schaltflächen stehen nebeneinander statt untereinander */
 main.page details:has(> form, > div > form):not(:has(table)):not(.card):not(.row-more):not(.nav-more):not(.view-menu):not(.bell-menu):not(.overview-more):not([data-inline]):not([open]) { display: inline-block; margin-right: .4rem; vertical-align: top; }
+
+/* e86: Heute-Linie liegt hinter den Balken (schneidet keine Beschriftung), Balken leicht durchscheinend an der Linie */
+.tl-today { z-index: 0; }
+.tl-bar { z-index: 1; }

@@ -31,15 +31,19 @@ export function DetailTabsBar({ tabs, initial, label = "Bereiche", links = [] }:
     }
   };
   useEffect(() => {
-    const fromHash = () => {
-      const id = decodeURIComponent(location.hash.slice(1));
+    const fromHash = (hash?: string) => {
+      const id = decodeURIComponent((typeof hash === "string" ? hash : location.hash).slice(1));
       const el = id ? document.getElementById(id) : null;
       const panel = el?.closest<HTMLElement>("[data-tab]");
       if (panel && panel.dataset.tab && panel.hidden) {
         setActive(panel.dataset.tab);
         for (const p of Array.from(document.querySelectorAll<HTMLElement>("main.page [data-tab]"))) p.hidden = p !== panel;
+        try { sessionStorage.setItem(`reiter:${location.pathname}`, panel.dataset.tab); } catch {}
+        // e86: die Adresse führt denselben Reiter wie die Anzeige (kein ?reiter=alt neben #neu)
+        const u = new URL(location.href);
+        if (u.searchParams.has("reiter")) { u.searchParams.set("reiter", panel.dataset.tab); u.hash = `#${id}`; history.replaceState(history.state, "", u.toString()); }
         requestAnimationFrame(() => el?.scrollIntoView({ block: "start" }));
-      }
+      } else if (el && panel && !panel.hidden) requestAnimationFrame(() => el.scrollIntoView({ block: "start" }));
     };
     // e73: nach dem Speichern (Rückmeldung ?ok=/?fehler=) im zuletzt gewählten Reiter bleiben
     const restore = () => {
@@ -55,15 +59,19 @@ export function DetailTabsBar({ tabs, initial, label = "Bereiche", links = [] }:
     };
     restore();
     fromHash();
-    window.addEventListener("hashchange", fromHash);
+    const onHash = () => fromHash();
+    window.addEventListener("hashchange", onHash);
     // Klicks auf Sprungmarken innerhalb der Seite (z. B. „Nächster Schritt“) ebenfalls auflösen
     const onClick = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement | null)?.closest?.("a[href^='#']");
-      if (a) setTimeout(fromHash, 0);
+      // e86: das Ziel steht im Link selbst – nicht auf die Adresse warten (sonst öffnet sich der Reiter des vorherigen Klicks)
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href*='#']") as HTMLAnchorElement | null;
+      if (!a) return;
+      const u = new URL(a.href, location.href);
+      if (u.pathname === location.pathname && u.hash) setTimeout(() => fromHash(u.hash), 0);
     };
     document.addEventListener("click", onClick);
     return () => {
-      window.removeEventListener("hashchange", fromHash);
+      window.removeEventListener("hashchange", onHash);
       document.removeEventListener("click", onClick);
     };
   }, [initial]);

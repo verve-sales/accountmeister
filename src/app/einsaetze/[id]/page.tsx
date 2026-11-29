@@ -131,7 +131,10 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         </nav>
         <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline mt-1 text-sm">
           <span className="status">{engagementStatusLabel[e.status] ?? e.status}</span>
-          {nextDue && (nextDue < today ? <span className="status" style={{ background: "#fdecea", color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span> : <span className="muted text-xs">nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
+          {nextDue && (nextDue < today ? (nextDueKind === "Verlängerung anstoßen"
+            // e86: wie auf Start und im Wochenplan – die Verlängerung ist „jetzt dran“ (seit dem Auslöser), nicht „überfällig“; rot erst in den letzten 30 Tagen
+            ? <span className="status" style={e.daysToEnd !== null && e.daysToEnd <= 30 ? { background: "#fdecea", color: RED, fontWeight: 600 } : { background: "#fdf2e0", color: "#8a5a00" }}>Verlängerung jetzt anstoßen{e.daysToEnd !== null ? ` · Ende in ${e.daysToEnd} Tagen` : ""}</span>
+            : <span className="status" style={{ background: "#fdecea", color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span>) : <span className="muted text-xs">nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
           {viaCase ? null : <span className="muted text-xs" title="Vor dem Auftragseingang angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}
           <span>{e.freelancerId ? <>Freelancer: <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link></> : <>Besetzt mit: {e.freelancerName}</>}</span>
           <span>Betreuung: {e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</span>

@@ -33,9 +33,9 @@ export default async function AsgCheckinsPage({ searchParams }: { searchParams: 
                     <td>{c.owner}</td>
                     <td className="muted">{c.lastNote ?? "–"}</td>
                     <td>
-                      <form action={checkinAction} className="flex flex-wrap gap-1 items-center">
+                      <form action={checkinAction} className="flex gap-1 items-center" style={{ whiteSpace: "nowrap" }}>
                         <input type="hidden" name="checkinId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="action" value="ERLEDIGEN" /><input type="hidden" name="back" value="/assignments/checkins" />
-                        <input name="note" className="input" placeholder="Notiz (optional)" style={{ width: "12rem" }} />
+                        <input name="note" className="input" placeholder="Notiz (optional)" style={{ width: "9rem" }} />
                         <button className="mood-btn" data-mood="positiv" type="submit" name="mood" value="POSITIV">positiv</button>
                         <button className="mood-btn" data-mood="mittel" type="submit" name="mood" value="MITTEL">mittel</button>
                         <button className="mood-btn" data-mood="negativ" type="submit" name="mood" value="NEGATIV">negativ</button>

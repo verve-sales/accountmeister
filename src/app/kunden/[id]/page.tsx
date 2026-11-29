@@ -152,7 +152,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
       {account.orgType === "SONSTIGE" && !ro && (hasRoleForAccountWrite(actor, account) || actor.roles.has("CEO")) && (
         <form action={setAccountOrgTypeAction} className="flex flex-wrap items-center gap-2 text-sm p-2" style={{ borderLeft: "4px solid #b7791f", background: "var(--surface-2)", borderRadius: 6 }}>
           <input type="hidden" name="accountId" value={account.id} />
-          <span>Organisationstyp fehlt noch:</span>
+          <span>Organisationstyp steht noch auf „Sonstige“ – genauer einordnen:</span>
           <select name="orgType" className="select" required defaultValue="" aria-label="Organisationstyp" style={{ width: "14rem" }}>
             <option value="" disabled>Bitte wählen …</option>
             {schema.orgTypeEnum.enumValues.filter((v) => v !== "SONSTIGE").map((v) => <option key={v} value={v}>{orgTypeLabel[v] ?? v}</option>)}

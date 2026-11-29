@@ -82,7 +82,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
 
       <Feedback params={sp} />
       {(toStartShare >= 0.6 || noContactShare >= 0.6) && (
-        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
+        <p className="text-sm muted">Betrifft die meisten Einsätze: {[toStartShare >= 0.6 ? `bei ${toStart} ist die Verlängerung noch nicht angestoßen` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
       )}
 
       <form method="get" action="/einsaetze" className="flex flex-wrap gap-2 items-center text-sm">

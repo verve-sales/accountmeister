@@ -86,7 +86,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   const agreementCount = new Map<string, number>();
   for (const a of actions) if (a.agreement) agreementCount.set(a.agreement, (agreementCount.get(a.agreement) ?? 0) + 1);
   // e84: dieselbe Zählung und Aufschlüsselung wie „Zu erledigen“ auf dem Start
-  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: openSupport.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: work.requested.filter((w) => w.status === "ZUR_PRUEFUNG").length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length });
+  const load = countWorkload({ renewalCards, openIncoming: openIncoming.length, supportAsked: openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length, supportAccepted: openSupport.filter((x) => x.isAddressee && x.status === "ANGENOMMEN").length, reviewItems: work.requested.filter((w) => w.status === "ZUR_PRUEFUNG").length, assigned: work.assigned.length, checkins: checkins.length, actions: actions.length, suggested: actions.filter((a) => a.status === "VORGESCHLAGEN").length, checkinPeople: new Set(checkins.map((c) => c.engagementId)).size });
   // e80: gleichlautende Aufgaben (gleicher Hintergrund) als eine aufklappbare Gruppe statt vieler Zeilen
   const grouped = (a: (typeof actions)[number]) => !!a.agreement && (agreementCount.get(a.agreement) ?? 0) > 1;
   const singleActions = actions.filter((a) => !grouped(a));
@@ -129,7 +129,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       <TabPanel tab="zutun" initial={initialTab}>
       {load.total > 0 && (
         <p className="text-sm hint-line" aria-label="Aufschlüsselung">
-          <span className="muted">{load.total} offen:</span>
+          <span className="muted">{load.total} offen{load.suggested > 0 ? ` · dazu ${load.suggested} ${load.suggested === 1 ? "vorgeschlagene Aufgabe" : "vorgeschlagene Aufgaben"}` : ""}:</span>
           {load.parts.filter((x) => x.n > 0).map((x) => <a key={x.label} href={x.href.replace("/meine-arbeit", "")} className="pill">{x.label}<span className="pill-count">{x.n}</span></a>)}
         </p>
       )}
