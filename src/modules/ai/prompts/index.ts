@@ -146,6 +146,7 @@ Regeln:
 - title ist eine Aufgabe für den BD: beginnt mit einem Verb, nennt Person oder Sache beim Namen, ist in einem Arbeitsgang erledigbar.
 - why sagt in einem Satz, warum gerade jetzt und was es bringt.
 - Priorisiere: Fristen und drohender Umsatzverlust zuerst, dann Chancen mit Bewegung, dann Ausbau, dann Datenpflege. Reine Pflege nur, wenn sie eine Entscheidung blockiert.
+- Nutze die AUSKÜNFTE der Beteiligten: Sie sind jünger als das Lagebild und gehen vor. Sagt jemand „verlängert sicher“, schlage den Abschluss vor statt der Klärung; sagt jemand „wackelt“ oder „unzufrieden“, hat das Vorrang. Verweise weiterhin auf die Zeile des Lagebilds, zu der die Auskunft gehört, und nenne die Auskunft in why.
 - Lerne aus der ERFAHRUNG: Arten von Vorschlägen, die hier meist verworfen wurden, nur bringen, wenn die Lage es klar verlangt, und die genannten Gründe berücksichtigen. Was meist zugewiesen und erledigt wurde, darf weiter vorn stehen.
 - Höchstens die verlangte Anzahl Züge. Lieber wenige gute als viele gleichartige.
 - category ist eine von: VERLAENGERUNG, ANSPRECHPARTNER, CHANCE, PIPELINE_PFLEGE, KONTAKT, HEALTH, AUSBAU, SONSTIGES. dueInDays ist die Frist in Tagen ab heute (0–90).

@@ -2,6 +2,7 @@ import { titleWithoutPerson } from "@/lib/labels";
 import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { pl } from "@/lib/labels";
 import Link from "next/link";
+import { knowledgeFor } from "@/modules/asks/service";
 import { canLeadDevelopment } from "@/modules/development/service";
 import { Term } from "@/components/Term";
 import { notFound, redirect } from "next/navigation";
@@ -66,6 +67,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
     if (e instanceof DomainError) notFound();
     throw e;
   }
+  const told = await knowledgeFor([id]).catch(() => []);
   const setups = await listSetupsForAccount(actor, id);
   const opportunities = await listOpportunitiesForAccount(actor, id);
   const people = await listPeopleForAccount(actor, id);
@@ -214,6 +216,15 @@ export default async function KundePage({ params, searchParams }: { params: Prom
         ))}
       </nav>
       <Feedback params={sp} />
+      {/* e90: was die Beteiligten in den Wochenfragen zu diesem Kunden gesagt haben – nachvollziehbar mit Name und Datum */}
+      {told.length > 0 && (
+        <details className="card" id="auskuenfte" data-inline>
+          <summary className="font-semibold">Auskünfte aus den Wochenfragen ({told.length}) <span className="muted text-sm font-normal">· zuletzt {fmtDate(told[0]!.at.toISOString().slice(0, 10))} von {told[0]!.who}</span></summary>
+          <ul className="text-sm mt-2 space-y-2">
+            {told.map((k, i) => <li key={i}><span className="muted">{fmtDate(k.at.toISOString().slice(0, 10))} · {k.who}:</span> {k.question} <strong>{k.answer}</strong></li>)}
+          </ul>
+        </details>
+      )}
 
       {bucket === "grundlagen" && (
         <>

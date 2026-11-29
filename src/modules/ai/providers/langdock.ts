@@ -252,6 +252,7 @@ export class LangdockProvider implements AIProvider {
     const user = [
       `Auftrag: ${input.scope === "BD" ? `Züge für den BD Manager ${input.subject} über seine Kunden` : `Züge für den Kunden ${input.subject}`} – höchstens ${input.maxMoves}.`,
       `\n=== LAGEBILD (Daten) ===\n${clip(input.situationText)}\n=== ENDE ===`,
+      `\n=== AUSKÜNFTE DER BETEILIGTEN AUS DEN LETZTEN WOCHEN (Daten) ===\n${clip(input.knowledgeText ?? "") || "Keine."}\n=== ENDE ===`,
       `\n=== ERFAHRUNG AUS FRÜHEREN VORSCHLÄGEN (Daten) ===\n${clip(input.experienceText) || "Noch keine."}\n=== ENDE ===`,
     ].join("\n");
     return this.completeJson(DEVELOPMENT_SYSTEM, user, { maxOutputTokens: 2500, ...opts });

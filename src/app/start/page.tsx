@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AsksCard } from "@/components/AsksCard";
 import { countWorkload } from "@/lib/workload";
 import { Segmented } from "@/components/ViewSwitch";
 import { Hint } from "@/components/Hint";
@@ -216,6 +217,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <Feedback params={params} />
         {actor.roles.has("SALES_OPS") && <SalesOpsKpis actor={actor} />}
         {wins}
+        <AsksCard actor={actor} />
         {timeline}
         {arbeitsliste}
         {actor.roles.has("SALES_OPS") ? (
@@ -238,6 +240,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <SosBanner sos={openSos} />
         <GfKpis o={o} />
         {wins}
+        <AsksCard actor={actor} />
         {arbeitsliste}
         <GfOutlook o={o} saveAction={saveTargetsAction} />
         {/* e85: zweite Ebene als Reiter – alle Inhalte bleiben, die Seite wird kürzer */}
@@ -309,6 +312,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         </KpiRow>
       )}
       {wins}
+        <AsksCard actor={actor} />
       {/* e84: BD – erst „Zu erledigen / Heute zuerst“, dann der Wochenplan */}
       {!leader && !readOnly ? arbeitsliste : null}
       {!(leader && shownTasks.length === 0) && timeline}

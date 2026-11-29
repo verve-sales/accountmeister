@@ -1742,6 +1742,36 @@ export async function changeConditionsAction(fd: FormData) {
   }, "Neue Konditionen gespeichert – Backoffice und Sales Operations sind informiert.");
 }
 
+/** e90: Wochenfrage beantworten oder überspringen. */
+export async function answerAskAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/start#fragen"), async (actor) => {
+    const { answerAsk } = await import("@/modules/asks/service");
+    const a = await answerAsk(actor, data);
+    throw new PendingInfo(a.status === "BEANTWORTET" ? "Danke – die Antwort steht am Kunden und fließt in die Vorschläge ein." : "Vermerkt: weiß ich nicht.");
+  }, "");
+}
+
+/** e90: an offene Wochenfragen erinnern (Geschäftsführung). */
+export async function remindAskAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/fragen/bericht", async (actor) => {
+    const { remind } = await import("@/modules/asks/service");
+    const r = await remind(actor, data.userId ?? "");
+    throw new PendingInfo(`${r.name} wurde erinnert (${r.open} offen).`);
+  }, "");
+}
+
+/** e90: Fragen der laufenden Woche jetzt stellen (Geschäftsführung, z. B. nach neuen Daten). */
+export async function refreshAsksAction() {
+  return run("/fragen/bericht", async (actor) => {
+    const { canSeeParticipation, ensureWeeklyAsks } = await import("@/modules/asks/service");
+    if (!canSeeParticipation(actor)) throw new DomainError("FORBIDDEN", "Das macht die Geschäftsführung.", 403);
+    const r = await ensureWeeklyAsks(actor.workspaceId, undefined, { force: true });
+    throw new PendingInfo(r.created ? `${r.created} neue Fragen gestellt.` : "Keine neuen Fragen – alle Lücken sind schon gefragt oder beantwortet.");
+  }, "");
+}
+
 /** e89: KI-Vorschläge zur Kundenentwicklung anstoßen – für einen Kunden oder alle Kunden eines BD. */
 export async function proposeDevelopmentAction(fd: FormData) {
   const data = formToObject(fd);

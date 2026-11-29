@@ -83,7 +83,7 @@ export type OpportunityAdviceInput = StrategyInput;
  * dazu die Erfahrung aus früheren Vorschlägen (was zugewiesen, verworfen, erledigt wurde). Antwort: priorisierte Züge,
  * jeder mit Verweis auf die Zeilen, auf die er sich stützt.
  */
-export type DevelopmentInput = { scope: "KUNDE" | "BD"; subject: string; situationText: string; experienceText: string; maxMoves: number };
+export type DevelopmentInput = { scope: "KUNDE" | "BD"; subject: string; situationText: string; /** Auskünfte der Beteiligten aus den Wochenfragen (e90) */ knowledgeText?: string; experienceText: string; maxMoves: number };
 
 /**
  * Buying-Center-Berater (Etappe 17): identische Form wie der Chancen-Berater, aber ohne nextStep – hier geht es

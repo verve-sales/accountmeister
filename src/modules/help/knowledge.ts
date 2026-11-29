@@ -65,6 +65,15 @@ Die Kundenrunde (alle zwei Wochen) zeigt je Kundenverantwortlichem seine Bestand
 Vier-Augen bei Account Leads: Eine Verlängerung mit geänderten Konditionen geht bei einem Account-Lead-Kunden zur Freigabe an die Geschäftsführung; unveränderte Konditionen werden direkt bestätigt.`,
   },
   {
+    id: "wochenfragen",
+    title: "Wochenfragen: Fragen an dich, Auskünfte am Kunden, Teilnahme",
+    where: "Start → „Fragen an dich“ · Kunde → „Auskünfte aus den Wochenfragen“ · Steuerung → Wochenfragen – Teilnahme (Geschäftsführung)",
+    keywords: ["wochenfragen", "fragen an dich", "auskunft", "auskuenfte", "teilnahme", "mitmachen", "erinnern", "bericht", "wissensluecke", "lagebild", "weiss ich nicht"],
+    body: `Einmal je Woche fragt die Anwendung jede Person höchstens drei Dinge, die im Lagebild ihrer Kunden fehlen oder veraltet sind – und zwar die Person, die es am ehesten weiß: die Betreuung nach Verlängerungsabsicht und Kundenstimmung, den BD nach dem Verlängerungs-Ansprechpartner und dem Stand hängender Chancen, den Kontaktpaten nach dem, was sich im Projekt tut, den Principal nach weiterem Bedarf. Jede Frage nennt ihren Grund und ist mit einem Klick oder einem Satz beantwortet; „Weiß ich nicht“ ist eine gültige Antwort. Es kommt keine E-Mail, nur die Karte auf dem Start und ein Hinweis an der Glocke.
+Die Antworten stehen mit Name und Datum am Kunden („Auskünfte aus den Wochenfragen“) und gehen an die KI, wenn Vorschläge zur Kundenentwicklung entstehen. Was in den letzten vier Wochen beantwortet wurde, wird nicht wieder gefragt.
+Die Geschäftsführung sieht unter „Wochenfragen – Teilnahme“, wer mitmacht: gefragt, beantwortet, weiß nicht, offen, Reaktionszeit, dazu die Aufgaben aus der Kundenentwicklung – sortiert nach „schweigt am längsten“. Von dort lässt sich mit einem Klick erinnern (höchstens einmal am Tag je Person). Montags kommt der Stand der Vorwoche als Benachrichtigung. Dass Antworten und Teilnahme ausgewertet werden, steht an der Fragenkarte.`,
+  },
+  {
     id: "kundenentwicklung",
     title: "Kundenentwicklung: KI-Vorschläge anstoßen, prüfen und dem BD zuweisen",
     where: "Steuerung → Kundenentwicklung (KI) · Kunde → „Entwicklungsplan vorschlagen (KI)“ · Meine BDs → „Vorschläge für … (KI)“",

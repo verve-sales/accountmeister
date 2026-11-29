@@ -2756,3 +2756,32 @@ export const aiMoves = pgTable(
   },
   (t) => [index("ai_moves_ws_status_idx").on(t.workspaceId, t.status), index("ai_moves_account_idx").on(t.accountId)],
 );
+
+/**
+ * e90: Wochenfragen – die Anwendung fragt je Person höchstens drei Dinge, die im Lagebild der Kunden fehlen oder veraltet
+ * sind. Jede Frage nennt ihren Grund; Antworten fließen in die Kundenentwicklung. Teilnahme (beantwortet, übersprungen,
+ * offen) ist für die Geschäftsführung auswertbar – das steht auch an der Fragenkarte.
+ */
+export const knowledgeAsks = pgTable(
+  "knowledge_asks",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    weekStart: date("week_start").notNull(),
+    userId: text("user_id").notNull().references(() => users.id),
+    accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    /** Art der Lücke und Gegenstand – zusammen der Schlüssel, um nicht dieselbe Frage zu wiederholen */
+    kind: text("kind").notNull(),
+    subjectId: text("subject_id").notNull(),
+    question: text("question").notNull(),
+    why: text("why").notNull().default(""),
+    choices: jsonb("choices").$type<string[]>().notNull().default([]),
+    link: text("link"),
+    status: text("status").notNull().default("OFFEN"), // OFFEN | BEANTWORTET | UEBERSPRUNGEN
+    answer: text("answer"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("knowledge_asks_uq").on(t.weekStart, t.userId, t.kind, t.subjectId), index("knowledge_asks_user_idx").on(t.userId, t.status), index("knowledge_asks_account_idx").on(t.accountId)],
+);

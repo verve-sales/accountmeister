@@ -16,6 +16,7 @@ import { chanceFacts } from "@/modules/opportunities/facts";
 import { computeHealthFor } from "@/modules/health/service";
 import { notify } from "@/modules/notifications/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { knowledgeFor } from "@/modules/asks/service";
 
 /**
  * e89: KI-Vorschläge zur Kundenentwicklung. Principal oder Geschäftsführung stoßen sie an – für einen Kunden oder für
@@ -191,7 +192,9 @@ export async function proposeDevelopment(actor: Actor, target: { accountId?: str
   let note = "";
   const provider = deps.provider ?? getAIProvider();
   if (provider.info().enabled && provider.planDevelopment) {
-    const input = { scope, subject, situationText: lines.slice(0, 40).map(lineText).join("\n"), experienceText: experienceText(exp), maxMoves };
+    // e90: Auskünfte aus den Wochenfragen (letzte 60 Tage) – was die Beteiligten selbst gesagt haben
+    const told = (await knowledgeFor(accounts.map((a) => a.id))).slice(0, 25).map((k) => `Auskunft ${k.who} am ${fmtDate(k.at.toISOString().slice(0, 10))} (${accounts.find((a) => a.id === k.accountId)?.name ?? "?"}) – ${k.question} Antwort: ${k.answer}`);
+    const input = { scope, subject, situationText: lines.slice(0, 40).map(lineText).join("\n"), knowledgeText: told.join("\n"), experienceText: experienceText(exp), maxMoves };
     try {
       const run = await runAiJob(actor, { task: "DEVELOPMENT", promptVersion: DEVELOPMENT_PROMPT_VERSION, inputText: JSON.stringify(input), dedupeKey: `development:${target.accountId ?? target.bdUserId}:${Date.now()}`, provider }, async (p, opts) => {
         const parsed = developmentProposalSchema.safeParse(await p.planDevelopment!(input, opts));
