@@ -58,8 +58,8 @@ export type AsgEngagement = {
 
 export type AsgTask = {
   /** e103: Einsatz, an dem die Aufgabe hängt (für Schnellaktionen) */
-  engagementId?: string; key: string; kind: "VERLAENGERUNG" | "BESTELLUNG" | "VERTRAG" | "UEBERGABE" | "CHECKIN" | "ENDE"; title: string; detail: string; person: string; accountName: string; due: string | null; overdue: boolean; href: string };
-export const asgTaskLabel: Record<AsgTask["kind"], string> = { VERLAENGERUNG: "Verlängerung", BESTELLUNG: "Bestellung", VERTRAG: "Vertrag", UEBERGABE: "Übergabe", CHECKIN: "Check-in", ENDE: "Einsatzende" };
+  engagementId?: string; key: string; kind: "VERLAENGERUNG" | "BESTELLUNG" | "VERTRAG" | "UEBERGABE" | "CHECKIN" | "ENDE" | "MOCO"; title: string; detail: string; person: string; accountName: string; due: string | null; overdue: boolean; href: string };
+export const asgTaskLabel: Record<AsgTask["kind"], string> = { VERLAENGERUNG: "Verlängerung", BESTELLUNG: "Bestellung", VERTRAG: "Vertrag", UEBERGABE: "Übergabe", CHECKIN: "Check-in", ENDE: "Einsatzende", MOCO: "Moco" };
 
 export type AsgOverview = {
   today: string;
@@ -166,6 +166,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     for (const p of derived.byEngagement.get(e.id)?.points.filter((x) => x.engagementId === e.id) ?? []) {
       if (p.kind === "ENDE") tasks.push({ key: p.key, engagementId: e.id, kind: "ENDE", title: p.title, detail: p.detail, ...base, due: p.due, overdue: true, href });
       else if (p.kind === "FOLGE" || p.kind === "NACHHALTEN") tasks.push({ key: p.key, engagementId: e.id, kind: "VERLAENGERUNG", title: p.title, detail: p.title.endsWith("umsetzen (Angebot, Bestellung, Vertrag)") ? (e.offerNumber ? `Angebot ${e.offerNumber}` : "noch kein Angebot – im AM erzeugen oder aus SharePoint übernehmen") : p.detail, ...base, due: p.due, overdue: p.overdue, href: `${href}#verlaengerung` });
+      else if (p.kind === "MOCO" && p.caseId) tasks.push({ key: p.key, engagementId: e.id, kind: "MOCO", title: p.title, detail: p.detail, ...base, due: null, overdue: false, href: `/auftragseingang/${p.caseId}#moco` });
       else if (p.kind === "BESTELLNUMMER") tasks.push({ key: p.key, engagementId: e.id, kind: "BESTELLUNG", title: p.title, detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
     }
     if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
@@ -179,7 +180,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     tasks.push({ key: `ho:${h.id}`, kind: "UEBERGABE", title: handoverTask[h.kind] ?? "Übergabe quittieren", detail: `seit ${de(h.createdAt.toISOString().slice(0, 10))}`, person: p.person ?? "?", accountName: p.kunde ?? "?", due: h.createdAt.toISOString().slice(0, 10), overdue: dayDiff(today, h.createdAt.toISOString().slice(0, 10)) > 2, href: `/uebergaben/${h.id}` });
   }
   // Reihenfolge: was Fristen hat zuerst (Ende, Verlängerung, Übergabe, Check-in), dann fehlende Unterlagen
-  const prio: Record<AsgTask["kind"], number> = { ENDE: 0, VERLAENGERUNG: 1, UEBERGABE: 2, CHECKIN: 3, VERTRAG: 4, BESTELLUNG: 5 };
+  const prio: Record<AsgTask["kind"], number> = { ENDE: 0, VERLAENGERUNG: 1, UEBERGABE: 2, CHECKIN: 3, VERTRAG: 4, BESTELLUNG: 5, MOCO: 6 };
   tasks.sort((a, b) => prio[a.kind] - prio[b.kind] || Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.person.localeCompare(b.person, "de"));
 
   const flLive = live.filter((e) => e.kind === "FREELANCER");

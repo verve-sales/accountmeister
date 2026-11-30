@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { getConfig } from "@/lib/config";
@@ -300,7 +300,13 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
   }
   // Verlängerung: dieselbe Person läuft schon beim Vertragspartner bzw. Endkunden
   if (fl || us) {
-    const accIds = [partnerAccountId, endCustomer?.id ?? null, base?.endCustomerAccountId ?? null].filter((x): x is string => !!x);
+    const direct = [partnerAccountId, endCustomer?.id ?? null, base?.endCustomerAccountId ?? null].filter((x): x is string => !!x);
+    // e106: der ganze Konzern zählt als „dieser Kunde“ (ITERGO ↔ ERGO Group)
+    const { groupRoot } = await import("@/modules/strands/service");
+    const allAcc = await db.query.accounts.findMany({ where: eq(schema.accounts.workspaceId, actor.workspaceId), columns: { id: true, parentAccountId: true } });
+    const par = new Map(allAcc.map((a) => [a.id, a.parentAccountId]));
+    const roots = new Set(direct.map((id) => groupRoot(par, id)));
+    const accIds = allAcc.filter((a) => roots.has(groupRoot(par, a.id))).map((a) => a.id);
     // e101: laufende Einsätze der Person bei allen Kunden – eine Bestellung kommt oft von der Konzernmutter oder über
     // einen Vermittler, während der Einsatz beim Tochterunternehmen läuft
     const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"]), fl ? eq(schema.engagements.freelancerId, fl.id) : eq(schema.engagements.internalUserId, us!.id)) });
@@ -388,6 +394,24 @@ export async function matchOpenCase(actor: Actor, k: { offerNumber: string | nul
 
 const opt = (n: number) => z.string().trim().max(n).optional().default("");
 const dateOpt = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default("");
+
+/** e106: Beschaffungsweg am Kunden aus der Bestellung lernen (nur wenn leer). */
+async function learnProcurement(c: CaseRow) {
+  if (c.status !== "BEAUFTRAGT") return;
+  const target = c.channel === "VERMITTLER" ? c.endCustomerAccountId : c.partnerAccountId;
+  if (!target) return;
+  await db.update(schema.accounts).set({ procurementChannel: c.channel === "VERMITTLER" ? "VERMITTLER" : "DIREKT", updatedAt: new Date() }).where(and(eq(schema.accounts.id, target), isNull(schema.accounts.procurementChannel)));
+}
+
+/** e106: nach dem Bestätigen automatisch nach Moco – nur wenn eingeschaltet und die Person schreiben darf. */
+async function autoWriteMoco(actor: Actor, c: CaseRow) {
+  const m = await import("./moco");
+  if (!m.mocoWriteOn() || !m.canWriteMoco(actor)) return;
+  if (c.isRenewal) return; // Verlängerung: Projektende schreibt die Verlängerung selbst fort
+  if (c.status !== "BEAUFTRAGT" && c.status !== "ANGEBOT_VERSENDET") return;
+  if (c.channel === "VERMITTLER" && c.status === "BEAUFTRAGT" && !c.endCustomerAccountId) return;
+  await m.writeCaseToMoco(actor, c.id, {});
+}
 
 /**
  * e101: Zu welchem laufenden Einsatz gehört eine Bestellung ab `start`? Ein Einsatz, in dessen Laufzeit der Start fällt
@@ -616,11 +640,19 @@ export async function confirmCase(actor: Actor, caseId: string, raw: unknown): P
     statusReason: i.note || null,
   };
   try {
-    if (i.kind === "ANGEBOT") return await confirmOffer(actor, draft, common, i);
-    const row = await confirmOrder(actor, draft, common, i);
-    // e102: Bestellung als Folgeeinsatz → offene Verlängerung des Vorgängers ist erledigt
-    await (await import("@/modules/engagements/care")).settleRenewalsBySuccessor(actor.workspaceId).catch((e) => console.error("Verlängerung erledigen", (e as Error).message));
-    return row;
+    const row = i.kind === "ANGEBOT" ? await confirmOffer(actor, draft, common, i) : await confirmOrder(actor, draft, common, i);
+    if (i.kind !== "ANGEBOT") {
+      // e102: Bestellung als Folgeeinsatz → offene Verlängerung des Vorgängers ist erledigt
+      await (await import("@/modules/engagements/care")).settleRenewalsBySuccessor(actor.workspaceId).catch((e) => console.error("Verlängerung erledigen", (e as Error).message));
+      // e106 (Etappe C): die Bestellung lehrt den Beschaffungsweg, wenn am Kunden noch keiner steht
+      await learnProcurement(row).catch((e) => console.error("Beschaffungsweg", (e as Error).message));
+    }
+    // e106 (Etappe C): der Accountmeister schreibt selbst nach Moco – Lead beim Angebot, Projekt/Vertrag/Zuweisung bei
+    // der Bestellung. Neue Firmen nur ausdrücklich (am Vorgang); was fehlt, wird ein offener Punkt am Einsatz.
+    await autoWriteMoco(actor, row).catch((e) => console.error("Moco automatisch", (e as Error).message));
+    // e106: in den Strang einordnen (sobald die Überführung freigegeben ist)
+    await (await import("@/modules/strands/service")).touchStrands(actor.workspaceId).catch((e) => console.error("Strang", (e as Error).message));
+    return (await db.query.orderCases.findFirst({ where: eq(schema.orderCases.id, row.id) })) ?? row;
   } catch (err) {
     // R7: gleichzeitiger zweiter Upload derselben Bestellung (eindeutiger Schlüssel) – verständlich statt „unerwarteter Fehler“
     if ((err as { code?: string }).code === "23505" || /order_cases_order_uq/.test(String((err as Error).message))) {

@@ -1118,6 +1118,8 @@ export async function earmarkPerson(actor: Actor, opportunityId: string, raw: un
   if (["BEENDET", "BEAUFTRAGT"].includes(opp.status)) throw new TransitionError("An einer beendeten oder beauftragten Chance wird niemand mehr vorgemerkt.");
   const position = await createPosition(actor, opportunityId, { title: i.title || opp.title, roleId: i.roleId, resourceKind: kind, desiredStart: i.desiredStart, plannedEnd: i.plannedEnd, endOpen: i.endOpen, scopeAmount: i.scopeAmount, scopeUnit: i.scopeUnit, location: i.location, tasks: i.tasks, mustHave: i.mustHave, bdUserId: i.bdUserId, rateUnit: i.rateUnit, internalNotes: i.reason ? `Vorgemerkt: ${i.reason}` : "Person vorgemerkt (noch ohne Zusage des Kunden)." });
   const c = await addCandidacy(actor, position.id, { internalUserId: kind === "INTERN" ? i.internalUserId : "", freelancerId: kind === "FREELANCER" ? i.freelancerId : "", newName: kind === "FREELANCER" ? i.newName : "", newEmail: i.newEmail, newCompany: i.newCompany, newSkills: i.newSkills, availableFrom: i.desiredStart, availableTo: i.plannedEnd, ekRate: kind === "FREELANCER" ? i.ekRate : "", vkRate: i.vkRate, rateUnit: i.rateUnit, notes: i.reason || "Vorgemerkt – noch ohne Zusage des Kunden." });
+  // e106 (Etappe C): in den Strang einordnen (sobald freigegeben)
+  await (await import("@/modules/strands/service")).touchStrands(actor.workspaceId).catch(() => undefined);
   return { position, candidacy: c };
 }
 

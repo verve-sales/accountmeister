@@ -212,3 +212,13 @@ async function regroup(workspaceId: string, accountIds: string[]) {
     await tx.execute(sql`delete from strands s where s.workspace_id = ${workspaceId} and not exists (select 1 from engagements e where e.strand_id = s.id) and not exists (select 1 from order_cases c where c.strand_id = s.id) and not exists (select 1 from candidacies k where k.strand_id = s.id)`);
   });
 }
+
+/**
+ * e106 (Etappe C): nach einem Eingang (Bestellung, Vormerkung, Vorstellung) sofort in den Strang einordnen – aber erst,
+ * wenn die Überführung des Bestands freigegeben ist (es gibt schon Stränge). Vorher bildet die Ableitung die Stränge
+ * im Speicher, und nichts wird ungefragt gespeichert.
+ */
+export async function touchStrands(workspaceId: string): Promise<void> {
+  const any = await db.query.strands.findFirst({ where: eq(schema.strands.workspaceId, workspaceId), columns: { id: true } });
+  if (any) await applyStrands(workspaceId, null);
+}

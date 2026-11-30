@@ -22,9 +22,9 @@ import { planStrands, type PlannedLane } from "./service";
  * nicht davon ab, dass strand_id schon gesetzt ist.
  */
 
-export type PointKind = "FOLGE" | "NACHHALTEN" | "ENDE" | "BESTELLNUMMER";
-export type PointAction = "FOLGT" | "MOEGLICH" | "ENDET" | "ABSCHLIESSEN" | "BESTELLNUMMER";
-export type OpenPoint = { key: string; kind: PointKind; engagementId: string; title: string; detail: string; due: string | null; overdue: boolean; actions: PointAction[] };
+export type PointKind = "FOLGE" | "NACHHALTEN" | "ENDE" | "BESTELLNUMMER" | "MOCO";
+export type PointAction = "FOLGT" | "MOEGLICH" | "ENDET" | "ABSCHLIESSEN" | "BESTELLNUMMER" | "MOCO";
+export type OpenPoint = { key: string; kind: PointKind; engagementId: string; title: string; detail: string; due: string | null; overdue: boolean; actions: PointAction[]; /** e106: Vorgang (Angebot & Bestellung), an dem die Aktion hängt */ caseId?: string };
 export type Successor = { kind: "EINSATZ" | "BESTELLUNG" | "ANGEBOT"; start: string | null; end: string | null; label: string };
 export type StrandState = { key: string; person: string; groupName: string; currentId: string | null; successor: Successor | null; points: OpenPoint[] };
 
@@ -38,6 +38,7 @@ const de = (d: string | null) => (d ? d.split("-").reverse().join(".") : "offen"
 
 export async function strandStates(workspaceId: string, today = todayIso()): Promise<{ states: StrandState[]; byEngagement: Map<string, StrandState> }> {
   const plan = await planStrands(workspaceId);
+  const writeOn = (await import("@/modules/o2o/moco")).mocoWriteOn();
   const engIds = plan.strands.flatMap((s) => s.lanes.flatMap((l) => l.engagements.map((e) => e.id)));
   const decisions = engIds.length ? await db.query.renewalDecisions.findMany({ where: inArray(schema.renewalDecisions.engagementId, engIds), orderBy: desc(schema.renewalDecisions.createdAt) }) : [];
   const latest = new Map<string, (typeof decisions)[number]>();
@@ -77,6 +78,13 @@ export async function strandStates(workspaceId: string, today = todayIso()): Pro
     for (const e of live.filter((x) => ["AKTIV", "PAUSIERT", "GEPLANT"].includes(x.status))) {
       const viaCase = l.cases.some((c) => c.engagementId === e.id && c.orderNumber);
       if (!e.orderReference && !viaCase) st.points.push({ key: `po:${e.id}`, kind: "BESTELLNUMMER", engagementId: e.id, title: "Bestellnummer fehlt", detail: "", due: null, overdue: false, actions: ["BESTELLNUMMER"] });
+      // e106 (Etappe C): Bestellung bestätigt, aber in Moco fehlt das Projekt – nur wenn der Accountmeister nach Moco schreibt
+      const order = l.cases.find((c) => c.engagementId === e.id && c.status === "BEAUFTRAGT" && !c.isRenewal);
+      if (writeOn && order && !e.mocoProjectId) {
+        const moco = ((order.systems ?? {}) as { moco?: { results?: { state: string; title: string; detail: string }[] } }).moco;
+        const why = moco?.results?.find((r) => r.state !== "ERLEDIGT");
+        st.points.push({ key: `moco:${e.id}`, kind: "MOCO", engagementId: e.id, title: "In Moco fehlt das Projekt", detail: why ? `${why.title}: ${why.detail}` : "noch nicht übertragen", due: null, overdue: false, actions: ["MOCO"], caseId: order.id });
+      }
     }
     states.push(st);
     for (const e of l.engagements) byEngagement.set(e.id, st);
