@@ -23,7 +23,7 @@ import { orgTypeLabel } from "@/lib/labels";
 import { hasRoleForAccountWrite } from "@/modules/identity/authz";
 import { accountStatusLabel, fmtDate, setupStatusLabel, visibilityLabel, contributionLabel, opportunityStatusLabel } from "@/lib/labels";
 import { PendingButton } from "@/components/PendingButton";
-import { proposeDevelopmentAction, createInitiativeAction, createSetupAction, linkChanceInitiativeAction, setAccountFlagsAction, setAccountKeysAction, setAccountOrgTypeAction } from "../../actions";
+import { proposeDevelopmentAction, createInitiativeAction, createSetupAction, linkChanceInitiativeAction, setAccountFlagsAction, setAccountKeysAction, setAccountOrgTypeAction, setAccountGroupAction } from "../../actions";
 import { suggestedDomains } from "@/modules/accounts/keys";
 import { accountKindLabel, accountKinds, canSeeRound, responsibles } from "@/modules/rounds/service";
 import { levelLabel } from "@/modules/principals/service";
@@ -35,7 +35,7 @@ import { AccountPlanView } from "@/components/AccountPlanView";
 import { SuggestButton } from "@/components/SuggestButton";
 import { changePriorityAction, createPriorityAction, reassignAccountBdAction, refreshCompanyResearchAction, saveAccountPlanSnapshotAction, setAccountDormantAction } from "../../actions";
 import { db, schema } from "@/db/client";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { getCompanyResearch, type CompanyFact } from "@/modules/research/service";
 import { listPlaybooks, listRuns, listSalesOpsUsers } from "@/modules/playbooks/service";
 import { PlaybookRuns } from "@/components/PlaybookRuns";
@@ -121,6 +121,13 @@ export default async function KundePage({ params, searchParams }: { params: Prom
   const otherCards = (cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>)["_ohne"] ?? [];
   const iniWork = keyInitiatives.length ? await db.query.workItems.findMany({ where: and(eq(schema.workItems.subjectType, "INITIATIVE"), inArray(schema.workItems.subjectId, keyInitiatives.map((i) => i.id))), columns: { subjectId: true, status: true } }) : [];
   const openWork = (iid: string) => iniWork.filter((w) => w.subjectId === iid && !["ERLEDIGT", "VERWORFEN", "ABGELEHNT"].includes(w.status)).length;
+  // e104: Konzern
+  const { canManageStrands } = await import("@/modules/strands/service");
+  const canSetGroup = canManageStrands(actor) || actor.roles.has("PRINCIPAL");
+  const allAccounts = canSetGroup ? await db.query.accounts.findMany({ where: and(eq(schema.accounts.workspaceId, actor.workspaceId), ne(schema.accounts.status, "ARCHIVED")), columns: { id: true, name: true, parentAccountId: true }, orderBy: (a, { asc }) => [asc(a.name)] }) : [];
+  const groupParent = account.parentAccountId ? allAccounts.find((a) => a.id === account.parentAccountId) ?? null : null;
+  const groupChildren = allAccounts.filter((a) => a.parentAccountId === account.id);
+  const groupOptions = allAccounts.filter((a) => a.id !== account.id && !groupChildren.some((c) => c.id === a.id));
   // e96: offene Chancen gleich auf der ersten Seite des Kunden – nicht nur unter Strategie
   const openChances = chanceRows.filter((c) => !["BEENDET", "BEAUFTRAGT"].includes(c.status));
   const unassignedChances = opportunities.filter((o) => !o.initiativeId && !["BEENDET", "BEAUFTRAGT"].includes(o.status));
@@ -172,6 +179,22 @@ export default async function KundePage({ params, searchParams }: { params: Prom
           </select>
           <button className="btn btn-small" type="submit">Speichern</button>
         </form>
+      )}
+      {/* e104: Konzern – Stränge laufen über alle Gesellschaften eines Konzerns */}
+      {!ro && canSetGroup && (
+        <details className="text-sm">
+          <summary className="muted">Konzern: {groupParent ? <>gehört zu <Link href={`/kunden/${groupParent.id}`}>{groupParent.name}</Link></> : groupChildren.length ? <>Konzernmutter von {groupChildren.map((c) => c.name).join(", ")}</> : "eigenständig"}</summary>
+          <form action={setAccountGroupAction} className="flex flex-wrap items-center gap-2 mt-1">
+            <input type="hidden" name="accountId" value={account.id} />
+            <label htmlFor="grp-parent">Gehört zu</label>
+            <select id="grp-parent" name="parentAccountId" className="select" defaultValue={account.parentAccountId ?? ""} style={{ width: "18rem" }}>
+              <option value="">– eigenständig –</option>
+              {groupOptions.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <button className="btn btn-secondary btn-small" type="submit">Speichern</button>
+            <span className="muted text-xs">Einsätze, Bestellungen und Vormerkungen einer Person in allen Gesellschaften des Konzerns bilden einen Strang (z. B. ITERGO → ERGO Group).</span>
+          </form>
+        </details>
       )}
       {account.status === "ARCHIVED" && <p className="text-sm" style={{ background: "#fdf6ec", border: "1px solid var(--border)", borderRadius: 8, padding: ".5rem .8rem" }}>Dieser Kunde ist archiviert. Alles bleibt erhalten; <Link href={`/kunden/${account.id}/loeschen`}>wiederherstellen oder endgültig löschen</Link>.</p>}
       {openSos.length > 0 && bucket !== "operativ" && (

@@ -2053,6 +2053,8 @@ export const candidacies = pgTable(
     freelancerId: text("freelancer_id").references(() => freelancers.id),
     /** interne Besetzung: Verve-Kolleg:in statt Freelancer */
     internalUserId: text("internal_user_id").references(() => users.id),
+    /** e104: Strang */
+    strandId: text("strand_id").references((): import("drizzle-orm/pg-core").AnyPgColumn => strands.id, { onDelete: "set null" }),
     handlerUserId: text("handler_user_id").notNull().references(() => users.id),
     status: text("status").notNull().default("IDENTIFIZIERT"),
     statusReason: text("status_reason"),
@@ -2152,6 +2154,8 @@ export const engagements = pgTable(
     candidacyId: text("candidacy_id").notNull().references(() => candidacies.id),
     freelancerId: text("freelancer_id").references(() => freelancers.id),
     internalUserId: text("internal_user_id").references(() => users.id),
+    /** e104: Strang (Person × Kunde bzw. Konzern) – Etappe A des Strang-Konzepts */
+    strandId: text("strand_id").references((): import("drizzle-orm/pg-core").AnyPgColumn => strands.id, { onDelete: "set null" }),
     opportunityId: text("opportunity_id").notNull().references(() => opportunities.id),
     accountId: text("account_id").notNull().references(() => accounts.id),
     setupId: text("setup_id").notNull().references(() => projectSetups.id),
@@ -2694,6 +2698,8 @@ export const orderCases = pgTable(
     offerId: text("offer_id").references(() => offers.id),
     orderId: text("order_id").references(() => orders.id),
     engagementId: text("engagement_id").references(() => engagements.id),
+    /** e104: Strang */
+    strandId: text("strand_id").references((): import("drizzle-orm/pg-core").AnyPgColumn => strands.id, { onDelete: "set null" }),
     /** Leseergebnis der letzten Datei (Feld → { value, evidence }) */
     parsed: jsonb("parsed").$type<Record<string, unknown>>(),
     /** Soll-Zustand je System: { moco: { state, steps[] }, sharepoint: { state, note } } */
@@ -2901,4 +2907,27 @@ export const timesheetUploads = pgTable(
     note: text("note"),
   },
   (t) => [index("timesheet_uploads_user_idx").on(t.userId, t.createdAt)],
+);
+
+/**
+ * e104 (Etappe A des Strang-Konzepts): ein Strang = alles, was eine Person (intern oder Freelancer) bei einem Kunden
+ * bzw. dessen Konzern tut – Vormerkung, Vorstellung, Bestellung, Einsatz, Folgebestellungen. Die bestehenden Tabellen
+ * bleiben die Abschnitte und zeigen über strand_id auf ihren Strang. Zwei Stränge derselben Person im selben Konzern
+ * gibt es nur für bewusst bestätigte parallele Einsätze.
+ */
+export const strands = pgTable(
+  "strands",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    /** oberster Kunde des Konzerns (parent_account_id bis nach oben) */
+    groupAccountId: text("group_account_id").notNull().references(() => accounts.id),
+    freelancerId: text("freelancer_id").references(() => freelancers.id),
+    internalUserId: text("internal_user_id").references(() => users.id),
+    /** bewusst paralleler zweiter Strang (sonst null) */
+    parallelNote: text("parallel_note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("strands_person_idx").on(t.workspaceId, t.groupAccountId, t.freelancerId, t.internalUserId)],
 );

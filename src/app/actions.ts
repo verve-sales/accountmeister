@@ -2917,3 +2917,22 @@ export async function cleanupNotDuplicateAction(fd: FormData) {
     await confirmNotDuplicate(actor, ids);
   }, "Vermerkt: keine Dublette – die Einsätze bleiben beide und erscheinen hier nicht mehr.");
 }
+
+// --- e104: Stränge (Etappe A) ----------------------------------------------------------
+
+export async function strandsApplyAction(fd: FormData) {
+  void fd;
+  return run("/straenge", async (actor) => {
+    const { runStrands } = await import("@/modules/strands/service");
+    const c = await runStrands(actor);
+    throw new PendingInfo(`Überführt: ${c.neu} neue Stränge, ${c.einsaetze} Einsätze, ${c.vorgaenge} Vorgänge, ${c.kandidaturen} Kandidaturen zugeordnet${c.offen ? ` · ${c.offen} unklare Fälle in der Liste` : ""}.`);
+  }, "");
+}
+
+export async function setAccountGroupAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(`/kunden/${data.accountId ?? ""}`, async (actor) => {
+    const { setAccountGroup } = await import("@/modules/strands/service");
+    await setAccountGroup(actor, data.accountId ?? "", data.parentAccountId || null);
+  }, data.parentAccountId ? "Konzern gespeichert – die Stränge sind neu zugeordnet." : "Kunde ist jetzt eigenständig.");
+}

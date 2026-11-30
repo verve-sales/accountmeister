@@ -62,6 +62,18 @@ export function startNotificationWorker(): void {
           for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) beendet += await ensureOrdersEnded(ws.id);
           return { catchups: await ensureCatchups(), checkinHinweise: await notifyDueCheckins(), verlaengerungen: await ensureRenewalDecisions(), verlaengerungenErledigt: await (await import("@/modules/engagements/care")).settleRenewalsBySuccessor(), wiedervorlagen: await remindPossibleRenewals(), auftraegeBeendet: beendet };
         });
+        // e104: Stränge – erst nach der ersten Überführung (von Hand freigegeben) täglich Neues zuordnen
+        await runJob("straenge", async () => {
+          const { db, schema } = await import("@/db/client");
+          const { applyStrands } = await import("@/modules/strands/service");
+          let n = 0;
+          for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) {
+            const any = await db.query.strands.findFirst({ where: (t, { eq }) => eq(t.workspaceId, ws.id), columns: { id: true } });
+            void schema;
+            if (any) { const c = await applyStrands(ws.id, null); n += c.einsaetze + c.vorgaenge + c.kandidaturen; }
+          }
+          return { zugeordnet: n };
+        });
         // Vermittler-Anfragen (e57): ohne verschicktes Profil nach 14 Tagen beenden
         await runJob("vermittler-ablauf", async () => {
           const { expireIntermediaryRequests } = await import("@/modules/assignments/service");
