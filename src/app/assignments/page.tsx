@@ -25,7 +25,11 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
   const wer = params.wer === "freelancer" || params.wer === "intern" ? params.wer : "alle";
   const shown = o.engagements.filter((e) => wer === "alle" || (wer === "freelancer" ? e.kind === "FREELANCER" : e.kind === "INTERN"));
   const k = o.kpis;
-  const requests = await asgIntermediaryRequests(actor);
+  // e100: oben nur, was noch eine Entscheidung braucht (CV verschicken oder nicht). Verschickte Profile stehen als Chance
+  // auf der Zeitleiste in der Zeile der Person – dort wird über Zusage (Angebot & Bestellung) oder Absage entschieden.
+  const allRequests = await asgIntermediaryRequests(actor);
+  const requests = allRequests.filter((r) => r.expiresInDays !== null);
+  const sentRequests = allRequests.length - requests.length;
   // e55: Chancen einblenden (Umschalter über der Zeitleiste)
   // e96: Chancen standardmäßig eingeblendet (abschaltbar)
   const withOpps = params.chancen !== "0";
@@ -62,11 +66,12 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
         {tiles.map((t) => <KpiTile key={t.l} value={t.v} label={t.l} href={t.href} tone={t.warn ? "danger" : null} />)}
       </KpiRow>
 
+      {requests.length === 0 && sentRequests > 0 && <p className="muted text-xs">{sentRequests === 1 ? "Eine Vermittler-Anfrage ist" : `${sentRequests} Vermittler-Anfragen sind`} mit verschicktem Profil unterwegs – sie stehen auf der Zeitleiste in der Zeile der Person (Klick auf den Balken: Absage → „Löschen“ bzw. in der Akte beenden; Zusage → Angebot &amp; Bestellung).</p>}
       {requests.length > 0 && (
         <section className="card" id="vermittler">
           <div className="flex flex-wrap items-baseline gap-3 mb-1">
             <h2 className="font-semibold">Vermittler-Anfragen ({requests.length})</h2>
-            <span className="muted text-xs">je vorgeschlagener Person eine Chance · ab „CV verschickt“ Lead in Moco · ohne CV nach 14 Tagen automatisch beendet</span>
+            <span className="muted text-xs">Zu entscheiden: Profil verschicken („CV verschickt“ → Lead in Moco, danach nur noch auf der Zeitleiste) oder „passt nicht“. Ohne Entscheidung nach 14 Tagen automatisch beendet.{sentRequests ? ` ${sentRequests} weitere mit verschicktem Profil stehen auf der Zeitleiste.` : ""}</span>
           </div>
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Anfrage</th><th>Vermittler</th><th>Endkunde</th><th>Person</th><th>Phase</th><th>Satz</th><th>Start</th><th></th></tr></thead>
