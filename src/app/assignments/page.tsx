@@ -27,13 +27,14 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
   const k = o.kpis;
   const requests = await asgIntermediaryRequests(actor);
   // e55: Chancen einblenden (Umschalter über der Zeitleiste)
-  const withOpps = params.chancen === "1";
+  // e96: Chancen standardmäßig eingeblendet (abschaltbar)
+  const withOpps = params.chancen !== "0";
   const oppData = withOpps ? await asgOpportunities(actor, o.engagements) : { items: [], withoutPerson: 0 };
   // e72: versendete Angebote aus „Angebot & Bestellung“ stehen immer auf der Zeitleiste; übrige Chancen über den Umschalter
   const offers = await asgOffers(actor, o.engagements);
   const offerOpps = new Set(offers.map((x) => x.opportunityId));
   const shownOpps = [...offers, ...oppData.items.filter((x) => !offerOpps.has(x.opportunityId))].filter((x) => wer === "alle" || (wer === "freelancer" ? x.kind === "FREELANCER" : x.kind === "INTERN"));
-  const q = (w: string, c: boolean) => { const sp = new URLSearchParams(); if (w !== "alle") sp.set("wer", w); if (c) sp.set("chancen", "1"); const t = sp.toString(); return `/assignments${t ? `?${t}` : ""}#zeitleiste`; };
+  const q = (w: string, c: boolean) => { const sp = new URLSearchParams(); if (w !== "alle") sp.set("wer", w); if (!c) sp.set("chancen", "0"); const t = sp.toString(); return `/assignments${t ? `?${t}` : ""}#zeitleiste`; };
   const noEnd = shown.filter((e) => !e.end).length;
   const canPull = mocoEnabled() && canRunMocoImport(actor);
   const [flDup, engDup] = canClean(actor) ? await Promise.all([findFreelancerDuplicates(actor), findEngagementDuplicates(actor)]) : [[], []];
@@ -94,7 +95,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
         <div className="flex flex-wrap items-baseline gap-3 mb-2">
           <h2 className="font-semibold">Wer ist wo bis wann</h2>
           <Segmented label="Wer" items={[["alle", "alle"], ["freelancer", "Freelancer"], ["intern", "Interne"]].map(([v, l]) => ({ href: q(v!, withOpps), label: l!, active: wer === v }))} />
-          <Pills label="Einblenden" toggle items={[{ href: q(wer, !withOpps), label: "Chancen", active: withOpps, title: "Chancen mit Kandidatur einblenden" }]} />
+          <Pills label="Einblenden" toggle items={[{ href: q(wer, !withOpps), label: "Chancen", active: withOpps, title: "Offene Chancen einblenden – mit Person in deren Zeile, sonst unter „Noch ohne Person“" }]} />
           <Link href="/assignments/konditionen" className="text-sm ml-auto">als Tabelle mit Konditionen</Link>
         </div>
         {(noEnd > 0 || canPull) && (
@@ -109,7 +110,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
             )}
           </div>
         )}
-        {withOpps && <p className="muted text-xs mb-2">Chancen erscheinen über die Kandidatur einer Person an einer Position – Phase von „vermutet“ (hell) bis „ausgewählt“ (kräftig), rot umrandet bei Überschneidung.{oppData.withoutPerson > 0 ? ` ${oppData.withoutPerson} offene Position${oppData.withoutPerson === 1 ? "" : "en"} noch ohne Person.` : ""}{shownOpps.length === 0 ? " Derzeit keine Chance mit benannter Person." : ""}</p>}
+        {withOpps && <p className="muted text-xs mb-2">Chancen stehen in der Zeile der vorgesehenen Person, solange niemand benannt ist unter „Noch ohne Person“ – Phase von „vermutet“ (hell) bis „ausgewählt“ (kräftig), rot umrandet bei Überschneidung. Zeitraum ohne Angabe geschätzt.{shownOpps.length === 0 ? " Derzeit keine offene Chance." : ""}</p>}
         {offers.length > 0 && <p className="muted text-xs mb-2">{offers.length} versendete{offers.length === 1 ? "s Angebot" : " Angebote"} aus <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> – gestrichelt unter den Einsätzen der Person.</p>}
         <AsgTimeline engagements={shown} opportunities={shownOpps} today={o.today} />
       </section>

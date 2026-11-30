@@ -2117,6 +2117,17 @@ export async function mocoPushLeadsAction(fd: FormData) {
   }, "Leads übertragen.");
 }
 
+export async function mocoLeadAction(fd: FormData) {
+  const data = formToObject(fd);
+  const id = String(data.opportunityId ?? "");
+  return run(backOf(data, `/bedarfe/${id}`), async (actor) => {
+    const { createMocoLeadFor } = await import("@/modules/opportunities/service");
+    const r = await createMocoLeadFor(actor, id, data.createCompany === "on");
+    if (!r.dealId) throw new DomainError("VALIDATION", r.note, 400);
+    throw new PendingInfo(r.note);
+  }, "Lead in Moco angelegt.");
+}
+
 // --- Endgültiges Löschen unterhalb des Kunden (Projekt, Chance, Einsatz) ----------
 
 export async function deleteEngagementAction(fd: FormData) {

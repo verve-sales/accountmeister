@@ -200,3 +200,72 @@ export async function pushLeads(actor: Actor, items: LeadPushItem[], client: Moc
   }
   return result;
 }
+
+const normCo = (n: string) => n.toLocaleLowerCase("de").replace(/\(.*?\)/g, " ").replace(/\b(gmbh|ag|eg|se|kg|mbh|co|e\.?v\.?)\b/g, " ").replace(/[^a-z0-9äöüß]+/g, " ").trim();
+
+export type AutoLeadResult = { dealId: number | null; created: boolean; note: string; needsCompany?: string };
+
+/**
+ * e96: Lead für eine Chance in Moco anlegen – automatisch nach dem Anlegen der Chance und per Knopf an der Chance.
+ * Firma: verknüpfte Moco-Firma, sonst eindeutige gleichnamige. Eine neue Firma legt die Anwendung nur auf ausdrücklichen
+ * Wunsch an (Knopf an der Chance), nie automatisch. Lead-Besitzer in Moco: Verantwortliche:r der Chance, sonst der BD des
+ * Projekts, sonst wer auslöst. Jede Chance höchstens einmal; ein gleichnamiger offener Lead bei der Firma wird nur verknüpft.
+ */
+export async function autoLead(actor: Actor, opportunityId: string, opts: { allowCreateCompany?: boolean; client?: MocoClient & { createCompany?: (p: { name: string; type: "customer"; currency: string }) => Promise<{ id: number; name: string }> } } = {}): Promise<AutoLeadResult> {
+  const { mocoWriteOn } = await import("@/modules/o2o/moco");
+  if (!mocoWriteOn()) return { dealId: null, created: false, note: "Das Schreiben nach Moco ist ausgeschaltet." };
+  const [row] = await loadOpenOpportunities(actor.workspaceId, [opportunityId]);
+  if (!row) {
+    const o = await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opportunityId), columns: { mocoDealId: true } });
+    return { dealId: o?.mocoDealId ?? null, created: false, note: o?.mocoDealId ? "Lead besteht bereits." : "Diese Chance wird (noch) kein Lead – beauftragt, beendet oder eine frühe Vermittler-Anfrage." };
+  }
+  const client = opts.client ?? getMocoClient();
+  // Firma
+  let companyId = row.accountMocoCompanyId ?? null;
+  let linkCompany = false;
+  if (!companyId) {
+    const all = await client.companies({ type: "customer" });
+    const n = normCo(row.accountName);
+    const exact = all.filter((c) => c.active !== false && normCo(c.name) === n);
+    if (exact.length === 1) {
+      companyId = exact[0]!.id;
+      linkCompany = true;
+    } else if (exact.length > 1) return { dealId: null, created: false, note: `Mehrere Firmen heißen „${row.accountName}“ in Moco – bitte am Kunden die Moco-Firma hinterlegen.` };
+    else if (opts.allowCreateCompany && client.createCompany) {
+      const c = await client.createCompany({ name: row.accountName, type: "customer", currency: "EUR" });
+      companyId = c.id;
+      linkCompany = true;
+    } else {
+      const first = n.split(" ")[0] ?? "";
+      const similar = first.length >= 4 ? all.filter((c) => normCo(c.name).split(" ").includes(first)).map((c) => c.name).slice(0, 4) : [];
+      return { dealId: null, created: false, needsCompany: row.accountName, note: similar.length ? `„${row.accountName}“ gibt es in Moco nicht genau so (ähnlich: ${similar.join(", ")}). Am Kunden die Moco-Firma hinterlegen oder die Firma neu anlegen lassen.` : `Die Firma „${row.accountName}“ gibt es in Moco noch nicht.` };
+    }
+  }
+  // Besitzer
+  const setup = await db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, row.opp.setupId), columns: { bdUserId: true } });
+  const bd = setup?.bdUserId ? await db.query.users.findFirst({ where: eq(schema.users.id, setup.bdUserId), columns: { mocoUserId: true } }) : null;
+  const userId = row.ownerMocoUserId ?? bd?.mocoUserId ?? (await actorMocoUserId(actor));
+  if (!userId) return { dealId: null, created: false, note: "Weder die/der Verantwortliche noch der BD ist mit einem Moco-Nutzer verknüpft." };
+  const [deals, cats] = await Promise.all([client.deals(), client.dealCategories()]);
+  const existing = findExistingDeal(deals, companyId, row.opp.title);
+  let dealId: number;
+  let created = false;
+  if (existing) dealId = existing.id;
+  else {
+    const cat = suggestCategory(row.opp.status, cats);
+    if (!cat) return { dealId: null, created: false, note: "In Moco sind keine Lead-Phasen angelegt." };
+    const c: LeadCandidate = { opportunityId: row.opp.id, title: row.opp.title, status: row.opp.status, accountId: row.opp.accountId, accountName: row.accountName, setupTitle: row.setupTitle, ownerName: row.ownerName, company: { id: companyId, name: row.accountName, source: "VERKNUEPFT" }, mocoUserId: userId, existingDeal: null, suggestedCategoryId: cat.id, ready: true, blocker: null };
+    const deal = await client.createDeal({ name: row.opp.title, currency: "EUR", money: 0, reminder_date: plusDaysIso(new Date().toISOString().slice(0, 10), 14), user_id: userId, deal_category_id: cat.id, company_id: companyId, info: buildInfo(c, row.opp), status: row.opp.status === "ZURUECKGESTELLT" ? "pending" : "potential", tags: ["Accountmeister"] });
+    dealId = deal.id;
+    created = true;
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(schema.opportunities).set({ mocoDealId: dealId, updatedAt: new Date() }).where(and(eq(schema.opportunities.id, row.opp.id), isNull(schema.opportunities.mocoDealId)));
+    if (linkCompany) {
+      await tx.update(schema.accounts).set({ mocoCompanyId: companyId }).where(and(eq(schema.accounts.id, row.opp.accountId), isNull(schema.accounts.mocoCompanyId)));
+      await recordAudit(tx, actor, "account.updated", "ACCOUNT", row.opp.accountId, { mocoCompanyId: companyId, quelle: "Lead" });
+    }
+    await recordAudit(tx, actor, created ? "opportunity.moco_lead_created" : "opportunity.moco_lead_linked", "OPPORTUNITY", row.opp.id, { mocoDealId: dealId, automatisch: !opts.allowCreateCompany });
+  });
+  return { dealId, created, note: created ? "Lead in Moco angelegt." : "Mit bestehendem Lead in Moco verknüpft." };
+}

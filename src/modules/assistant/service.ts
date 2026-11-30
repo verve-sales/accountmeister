@@ -237,14 +237,31 @@ export async function buildContextText(actor: Actor, res: Resolved, mention?: st
     if (known.length) lines.push(`Bekannte Kunden (nur exakt so vorschlagen, wenn einer davon gemeint ist – nie abwandeln oder neue Namen erfinden): ${known.join("; ")}`);
     // e53: Fragen zum Bestand – für im Gespräch genannte Kunden den Stand mitgeben
     if (mention) {
-      const t = ` ${mention.toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ")} `;
-      const accs = (await listVisibleAccounts(actor)).filter((a) => a.status !== "ARCHIVED" && a.name.toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").split(" ").filter((w) => w.length >= 4 && !["gmbh", "group", "gruppe", "informationstechnologie", "deutschland"].includes(w)).some((w) => t.includes(` ${w} `))).slice(0, 3);
-      for (const a of accs) lines.push(await accountBrief(actor, a.id, a.name));
+      // e96: genannte Kunden mit Kurzstand und Kundenbild (wie im Kundenkontext), höchstens zwei mit Kundenbild
+      const { mentionedAccounts } = await import("./knowledge");
+      const accs = mentionedAccounts((await listVisibleAccounts(actor)).filter((a) => a.status !== "ARCHIVED"), mention, 3);
+      for (const [i, a] of accs.entries()) {
+        lines.push(await accountBrief(actor, a.id, a.name));
+        if (i < 2) {
+          try {
+            const { accountPicture, pictureText } = await import("@/modules/picture/service");
+            lines.push(pictureText(await accountPicture(actor, a.id), 25));
+          } catch {
+            /* ohne Kundenbild */
+          }
+        }
+      }
     }
   }
   // e57: Verve-Kolleg:innen (für „Jens“, „Pat“ in Vorschlägen an Vermittler)
-  const team = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { displayName: true } });
-  if (team.length) lines.push(`Verve-Kolleg:innen (keine Kundenpersonen): ${team.map((u) => u.displayName.replace(/\s*\(.*?\)\s*/g, " ").trim()).join("; ")}`);
+  if (mention !== undefined) {
+    // e96: der Assistent kennt den Bestand – alle Verve-Personen mit Rolle, Team und Einsatz, Kundenübersicht, Details zu Genannten
+    const { assistantKnowledge } = await import("./knowledge");
+    lines.push(await assistantKnowledge(actor, { text: mention, global: res.ref.type === "GLOBAL" }));
+  } else {
+    const team = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { displayName: true } });
+    if (team.length) lines.push(`Verve-Kolleg:innen (keine Kundenpersonen): ${team.map((u) => u.displayName.replace(/\s*\(.*?\)\s*/g, " ").trim()).join("; ")}`);
+  }
   // e53: eigene offene Aufgaben (für „was steht an?“)
   const today = todayIso();
   const [myWork, myActions] = await Promise.all([
@@ -412,6 +429,7 @@ export async function sendMessage(actor: Actor, raw: unknown, deps: { provider?:
           /* zweiter Schritt fehlgeschlagen – unten wird es gesagt */
         }
       }
+      await settleResourceKinds(actor.workspaceId, outcome.items);
       cards = outcome.items.map((item) => ({ id: randomUUID(), item, status: "NEU" as const }));
       missing = outcome.missing;
       executeIdx = outcome.execute;
@@ -535,6 +553,21 @@ export function validateCards(json: unknown, allowedText: string): { items: Assi
   });
   const missing = Array.isArray(obj.missing) ? obj.missing.filter((x): x is string => typeof x === "string" && x.trim().length >= 3).map((x) => x.trim().slice(0, 300)).slice(0, 8) : [];
   return { items: items.slice(0, 30), missing, rejected, invalid, execute: execute.filter((i) => i < 30) };
+}
+
+/**
+ * e96: Wer unter den Verve-Zugängen steht, ist intern – unabhängig davon, was das Modell schätzt. Damit wird eine
+ * interne Kollegin nie als Freelancer angelegt (und umgekehrt kein Freelancer als intern, wenn der Name keinem Zugang gehört).
+ */
+export async function settleResourceKinds(workspaceId: string, items: AssistantItem[]): Promise<void> {
+  for (const it of items) {
+    if (it.type === "BESETZUNG" && it.personName) {
+      if (await matchColleague(workspaceId, it.personName)) it.resourceKind = "INTERN";
+    }
+    if (it.type === "VERMITTLER_ANFRAGE") {
+      for (const c of it.candidates) if (c.name && (await matchColleague(workspaceId, c.name))) c.resourceKind = "INTERN";
+    }
+  }
 }
 
 /** e53: Diese Kartenarten führt der Assistent bei einem ausdrücklichen Auftrag sofort aus. */

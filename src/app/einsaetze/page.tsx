@@ -3,7 +3,7 @@ import Link from "next/link";
 import { EinsatzViews } from "@/components/EinsatzViews";
 import { Pills, Segmented } from "@/components/ViewSwitch";
 import { AsgTimeline } from "@/components/AsgTimeline";
-import type { AsgEngagement, AsgState } from "@/modules/assignments/service";
+import type { AsgEngagement, AsgOpportunity, AsgState } from "@/modules/assignments/service";
 import { pl } from "@/lib/labels";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -52,6 +52,8 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   // e79: Zeitleiste auch für BD und Principal – dieselben Einsätze wie in der Liste, nur lesend, ohne Konditionen
   const asTimeline = !asg && (sp as { ansicht?: string }).ansicht === "zeitleiste";
   const todayStr = new Date().toISOString().slice(0, 10);
+  // e96: offene Chancen der sichtbaren Kunden auf der Zeitleiste (wie in der Einsatzsteuerung, ohne Konditionen)
+  const tlOpps: AsgOpportunity[] = asTimeline ? (await (await import("@/modules/assignments/service")).asgOpportunities(actor, [], { visibleOnly: true }).catch(() => ({ items: [] as AsgOpportunity[] }))).items : [];
   const tlItems: AsgEngagement[] = asTimeline ? items.map((e) => {
     // e83: dieselbe Regel wie in der Zeitleiste der Geschäftsführung (assignments/service) – „möglich“ ist noch keine laufende Verlängerung
     const renewing = !!e.renewalStatus && ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus) && !!e.renewalTo;
@@ -103,7 +105,8 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
       {asTimeline && (
         <section className="card" id="zeitleiste">
           <h2 className="font-semibold mb-2">Wer ist wo bis wann</h2>
-          <AsgTimeline engagements={tlItems} today={todayStr} />
+          <AsgTimeline engagements={tlItems} opportunities={tlOpps} today={todayStr} />
+          {tlOpps.length > 0 && <p className="muted text-xs mt-2">Hell: offene Chancen – in der Zeile der vorgesehenen Person, sonst unter „Noch ohne Person“.</p>}
         </section>
       )}
       <section className="card" hidden={asTimeline}>

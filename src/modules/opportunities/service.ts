@@ -106,9 +106,11 @@ export async function createOpportunity(actor: Actor, raw: unknown) {
   const anticipated = input.anticipated === "on" || input.anticipated === "true" || input.anticipated === true;
   const chance = await resolveChanceFields(actor.workspaceId, input);
   // Legt Sales Operations eine Chance an (z. B. aus einem Protokoll), übernimmt der zuständige BD die Verantwortung.
-  const ownerUserId = isSalesOpsOnly(actor) ? (ctx.setup.bdUserId ?? ctx.account.responsibleBdUserId) : actor.userId;
+  // e96: Verantwortlich ist der BD des Projekts bzw. Kunden – legt die Geschäftsführung oder ein Kontaktpate die Chance an,
+  // landet sie trotzdem beim zuständigen BD. Ohne BD: wer anlegt (Sales Operations braucht einen BD).
+  const ownerUserId = isSalesOpsOnly(actor) ? (ctx.setup.bdUserId ?? ctx.account.responsibleBdUserId) : (ctx.setup.bdUserId ?? ctx.account.responsibleBdUserId ?? actor.userId);
   if (!ownerUserId) throw new ValidationError("Für dieses Projekt ist kein BD zugeordnet, der die Chance verantworten kann – bitte zuerst einen BD zuordnen.");
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     let signal: typeof schema.signals.$inferSelect | null = null;
     if (input.signalId) {
       signal = (await tx.query.signals.findFirst({ where: and(eq(schema.signals.id, input.signalId), eq(schema.signals.setupId, ctx.setup.id)) })) ?? null;
@@ -143,6 +145,15 @@ export async function createOpportunity(actor: Actor, raw: unknown) {
     await recordAudit(tx, actor, "opportunity.created", "OPPORTUNITY", opp.id, { fastTrack, anticipated, kind: chance.kind, roleId: chance.roleId });
     return opp;
   });
+  // e96: neue Chance gleich als Lead in Moco (nur bei bekannter Firma; scheitert es, bleibt der Knopf an der Chance)
+  try {
+    const { autoLead } = await import("@/modules/moco/leads");
+    const r = await autoLead(actor, created.id);
+    if (r.dealId) created.mocoDealId = r.dealId;
+  } catch (e) {
+    console.error("Lead nach Moco", (e as Error).message);
+  }
+  return created;
 }
 
 export const updateOpportunityInput = z.object({
@@ -794,4 +805,11 @@ export async function moveOpportunityToProject(actor: Actor, id: string, raw: { 
     await recordAudit(tx, actor, "opportunity.moved_project", "OPPORTUNITY", id, { von: opp.setupId, nach: target.id });
     return u!;
   });
+}
+
+/** e96: Lead für eine Chance von Hand in Moco anlegen (Knopf an der Chance) – wer die Chance bearbeiten darf. */
+export async function createMocoLeadFor(actor: Actor, id: string, allowCreateCompany: boolean) {
+  await requireEditableOpportunity(actor, id);
+  const { autoLead } = await import("@/modules/moco/leads");
+  return autoLead(actor, id, { allowCreateCompany });
 }

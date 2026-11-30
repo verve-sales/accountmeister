@@ -69,7 +69,7 @@ export function AsgTimeline({ engagements, opportunities = [], today, monthsBack
       </div>
       {persons.map((p) => (
         <div className="tl-row" key={p.id} role="row" style={{ minHeight: `${0.7 + laneCount(p.rows) * LANE + p.opps.length * 1.45}rem` }}>
-          <div className="tl-name" role="rowheader" title={p.name}><strong>{p.name}</strong>{p.kind === "INTERN" ? <span className="muted"> · intern</span> : null}</div>
+          <div className="tl-name" role="rowheader" title={p.name}><strong>{p.name}</strong>{p.id === "open" ? <span className="muted"> · Chancen</span> : p.kind === "INTERN" ? <span className="muted"> · intern</span> : null}</div>
           <div className="tl-track">
             {months.map((m) => <span key={m.left} className="tl-grid" style={{ left: `${m.left}%` }} />)}
             <span className="tl-today" style={{ left: `${pos(today)}%` }} title="heute" />

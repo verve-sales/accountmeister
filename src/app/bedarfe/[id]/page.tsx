@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { moveOpportunityProjectAction } from "../../actions";
+import { mocoLeadAction, moveOpportunityProjectAction } from "../../actions";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { canManageStaffingAt, freelancerOptions, topCandidatesForOpportunities } from "@/modules/staffing/service";
@@ -71,6 +71,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { opp, ctx, canEdit } = d;
+  const mocoLeadPossible = (await import("@/modules/o2o/moco")).mocoWriteOn() && ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG", "ZURUECKGESTELLT"].includes(opp.status);
   const canDeleteHere = canEdit || opp.ownerUserId === actor.userId || ctx.setup.bdUserId === actor.userId || actor.roles.has("CEO") || actor.roles.has("ADMIN");
   const initiatives = (await listInitiatives(actor, opp.accountId)).filter((x) => x.status === "OFFEN" || x.id === opp.initiativeId);
   const linkedInitiative = initiatives.find((x) => x.id === opp.initiativeId) ?? null;
@@ -178,6 +179,14 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         {!canEdit && <span className="muted text-sm">(nur lesend)</span>}
         {opp.mocoDealId && <span className="muted text-xs">Lead in Moco (#{opp.mocoDealId}){mocoDealUrl(opp.mocoDealId) ? <> · <a href={mocoDealUrl(opp.mocoDealId)!} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}</span>}
         {!opp.mocoDealId && opp.mocoProjectId && <span className="muted text-xs">Projekt in Moco (#{opp.mocoProjectId})</span>}
+        {!opp.mocoDealId && !opp.mocoProjectId && canEdit && mocoLeadPossible && (
+          <form action={mocoLeadAction} data-inline className="flex items-center gap-2 text-xs">
+            <input type="hidden" name="opportunityId" value={opp.id} />
+            <input type="hidden" name="back" value={`/bedarfe/${opp.id}`} />
+            {!ctx.account.mocoCompanyId && <label className="flex items-center gap-1 muted" title="Nur, wenn es den Kunden in Moco noch nicht gibt"><input type="checkbox" name="createCompany" /> Firma in Moco neu anlegen, falls es sie nicht gibt</label>}
+            <button className="btn btn-secondary btn-small" type="submit">Lead in Moco anlegen</button>
+          </form>
+        )}
       </div>
       {/* e87: Aktenkopf wie am Einsatz – der nächste Schritt als Hauptaktion, daneben Seltenes und „Weitere Aktionen“ */}
       <div className="head-actions" style={{ marginTop: 0 }}>

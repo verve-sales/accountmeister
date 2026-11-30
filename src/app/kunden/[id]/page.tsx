@@ -121,6 +121,8 @@ export default async function KundePage({ params, searchParams }: { params: Prom
   const otherCards = (cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>)["_ohne"] ?? [];
   const iniWork = keyInitiatives.length ? await db.query.workItems.findMany({ where: and(eq(schema.workItems.subjectType, "INITIATIVE"), inArray(schema.workItems.subjectId, keyInitiatives.map((i) => i.id))), columns: { subjectId: true, status: true } }) : [];
   const openWork = (iid: string) => iniWork.filter((w) => w.subjectId === iid && !["ERLEDIGT", "VERWORFEN", "ABGELEHNT"].includes(w.status)).length;
+  // e96: offene Chancen gleich auf der ersten Seite des Kunden – nicht nur unter Strategie
+  const openChances = chanceRows.filter((c) => !["BEENDET", "BEAUFTRAGT"].includes(c.status));
   const unassignedChances = opportunities.filter((o) => !o.initiativeId && !["BEENDET", "BEAUFTRAGT"].includes(o.status));
   const openSos = sosList.filter((x) => x.status !== "GELOEST");
   const kind = (await accountKinds([account.id])).get(account.id) ?? "PROSPECT";
@@ -128,7 +130,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
   const mayFlags = !ro && (mayKeys || responsible?.userId === actor.userId);
   const tabs: { key: Bucket; label: string; hint: string }[] = [
     { key: "grundlagen", label: "Grundlagen", hint: `Health-Check, Kundenagenda, laufende Vorgehen` },
-    { key: "strategie", label: "Strategie", hint: `${pl(keyInitiatives.length, "Schlüssel-Initiative", "Schlüssel-Initiativen")}${iniCards + otherCards.length ? ` · ${iniCards + otherCards.length} KI-Vorschläge` : ""}` },
+    { key: "strategie", label: "Strategie", hint: `${pl(keyInitiatives.length, "Schlüssel-Initiative", "Schlüssel-Initiativen")}${openChances.length ? ` · ${pl(openChances.length, "offene Chance", "offene Chancen")}` : ""}${iniCards + otherCards.length ? ` · ${iniCards + otherCards.length} KI-Vorschläge` : ""}` },
     { key: "operativ", label: "Operativ", hint: `${people.length} Personen${openSos.length ? ` · ${openSos.length} SOS offen` : ""} · Beschaffung, Projekte` },
   ];
 
@@ -242,6 +244,23 @@ export default async function KundePage({ params, searchParams }: { params: Prom
           </p>
         </section>
       )}
+
+          {openChances.length > 0 && (
+            <section className="card">
+              <div className="flex flex-wrap items-baseline gap-3 mb-2">
+                <h2 className="font-semibold">Offene Chancen ({openChances.length})</h2>
+                <Link href={`/kunden/${account.id}?b=strategie`} className="link text-sm ml-auto">alle unter Strategie</Link>
+              </div>
+              <ul className="space-y-1 text-sm">
+                {openChances.map((c) => (
+                  <li key={c.id} className="flex flex-wrap gap-x-2">
+                    <Link href={`/bedarfe/${c.id}`} className="font-medium">{c.title}</Link>
+                    <span className="muted">· {opportunityStatusLabel[c.status] ?? c.status} · {c.ownerName}{c.setupName ? ` · ${c.setupName}` : ""}{c.candidate ? ` · ${c.candidate.name}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <KundenAgenda accountId={account.id} initiatives={initiatives} canEdit={mayAgenda && account.status !== "ARCHIVED"} back={back} cards={cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>} kinds={["PRIORITAET", "HERAUSFORDERUNG"]} defaultKind="PRIORITAET" title="Kundenagenda – Prioritäten und Herausforderungen" intro={<>Was den Kunden treibt, in seinen Worten. Die <Link href={`/kunden/${account.id}?b=strategie`}>Schlüssel-Initiativen</Link> stehen unter Strategie – dort hängen Chancen, Vorgänge und KI-Vorschläge.</>} />
           {account.status === "DORMANT" && <p className="text-sm" style={{ background: "var(--warn-soft)", border: "1px solid var(--border)", borderRadius: 8, padding: ".5rem .8rem" }}>Dieser Kunde ruht.{getConfig().FEATURE_VORGEHEN === "true" ? " Mit dem Vorgehen „Altkunden-Reaktivierung“ wird er wieder aktiv angegangen." : ""}</p>}

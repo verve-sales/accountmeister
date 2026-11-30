@@ -248,15 +248,17 @@ export type AsgOpportunity = {
   note?: string | null;
 };
 
-export async function asgOpportunities(actor: Actor, engagements: AsgEngagement[]): Promise<{ items: AsgOpportunity[]; withoutPerson: number }> {
-  if (!(await canUseAssignments(actor))) throw new ForbiddenError("Zeitleiste und Konditionen nutzen Sales Operations, Backoffice und Geschäftsführung.");
+export async function asgOpportunities(actor: Actor, engagements: AsgEngagement[], opts: { visibleOnly?: boolean } = {}): Promise<{ items: AsgOpportunity[]; withoutPerson: number }> {
+  // e96: visibleOnly – BD und Principal sehen auf ihrer Zeitleiste die Chancen der Kunden, die sie ohnehin sehen (ohne Konditionen)
+  let visible: Set<string> | null = null;
+  if (opts.visibleOnly) visible = new Set((await (await import("@/modules/accounts/service")).listVisibleAccounts(actor)).map((a) => a.id));
+  else if (!(await canUseAssignments(actor))) throw new ForbiddenError("Zeitleiste und Konditionen nutzen Sales Operations, Backoffice und Geschäftsführung.");
   const ws = actor.workspaceId;
   const today = todayIso();
-  const opps = await db.query.opportunities.findMany({ where: and(eq(schema.opportunities.workspaceId, ws), inArray(schema.opportunities.status, Object.keys(OPP_PHASE) as never[])), columns: { id: true, title: true, status: true, accountId: true } });
+  const opps = (await db.query.opportunities.findMany({ where: and(eq(schema.opportunities.workspaceId, ws), inArray(schema.opportunities.status, Object.keys(OPP_PHASE) as never[])), columns: { id: true, title: true, status: true, accountId: true, kind: true, horizon: true } })).filter((o) => !visible || visible.has(o.accountId));
   if (!opps.length) return { items: [], withoutPerson: 0 };
   const positions = await db.query.staffingPositions.findMany({ where: and(inArray(schema.staffingPositions.opportunityId, opps.map((o) => o.id)), inArray(schema.staffingPositions.status, ["ENTWURF", "OFFEN", "PAUSIERT"])) });
-  if (!positions.length) return { items: [], withoutPerson: 0 };
-  const cands = await db.query.candidacies.findMany({ where: and(inArray(schema.candidacies.positionId, positions.map((p) => p.id)), eq(schema.candidacies.isActive, true), inArray(schema.candidacies.status, CAND_OPEN)) });
+  const cands = positions.length ? await db.query.candidacies.findMany({ where: and(inArray(schema.candidacies.positionId, positions.map((p) => p.id)), eq(schema.candidacies.isActive, true), inArray(schema.candidacies.status, CAND_OPEN)) }) : [];
   const [accounts, fls, users] = await Promise.all([
     db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(opps.map((o) => o.accountId))]), columns: { id: true, name: true } }),
     db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(cands.map((c) => c.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }),
@@ -303,8 +305,54 @@ export async function asgOpportunities(actor: Actor, engagements: AsgEngagement[
     it.conflict = eng ? `überschneidet sich mit dem Einsatz bei ${eng.accountName}${eng.end ? ` (bis ${de(eng.end)})` : ""}` : other ? `überschneidet sich mit der Chance bei ${other.accountName}` : null;
   }
   const staffed = new Set(cands.map((c) => c.positionId));
-  const withoutPerson = positions.filter((p) => !staffed.has(p.id) && om.has(p.opportunityId)).length;
-  return { items: items.sort((x, y) => x.start.localeCompare(y.start)), withoutPerson };
+  const freePositions = positions.filter((p) => !staffed.has(p.id) && om.has(p.opportunityId));
+  // e96: Chancen ohne benannte Person – je offene Position bzw. je Chance ohne Position eine Zeile unter „Noch ohne Person“
+  const withPerson = new Set(items.map((i) => i.opportunityId));
+  const withPosition = new Set(positions.map((p) => p.opportunityId));
+  const open: AsgOpportunity[] = [];
+  for (const p of freePositions) {
+    if (withPerson.has(p.opportunityId)) continue;
+    const o = om.get(p.opportunityId)!;
+    const h = horizonRange(o.horizon, today);
+    const start = p.desiredStart && p.desiredStart > today ? p.desiredStart : p.desiredStart ?? h.start;
+    const end = p.plannedEnd && p.plannedEnd > start ? p.plannedEnd : h.end > start ? h.end : plusDaysIso(start, 90);
+    open.push({ id: `pos:${p.id}`, opportunityId: o.id, positionId: p.id, personId: "open", person: "Noch ohne Person", kind: p.resourceKind === "INTERN" ? "INTERN" : "FREELANCER", accountName: an.get(o.accountId) ?? "?", title: p.title || o.title, phase: OPP_PHASE[o.status] ?? "ANFRAGE", start, end, estimated: !p.desiredStart || !p.plannedEnd, conflict: null });
+  }
+  for (const o of opps) {
+    if (withPerson.has(o.id) || withPosition.has(o.id)) continue;
+    const h = horizonRange(o.horizon, today);
+    open.push({ id: `opp:${o.id}`, opportunityId: o.id, positionId: "", personId: "open", person: "Noch ohne Person", kind: o.kind === "VERVE_EXPERTE" ? "INTERN" : "FREELANCER", accountName: an.get(o.accountId) ?? "?", title: o.title, phase: OPP_PHASE[o.status] ?? "ANFRAGE", start: h.start, end: h.end, estimated: !h.exact, conflict: null });
+  }
+  const all = [...items, ...open.filter((x) => x.end >= today)];
+  return { items: all.sort((x, y) => x.start.localeCompare(y.start)), withoutPerson: freePositions.length };
+}
+
+/**
+ * e96: Zeitraum aus dem Freitext-Horizont einer Chance – „ab 01.01.2027, Laufzeit 6 Monate“, „2027-01“, „Q2 2027“,
+ * „ab März 2027“. Ohne Angabe: ab heute drei Monate (geschätzt).
+ */
+export function horizonRange(horizon: string | null, today: string): { start: string; end: string; exact: boolean } {
+  const h = (horizon ?? "").toLowerCase();
+  let start: string | null = null;
+  let m: RegExpMatchArray | null;
+  if ((m = h.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/))) start = `${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+  else if ((m = h.match(/(\d{4})-(\d{2})(?:-(\d{2}))?/))) start = `${m[1]}-${m[2]}-${m[3] ?? "01"}`;
+  else if ((m = h.match(/q([1-4])\s*\/?\s*(\d{4})/))) start = `${m[2]}-${String((Number(m[1]) - 1) * 3 + 1).padStart(2, "0")}-01`;
+  else {
+    const months = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+    const mm = h.match(/(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})/);
+    if (mm) start = `${mm[2]}-${String(months.indexOf(mm[1]!) + 1).padStart(2, "0")}-01`;
+  }
+  const dur = h.match(/(\d{1,2})\s*monat/);
+  const s = start && start > today ? start : today;
+  let end = plusDaysIso(s, 90);
+  if (dur) {
+    const d = new Date(`${s}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + Number(dur[1]));
+    d.setUTCDate(d.getUTCDate() - 1);
+    end = d.toISOString().slice(0, 10);
+  }
+  return { start: s, end, exact: !!start && !!dur };
 }
 
 /**

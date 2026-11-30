@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { ConflictError, NotFoundError, ForbiddenError, ValidationError } from "@/lib/errors";
@@ -119,7 +119,13 @@ export async function reassignAccountBd(actor: Actor, accountId: string, raw: un
     if (!hasBdRole) {
       await tx.insert(schema.roleAssignments).values({ workspaceId: actor.workspaceId, userId: input.responsibleBdUserId, role: "BD", scope: "ACCOUNT", accountId });
     }
-    await recordAudit(tx, actor, "account.bd_reassigned", "ACCOUNT", accountId, { von: account.responsibleBdUserId, nach: input.responsibleBdUserId });
+    // e96: offene Chancen wandern mit – die des bisherigen BD; gab es keinen BD, alle offenen Chancen des Kunden
+    const moved = await tx
+      .update(schema.opportunities)
+      .set({ ownerUserId: input.responsibleBdUserId, updatedAt: new Date() })
+      .where(and(eq(schema.opportunities.accountId, accountId), notInArray(schema.opportunities.status, ["BEENDET", "BEAUFTRAGT"]), account.responsibleBdUserId ? eq(schema.opportunities.ownerUserId, account.responsibleBdUserId) : undefined))
+      .returning({ id: schema.opportunities.id });
+    await recordAudit(tx, actor, "account.bd_reassigned", "ACCOUNT", accountId, { von: account.responsibleBdUserId, nach: input.responsibleBdUserId, chancen: moved.length });
     return updated;
   });
 }
