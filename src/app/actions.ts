@@ -1577,9 +1577,21 @@ export async function quickFillAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
     requireStaffingFlag();
+    // e97: ohne Zusage des Kunden entsteht kein Einsatz, außer es wird ausdrücklich bestätigt
+    const { assertCustomerYes } = await import("@/modules/staffing/service");
+    await assertCustomerYes(data.opportunityId ?? "", data.customerYes === "on");
     const r = await quickFill(actor, data.opportunityId ?? "", data);
     return `/einsaetze/${r.engagement.id}`;
   }, "Besetzt – die Einsatzakte ist angelegt. Start, Betreuung und Unterlagen pflegst du hier; ein offener Suchauftrag wurde erledigt.");
+}
+
+export async function earmarkPersonAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
+    requireStaffingFlag();
+    const { earmarkPerson } = await import("@/modules/staffing/service");
+    await earmarkPerson(actor, data.opportunityId ?? "", data);
+  }, "Person vorgesehen – noch kein Einsatz. Mit der Zusage des Kunden an der Position „Auswählen“.");
 }
 
 export async function updatePositionAction(fd: FormData) {

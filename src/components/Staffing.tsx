@@ -115,11 +115,14 @@ export async function StaffingBlock({ actor, opportunityId, back, users, default
   const sum = await staffingSummary(actor, opportunityId);
   if (!manage && sum.total === 0) return null;
   const freelancers = manage ? await freelancerOptions(actor) : [];
+  const { needsCustomerYes } = await import("@/modules/staffing/service");
+  const oppRow = await (await import("@/db/client")).db.query.opportunities.findFirst({ where: (o, { eq }) => eq(o.id, opportunityId), columns: { status: true } });
+  const needsYes = needsCustomerYes(oppRow?.status ?? "");
   return (
     <section className="card" id="besetzung">
       <div className="flex flex-wrap items-baseline gap-2 mb-2">
         <h2 className="font-semibold">Besetzung{sum.total ? ` (${sum.filled}/${sum.total} besetzt)` : ""}</h2>
-        <span className="muted text-xs">Je Platz eine Position. Steht die Person fest: Schnellbesetzung. Sonst Bedarf erfassen, Suche an Sales Operations geben, Kandidaten prüfen, vorstellen, auswählen.</span>
+        <span className="muted text-xs">Je Platz eine Position. Ist jemand vorgesehen: „Person vorsehen“ (noch kein Einsatz). Hat der Kunde zugesagt: „Besetzen“ legt den Einsatz an. Sonst Bedarf erfassen, Suche an Sales Operations geben, Kandidaten prüfen, vorstellen, auswählen.</span>
         <Link href="/besetzung" className="text-xs ml-auto">Alle Besetzungen</Link>
       </div>
       <PositionList items={sum.items} empty="Noch keine Position an dieser Chance." showAccount={false} />
@@ -128,11 +131,15 @@ export async function StaffingBlock({ actor, opportunityId, back, users, default
       {manage && !closed && (
         <>
           <details className="mt-3" open={sum.total === 0}>
-            <summary><strong>Schnellbesetzung</strong> – Person steht fest (intern oder Freelancer), kein Suchauftrag nötig</summary>
-            <QuickFillForm opportunityId={opportunityId} back={back} users={users} freelancers={freelancers} />
+            <summary><strong>Person vorsehen</strong> – noch ohne Zusage des Kunden: Position mit dieser Person, kein Einsatz</summary>
+            <QuickFillForm mode="vorsehen" opportunityId={opportunityId} back={back} users={users} freelancers={freelancers} />
           </details>
           <details className="mt-2">
-            <summary>Position mit Suche anlegen (Bedarf erfassen, Sales Operations sucht)</summary>
+            <summary><strong>Besetzen</strong> – Kunde hat zugesagt: Person auswählen und Einsatz anlegen</summary>
+            <QuickFillForm needsYes={needsYes} opportunityId={opportunityId} back={back} users={users} freelancers={freelancers} />
+          </details>
+          <details className="mt-2">
+            <summary>Position ohne Person anlegen (Bedarf erfassen; danach Suche an Sales Operations geben)</summary>
             <PositionForm opportunityId={opportunityId} back={back} users={users} defaultBdId={defaultBdId} roles={roles} />
           </details>
           <details className="mt-2">

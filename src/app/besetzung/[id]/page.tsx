@@ -60,6 +60,10 @@ export default async function PositionPage({ params, searchParams }: { params: P
 
   const p = a.position;
   const final = p.status === "BESETZT" || p.status === "ABGEBROCHEN";
+  // e97: vor der Zusage des Kunden fragt die Schnellbesetzung nach (sie legt einen Einsatz an)
+  const { needsCustomerYes } = await import("@/modules/staffing/service");
+  const oppStatus = (await (await import("@/db/client")).db.query.opportunities.findFirst({ where: (o, { eq }) => eq(o.id, p.opportunityId), columns: { status: true } }))?.status ?? "";
+  const needsYes = needsCustomerYes(oppStatus);
   const intern = p.resourceKind === "INTERN";
   const freelancers = a.manage && !final && !intern ? await freelancerOptions(actor) : [];
   const searchOpen = !!d.search && !["ERLEDIGT", "VERWORFEN", "ABGELEHNT"].includes(d.search.status);
@@ -225,7 +229,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
           <p className="text-sm muted">Steht die Person fest (intern oder Freelancer)? Dann hier direkt besetzen – ohne Suchauftrag und Kandidaturen-Schritte. Ein offener Suchauftrag wird dabei erledigt.</p>
           <details>
             <summary>Direkt besetzen</summary>
-            <QuickFillForm opportunityId={p.opportunityId} positionId={p.id} back={back} users={d.users} freelancers={freelancers} defaults={{ resourceKind: p.resourceKind, desiredStart: p.desiredStart, plannedEnd: p.plannedEnd, endOpen: p.endOpen }} />
+            <QuickFillForm needsYes={needsYes} opportunityId={p.opportunityId} positionId={p.id} back={back} users={d.users} freelancers={freelancers} defaults={{ resourceKind: p.resourceKind, desiredStart: p.desiredStart, plannedEnd: p.plannedEnd, endOpen: p.endOpen }} />
           </details>
         </section>
       )}

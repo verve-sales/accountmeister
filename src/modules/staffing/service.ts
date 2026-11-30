@@ -1093,3 +1093,42 @@ export async function topCandidatesForOpportunities(opportunityIds: string[]): P
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// e97: Person vorsehen – noch ohne Zusage des Kunden: Position + Kandidatur, kein Suchauftrag, kein Einsatz
+// ---------------------------------------------------------------------------
+
+/** Chancen in diesen Zuständen haben die Zusage des Kunden – erst dann legt eine Schnellbesetzung ohne Rückfrage einen Einsatz an. */
+export const COMMITTED_CHANCE = ["AUSWAHL_BESTELLUNG", "BEAUFTRAGT"];
+
+/**
+ * Person an einer Chance vormerken: legt eine Position (intern oder Freelancer) und eine Kandidatur „identifiziert“ an.
+ * Auf der Zeitleiste steht die Chance damit in der Zeile der Person; ein Einsatz entsteht erst mit der Auswahl
+ * (Zusage des Kunden) – über „Auswählen“ an der Position oder die Schnellbesetzung.
+ */
+export async function earmarkPerson(actor: Actor, opportunityId: string, raw: unknown) {
+  const p = quickFillInput.safeParse(raw);
+  if (!p.success) throw new ValidationError(issues(p.error));
+  const i = p.data;
+  const kind = i.resourceKind ?? "INTERN";
+  if (kind === "INTERN" && !i.internalUserId) throw new ValidationError("Bitte die interne Person wählen.");
+  if (kind === "FREELANCER" && !i.freelancerId && !(i.newName && i.newName.length >= 2)) throw new ValidationError("Bitte einen Freelancer wählen oder einen Namen eintragen.");
+  const opp = await db.query.opportunities.findFirst({ where: and(eq(schema.opportunities.id, opportunityId), eq(schema.opportunities.workspaceId, actor.workspaceId)), columns: { id: true, title: true, status: true } });
+  if (!opp) throw new NotFoundError("Chance");
+  if (["BEENDET", "BEAUFTRAGT"].includes(opp.status)) throw new TransitionError("An einer beendeten oder beauftragten Chance wird niemand mehr vorgemerkt.");
+  const position = await createPosition(actor, opportunityId, { title: i.title || opp.title, roleId: i.roleId, resourceKind: kind, desiredStart: i.desiredStart, plannedEnd: i.plannedEnd, endOpen: i.endOpen, scopeAmount: i.scopeAmount, scopeUnit: i.scopeUnit, location: i.location, tasks: i.tasks, mustHave: i.mustHave, bdUserId: i.bdUserId, rateUnit: i.rateUnit, internalNotes: i.reason ? `Vorgemerkt: ${i.reason}` : "Person vorgemerkt (noch ohne Zusage des Kunden)." });
+  const c = await addCandidacy(actor, position.id, { internalUserId: kind === "INTERN" ? i.internalUserId : "", freelancerId: kind === "FREELANCER" ? i.freelancerId : "", newName: kind === "FREELANCER" ? i.newName : "", newEmail: i.newEmail, newCompany: i.newCompany, newSkills: i.newSkills, availableFrom: i.desiredStart, availableTo: i.plannedEnd, ekRate: kind === "FREELANCER" ? i.ekRate : "", vkRate: i.vkRate, rateUnit: i.rateUnit, notes: i.reason || "Vorgemerkt – noch ohne Zusage des Kunden." });
+  return { position, candidacy: c };
+}
+
+/** e97: Besetzen legt einen Einsatz an – vor der Zusage des Kunden nur mit ausdrücklicher Bestätigung. */
+export async function assertCustomerYes(opportunityId: string, confirmed: boolean) {
+  if (confirmed) return;
+  const opp = await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opportunityId), columns: { status: true } });
+  if (opp && !COMMITTED_CHANCE.includes(opp.status)) throw new ValidationError("Der Kunde hat noch nicht zugesagt – „Besetzen“ legt einen Einsatz an. Bitte die Zusage bestätigen oder „Person vorsehen“ nutzen.");
+}
+
+/** e97: Chance hat noch keine Zusage (für die Rückfrage im Formular). */
+export function needsCustomerYes(status: string): boolean {
+  return !COMMITTED_CHANCE.includes(status);
+}

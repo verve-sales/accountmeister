@@ -14,7 +14,7 @@ export const metadata = { title: "Timesheets & Abrechnung" };
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const FILTERS = [
   { key: "alle", label: "Alle" },
-  { key: "fehlt", label: "Fehlt" },
+  { key: "fehlt", label: "Timesheet fehlt" },
   { key: "pruefen", label: "Zu bestätigen / Klärung" },
   { key: "abrechnen", label: "Abzurechnen" },
   { key: "erledigt", label: "Abgerechnet" },
@@ -58,7 +58,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       <Feedback params={sp} />
 
       <section className="kpi-row" aria-label="Stand des Monats">
-        <div className="kpi"><div className="kpi-value" style={b.counts.missing && b.overdueConsultant ? { color: "var(--danger)" } : undefined}>{b.counts.missing}</div><div className="kpi-label">fehlen von {b.counts.expected} Einsätzen</div></div>
+        <div className="kpi"><div className="kpi-value" style={b.counts.missing && b.overdueConsultant ? { color: "var(--danger)" } : undefined}>{b.counts.missing}</div><div className="kpi-label">Timesheets fehlen von {b.counts.expected} Einsätzen</div></div>
         <div className="kpi"><div className="kpi-value">{b.counts.toConfirm + b.counts.clarify}</div><div className="kpi-label">zu bestätigen{b.counts.clarify ? ` · ${b.counts.clarify} in Klärung` : ""}</div></div>
         <div className="kpi"><div className="kpi-value" style={b.counts.billable && b.overdueBilling ? { color: "var(--danger)" } : undefined}>{b.counts.billable}</div><div className="kpi-label">abzurechnen · {b.counts.billed} erledigt{b.counts.payoutOpen ? ` · ${b.counts.payoutOpen} Freelancer-Zahlung offen` : ""}</div></div>
         <div className="kpi"><div className="kpi-value">{fmtHours(b.counts.hours)} h</div><div className="kpi-label">{fmtHours(daysOf(b.counts.hours))} Tage{b.counts.revenue ? ` · ${eur(b.counts.revenue)} nach VK` : ""}</div></div>
@@ -147,7 +147,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
       <td style={{ whiteSpace: "nowrap" }}><strong>{short(r.person)}</strong><div className="muted text-xs">{r.kind === "FREELANCER" ? "Freelancer" : "intern"}</div></td>
       <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{short(r.accountName)}</Link><div className="muted text-xs" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</div></td>
       <td style={{ whiteSpace: "nowrap" }}>
-        <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>
+        <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"} title={r.status === "ERWARTET" ? "Das Timesheet (Stundenzettel für den Kunden) ist noch nicht hochgeladen. Die Moco-Spalte zeigt davon unabhängig die dort gebuchten Stunden." : undefined}>{r.billed ? "abgerechnet" : r.status === "ERWARTET" ? "Timesheet fehlt" : statusLabel[r.status]}</span>
         {r.warnings > 0 && !r.billed && <span className="text-xs" style={{ color: "#8a5a00", marginLeft: 6 }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>⚠ {r.warnings}</span>}
       </td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.hours !== null ? `${fmtHours(r.hours)} h` : <span className="muted">–</span>}</td>

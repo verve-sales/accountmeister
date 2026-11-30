@@ -1,4 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { recordAudit } from "@/modules/audit/audit";
 import { db, schema } from "@/db/client";
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import type { MocoClient } from "./client";
@@ -71,4 +72,36 @@ export async function autoImport(workspaceId: string, client?: MocoClient): Prom
   await db.update(schema.mocoImports).set({ summary: `Automatisch (Tagesabgleich): ${safe.length} eindeutige Übernahme(n) – ${imp.summary ?? ""}`.slice(0, 1000) }).where(eq(schema.mocoImports.id, imp.id));
   const res = await applyImport(actor, imp.id, decisions, { auto: true });
   return { uebernommen: safe.length - res.errors.filter((x) => safe.includes(x.key)).length, fehler: res.errors.length };
+}
+
+const normCo = (n: string) => n.toLocaleLowerCase("de").replace(/\(.*?\)/g, " ").replace(/\b(gmbh|ag|eg|se|kg|mbh|co|e\.?v\.?)\b/g, " ").replace(/[^a-z0-9äöüß]+/g, " ").trim();
+
+/**
+ * e97: Kunden ohne Moco-Verknüpfung mit der Moco-Firma verknüpfen, wenn es genau eine gleichnamige gibt (Rechtsform
+ * zählt nicht) und keine andere Kundenakte schon auf sie zeigt. Nur verknüpfen – in Moco wird nichts geändert.
+ */
+export async function linkCompanies(workspaceId: string, client: import("./client").MocoClient): Promise<number> {
+  const actor = await systemActor(workspaceId);
+  if (!actor) return 0;
+  const accounts = await db.query.accounts.findMany({ where: eq(schema.accounts.workspaceId, workspaceId), columns: { id: true, name: true, mocoCompanyId: true, status: true } });
+  const open = accounts.filter((a) => !a.mocoCompanyId && a.status !== "ARCHIVED");
+  if (!open.length) return 0;
+  const taken = new Set(accounts.map((a) => a.mocoCompanyId).filter((x): x is number => x != null));
+  const companies = (await client.companies({ type: "customer" })).filter((c) => c.active !== false);
+  const byName = new Map<string, typeof companies>();
+  for (const c of companies) byName.set(normCo(c.name), [...(byName.get(normCo(c.name)) ?? []), c]);
+  const amByName = new Map<string, number>();
+  for (const a of open) amByName.set(normCo(a.name), (amByName.get(normCo(a.name)) ?? 0) + 1);
+  let n = 0;
+  for (const a of open) {
+    const key = normCo(a.name);
+    const hits = byName.get(key) ?? [];
+    if (!key || hits.length !== 1 || amByName.get(key) !== 1 || taken.has(hits[0]!.id)) continue;
+    const [u] = await db.update(schema.accounts).set({ mocoCompanyId: hits[0]!.id, updatedAt: new Date() }).where(and(eq(schema.accounts.id, a.id), isNull(schema.accounts.mocoCompanyId))).returning({ id: schema.accounts.id });
+    if (!u) continue;
+    taken.add(hits[0]!.id);
+    await recordAudit(db, actor, "account.updated", "ACCOUNT", a.id, { mocoCompanyId: hits[0]!.id, quelle: "Tagesabgleich (gleicher Name)" });
+    n++;
+  }
+  return n;
 }

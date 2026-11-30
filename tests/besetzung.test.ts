@@ -410,7 +410,7 @@ describe("Etappe 30: Schnellbesetzung, interne Besetzung, Suchauftrag selbst erl
     await expect(actOnWorkItem(await actorFor("nina"), w2.id, { version: w2.version, action: "ABSCHLIESSEN" })).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it("B04: Assistent – Mail einfügen → Karte BESETZUNG; intern mit bekannter Person → Position besetzt und Einsatz", async () => {
+  it("B04: Assistent – Mail einfügen → Karte BESETZUNG; intern mit bekannter Person → vorgesehen (noch ohne Zusage)", async () => {
     const { getThreadView, sendMessage, decideCard } = await import("@/modules/assistant/service");
     process.env.AI_PROVIDER = "test";
     process.env.FEATURE_BESETZUNG = "true";
@@ -423,14 +423,16 @@ describe("Etappe 30: Schnellbesetzung, interne Besetzung, Suchauftrag selbst erl
     expect(card?.item).toMatchObject({ resourceKind: "INTERN", personName: "Nina Demo", desiredStart: "2026-12-01", scopeAmount: 4, scopeUnit: "TAGE_PRO_WOCHE" });
     expect(String((card?.item as { mustHave?: string }).mustHave)).toMatch(/Playwright/);
     const res = await decideCard(david, { threadId: view.thread.id, messageId: r.message.id, cardId: card!.id, decision: "UEBERNEHMEN" });
-    expect(res.card.resultType).toBe("ENGAGEMENT");
-    expect(res.card.note).toMatch(/intern mit Nina Demo.*Chance „.*“ neu angelegt/);
-    const eng = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, res.card.resultId!) });
-    expect(eng?.internalUserId).toBeTruthy();
-    expect(eng?.plannedStart).toBe("2026-12-01");
-    const pos = await db.query.staffingPositions.findFirst({ where: eq(schema.staffingPositions.id, eng!.positionId) });
-    expect(pos?.status).toBe("BESETZT");
+    // e97: ohne Zusage des Kunden wird Nina nur vorgesehen – Position mit Kandidatur, kein Einsatz
+    expect(res.card.resultType).toBe("POSITION");
+    expect(res.card.note).toMatch(/Nina Demo.*vorgesehen.*noch kein Einsatz.*Chance „.*“ neu angelegt/);
+    const pos = await db.query.staffingPositions.findFirst({ where: eq(schema.staffingPositions.id, res.card.resultId!) });
+    expect(pos?.status).not.toBe("BESETZT");
     expect(pos?.scopeAmount).toBe(4);
+    expect(pos?.desiredStart).toBe("2026-12-01");
+    const cand = await db.query.candidacies.findFirst({ where: eq(schema.candidacies.positionId, pos!.id) });
+    expect(cand?.internalUserId).toBeTruthy();
+    expect(await db.query.engagements.findFirst({ where: eq(schema.engagements.positionId, pos!.id) })).toBeUndefined();
     // Freelancer ohne Person → Position offen, kein Einsatz
     const r2 = await sendMessage(david, { threadId: view.thread.id, text: "Zusätzlich suchen wir ab 1. Februar 2027 zwei Java-Entwickler. Erfahrung in Spring ist zwingend erforderlich. Umfang 5 Tage pro Woche." });
     const cards2 = r2.cards.filter((c) => c.item.type === "BESETZUNG");

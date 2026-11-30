@@ -1035,7 +1035,13 @@ async function applyCardInner(actor: Actor, res: Resolved, item: AssistantItem, 
     const base = { title: item.title, resourceKind: item.resourceKind, tasks: item.tasks, mustHave: item.mustHave, niceToHave: item.niceToHave, location: item.location, language: item.language, desiredStart: /^\d{4}-\d{2}-\d{2}$/.test(item.desiredStart) ? item.desiredStart : "", plannedEnd: /^\d{4}-\d{2}-\d{2}$/.test(item.plannedEnd) ? item.plannedEnd : "", endOpen: item.endOpen ? "on" : "false", scopeAmount: item.scopeAmount ?? "", scopeUnit: item.scopeUnit };
     const oppNote = createdOpp ? ` Chance „${opp.title}“ neu angelegt.` : ` An Chance „${opp.title}“.`;
     // Interne Person steht fest → Schnellbesetzung (Position besetzt, Einsatzakte angelegt)
-    const user = intern && item.personName ? await matchUserByName(actor.workspaceId, item.personName) : null;
+    const user = intern && item.personName ? await matchColleague(actor.workspaceId, item.personName) : null;
+    // e97: ohne Zusage des Kunden nur vormerken (Position + Kandidatur) – ein Einsatz entsteht erst mit der Zusage
+    const { needsCustomerYes, earmarkPerson } = await import("@/modules/staffing/service");
+    if (needsCustomerYes(opp.status) && item.personName && (user || !intern)) {
+      const r = await earmarkPerson(actor, opp.id, { ...base, resourceKind: user ? "INTERN" : "FREELANCER", internalUserId: user?.id ?? "", newName: user ? "" : item.personName, reason: `Aus dem Assistenten: „${item.evidenceQuote.slice(0, 200)}“` });
+      return { type: "POSITION", id: r.position.id, note: `${user?.displayName ?? item.personName} für „${r.position.title}“ vorgesehen – noch kein Einsatz (der Kunde hat noch nicht zugesagt).${oppNote} /besetzung/${r.position.id}` };
+    }
     if (user) {
       const r = await quickFill(actor, opp.id, { ...base, internalUserId: user.id, reason: `Aus dem Assistenten: „${item.evidenceQuote.slice(0, 200)}“` });
       return { type: "ENGAGEMENT", id: r.engagement.id, note: `Position „${r.position.title}“ intern mit ${user.displayName} besetzt, Einsatzakte angelegt.${oppNote} /einsaetze/${r.engagement.id}` };

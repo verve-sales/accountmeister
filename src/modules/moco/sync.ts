@@ -380,6 +380,13 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
       console.error("Moco-Tagesabgleich: automatische Übernahme", (e as Error).message);
       out.autoFehler = (out.autoFehler ?? 0) + 1;
     }
+    try {
+      const { linkCompanies } = await import("./auto");
+      const { getMocoClient } = await import("./client");
+      out.firmenVerknuepft = (out.firmenVerknuepft ?? 0) + (await linkCompanies(ws.id, opts.client ?? getMocoClient()));
+    } catch (e) {
+      console.error("Moco-Tagesabgleich: Firmen verknüpfen", (e as Error).message);
+    }
     const { syncMocoHours } = await import("@/modules/timesheets/moco");
     const h = await syncMocoHours(ws.id, { client: opts.client });
     out.stundenEinsaetze = (out.stundenEinsaetze ?? 0) + h.einsaetze;
