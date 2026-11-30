@@ -147,3 +147,17 @@ describe("e95d Laufzeit passt nicht, Dubletten bestätigen", () => {
     expect(await has()).toBe(false);
   });
 });
+
+describe("e95e Start nachgetragen bei Altbestand", () => {
+  it("Start in den Stammdaten geändert → tatsächlicher Start zieht mit, Einsatz erscheint im Monat", async () => {
+    const x = await setup();
+    await db.update(schema.engagements).set({ plannedStart: null, actualStart: "2026-11-10" }).where(eq(schema.engagements.id, x.b));
+    const { myTimesheets } = await import("@/modules/timesheets/service");
+    expect((await myTimesheets(x.me, "2026-10")).items.some((i) => i.engagement.id === x.b)).toBe(false);
+    const { updateEngagement } = await import("@/modules/engagements/service");
+    const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, x.b) }))!;
+    await updateEngagement(await actorFor("clemens"), x.b, { version: e.version, title: e.title, plannedStart: "2026-01-01", plannedEnd: "2027-03-31", renewalDeadline: "", noticeNote: "", externalRef: "", orderId: "", bdUserId: e.bdUserId });
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, x.b) }))!.actualStart).toBe("2026-01-01");
+    expect((await myTimesheets(x.me, "2026-10")).items.some((i) => i.engagement.id === x.b)).toBe(true);
+  });
+});

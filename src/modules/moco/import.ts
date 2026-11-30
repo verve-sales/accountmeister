@@ -516,6 +516,8 @@ export async function applyImport(actor: Actor, id: string, decisionsOverride?: 
       const personId = it.personKind === "FREELANCER" ? freelancerByMoco.get(it.personMocoId) : userByMoco.get(it.personMocoId);
       if (!personId) throw new ValidationError("Person wurde nicht übernommen");
       const start = it.start && it.start <= todayIso() ? it.start : todayIso();
+      // e95e: ohne Projektstart in Moco kein erfundener Start (früher: Importdatum) – sonst fehlen Monate vor dem Import
+      const actualFrom = it.start ? start : null;
       const rate = it.hourlyRate != null && it.hourlyRate > 0 ? String(it.hourlyRate) : "";
       // Schutz vor Dubletten: Ist dieser Contract seit der Vorschau bereits verknüpft worden (zweite Prüfliste, Doppelklick), nur verknüpfen
       const already = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.workspaceId, ws), eq(schema.engagements.mocoContractId, it.mocoContractId)), columns: { id: true } });
@@ -524,7 +526,7 @@ export async function applyImport(actor: Actor, id: string, decisionsOverride?: 
         const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, engagementId) });
         if (!e) throw new NotFoundError("Einsatz");
         const patch: Partial<typeof schema.engagements.$inferInsert> = { mocoProjectId: it.mocoProjectId, mocoContractId: it.mocoContractId, externalRef: e.externalRef ?? mocoProjectUrl(it.mocoProjectId), updatedAt: new Date() };
-        if (["VORBEREITUNG", "GEPLANT"].includes(e.status)) Object.assign(patch, it.end && it.end < todayIso() ? { status: "ABGESCHLOSSEN", actualStart: e.actualStart ?? start, actualEnd: it.end } : { status: "AKTIV", actualStart: e.actualStart ?? start });
+        if (["VORBEREITUNG", "GEPLANT"].includes(e.status)) Object.assign(patch, it.end && it.end < todayIso() ? { status: "ABGESCHLOSSEN", actualStart: e.actualStart ?? actualFrom, actualEnd: it.end } : { status: "AKTIV", actualStart: e.actualStart ?? actualFrom });
         if (it.end && !e.plannedEnd) patch.plannedEnd = it.end;
         await db.update(schema.engagements).set(patch).where(eq(schema.engagements.id, engagementId));
         await db.update(schema.opportunities).set({ mocoProjectId: it.mocoProjectId }).where(eq(schema.opportunities.id, e.opportunityId));
@@ -566,7 +568,7 @@ export async function applyImport(actor: Actor, id: string, decisionsOverride?: 
         const alreadyEnded = !!it.end && it.end < todayIso();
         await db
           .update(schema.engagements)
-          .set({ status: alreadyEnded ? "ABGESCHLOSSEN" : "AKTIV", actualStart: start, actualEnd: alreadyEnded ? it.end : null, statusReason: alreadyEnded ? "Laut Moco bereits beendet (Startimport)." : null, orderId: order!.id, mocoProjectId: it.mocoProjectId, mocoContractId: it.mocoContractId, externalRef: mocoProjectUrl(it.mocoProjectId), updatedAt: new Date() })
+          .set({ status: alreadyEnded ? "ABGESCHLOSSEN" : "AKTIV", actualStart: actualFrom, actualEnd: alreadyEnded ? it.end : null, statusReason: alreadyEnded ? "Laut Moco bereits beendet (Startimport)." : null, orderId: order!.id, mocoProjectId: it.mocoProjectId, mocoContractId: it.mocoContractId, externalRef: mocoProjectUrl(it.mocoProjectId), updatedAt: new Date() })
           .where(eq(schema.engagements.id, engagementId));
         if (alreadyEnded) await db.update(schema.orders).set({ engagementStatus: "BEENDET", updatedAt: new Date() }).where(eq(schema.orders.id, order!.id));
         await recordAudit(db, actor, "engagement.moco_imported", "ENGAGEMENT", engagementId, { projekt: it.mocoProjectId, contract: it.mocoContractId, beendet: alreadyEnded });

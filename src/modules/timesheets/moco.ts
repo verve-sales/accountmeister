@@ -89,6 +89,14 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
   const confirmed = Number(ts.confirmedHours);
   if (!ts.entries.length) return fail("Keine Tageswerte – bitte Tage eintragen (Tageswerte korrigieren) oder in Moco von Hand buchen.");
   // e95b: Stunden dürfen nie am falschen Projekt landen – bei Hinweisen auf einen falschen Einsatz bucht erst das Backoffice
+  // Laufzeit-Hinweis gegen die aktuelle Laufzeit neu prüfen (z. B. nachdem der Start am Einsatz korrigiert wurde)
+  const start = e.actualStart ?? e.plannedStart;
+  const end = e.actualEnd ?? e.plannedEnd;
+  const outsideNow = ts.entries.filter((x) => (start && x.date < start) || (end && x.date > end)).length;
+  if (!outsideNow && ts.checks.some((c) => /außerhalb der Laufzeit/.test(c.text))) {
+    ts.checks = ts.checks.filter((c) => !/außerhalb der Laufzeit/.test(c.text));
+    await db.update(schema.timesheets).set({ checks: ts.checks }).where(eq(schema.timesheets.id, ts.id));
+  }
   const doubts = ts.checks.filter((c) => c.level === "warn" && WRONG_PLACE.test(c.text));
   if (doubts.length && !(opts.checked && backoffice)) return fail(`Nicht gebucht: ${doubts.map((c) => c.text).join(" ")} Gehört das Timesheet zu einem anderen Einsatz, bitte umhängen; sonst bucht das Backoffice nach Prüfung.`);
   if (Math.abs(sumHours(ts.entries) - confirmed) > 0.01) return fail(`Die Tageswerte ergeben ${fmtHours(sumHours(ts.entries))} h, bestätigt sind ${fmtHours(confirmed)} h – bitte die Tageswerte korrigieren.`);

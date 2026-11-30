@@ -576,3 +576,12 @@ describe("e76 lange Rollen", () => {
     expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId!) }))!.title).toContain("Integrationsberatung");
   });
 });
+
+describe("e95e Bestellung in Stunden", () => {
+  it("260 Stunden ergeben 32,5 Tage – halbe Tage werden gespeichert statt abzustürzen", async () => {
+    const ops = await makeSalesOps();
+    const po = `45${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const c = await uploadForCase(ops, file("Bestellung_Stunden.txt", `Bestellung Nr. ${po}\nAuftraggeber: Fiktiv AG\nLeistungszeitraum 01.12.2026 bis 31.03.2027\nUmfang: 260 Stunden\nStundensatz: 72,00 €\nBerater: Mara Muster (fiktiv)`));
+    expect(c.days).toBe(32.5);
+  });
+});

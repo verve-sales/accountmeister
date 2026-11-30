@@ -99,6 +99,18 @@ describe("e93 Timesheets buchen Moco (Pilot)", () => {
     expect((await bookTimesheet(p.backoffice, ts.id, { checked: true })).mocoState).toBe("GEBUCHT");
   });
 
+  it("Laufzeit am Einsatz korrigiert: der Hinweis fällt beim erneuten Buchen weg", async () => {
+    const p = await make();
+    await db.update(schema.engagements).set({ plannedStart: null, actualStart: "2026-11-10" }).where(eq(schema.engagements.id, p.e.id));
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id, month: "2026-10" }, file("okt.txt", sheet(p.name, "l")));
+    const ts = await confirmTimesheet(p.consultant, { id: up.ts.id });
+    expect(ts.mocoState).toBe("FEHLER");
+    await db.update(schema.engagements).set({ plannedStart: "2026-01-01", actualStart: "2026-01-01" }).where(eq(schema.engagements.id, p.e.id));
+    const again = await bookTimesheet(p.consultant, ts.id);
+    expect(again.mocoState).toBe("GEBUCHT");
+    expect(again.checks.some((c) => /außerhalb der Laufzeit/.test(c.text))).toBe(false);
+  });
+
   it("falsch gebucht: Moco-Buchung entfernen, dann zurückziehen", async () => {
     const p = await make();
     const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id }, file("okt.txt", sheet(p.name, "w")));

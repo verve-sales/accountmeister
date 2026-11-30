@@ -156,7 +156,7 @@ export async function updateEngagement(actor: Actor, id: string, raw: unknown) {
   return db.transaction(async (tx) => {
     const [u] = await tx
       .update(schema.engagements)
-      .set({ title: i.title, plannedStart: nul(i.plannedStart), plannedEnd: nul(i.plannedEnd), renewalDeadline: nul(i.renewalDeadline), noticeNote: nul(i.noticeNote), externalRef: nul(i.externalRef), orderId: nul(i.orderId), bdUserId: i.bdUserId || a.engagement.bdUserId, version: i.version + 1, updatedAt: new Date() })
+      .set({ ...startFollows(a.engagement, nul(i.plannedStart)), title: i.title, plannedStart: nul(i.plannedStart), plannedEnd: nul(i.plannedEnd), renewalDeadline: nul(i.renewalDeadline), noticeNote: nul(i.noticeNote), externalRef: nul(i.externalRef), orderId: nul(i.orderId), bdUserId: i.bdUserId || a.engagement.bdUserId, version: i.version + 1, updatedAt: new Date() })
       .where(and(eq(schema.engagements.id, id), eq(schema.engagements.version, i.version)))
       .returning();
     if (!u) throw new ConflictError();
@@ -868,3 +868,13 @@ export async function getEngagementDetail(actor: Actor, id: string) {
   };
 }
 
+
+
+/**
+ * e95e: Läuft ein Einsatz schon und wird der Start in den Stammdaten geändert, zieht der tatsächliche Start mit –
+ * sonst bliebe z. B. das Importdatum stehen (Altbestand ohne Start in Moco) und die Laufzeit wäre falsch.
+ */
+function startFollows(e: { actualStart: string | null; plannedStart: string | null }, next: string | null): { actualStart?: string | null } {
+  if (!e.actualStart || !next || next === e.plannedStart) return {};
+  return { actualStart: next <= todayIso() ? next : null };
+}

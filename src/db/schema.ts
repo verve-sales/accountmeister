@@ -2681,7 +2681,8 @@ export const orderCases = pgTable(
     startDate: date("start_date"),
     endDate: date("end_date"),
     dailyRate: numeric("daily_rate", { precision: 10, scale: 2 }),
-    days: integer("days"),
+    /** e95e: Personentage, auch halbe (z. B. 260 Stunden = 32,5 Tage) */
+    days: numeric("days", { precision: 8, scale: 2, mode: "number" }),
     offerNumber: text("offer_number"),
     brokerRef: text("broker_ref"),
     orderNumber: text("order_number"),

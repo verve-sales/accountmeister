@@ -1,0 +1,1 @@
+ALTER TABLE "order_cases" ALTER COLUMN "days" SET DATA TYPE numeric(8, 2);
