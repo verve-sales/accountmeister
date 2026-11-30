@@ -4,7 +4,7 @@ import { db, schema } from "@/db/client";
 import { getConfig, resetConfigCacheForTests } from "@/lib/config";
 import { forwardedParticipants, looksLikeApplication, runFolderInbox, runMailInbox, setWatchFolder, type FolderClient, type FolderMeta, type InboxClient, type InboxMeta } from "@/modules/mailin/service";
 import { DEMO_USERS } from "@/db/seed";
-import { ensureSeed } from "./helpers";
+import { actorFor, ensureSeed } from "./helpers";
 
 class MemoryInbox implements InboxClient {
   bodyCalls: string[] = [];
@@ -115,5 +115,47 @@ describe("Etappe 49: Mail-Eingang (Weiterleitung an das Accountmeister-Postfach)
     expect((await runFolderInbox({ clientFor })).postfaecher).toBe(0);
     await db.delete(schema.integrationConnections).where(eq(schema.integrationConnections.id, cDavid.id));
     await db.delete(schema.integrationConnections).where(eq(schema.integrationConnections.id, cLars.id));
+  });
+  it("ME05 (e98): eigene Vorstellungs-Mail mit PDF → Chance „vorgestellt“ mit Kandidatur, ohne Rückfrage und ohne Einsatz; Löschen aus der Kurzansicht nimmt den eigenen Lead mit", async () => {
+    process.env.AI_PROVIDER = "test";
+    resetConfigCacheForTests();
+    const s = await ensureSeed();
+    await db.delete(schema.integrationConnections).where(eq(schema.integrationConnections.userId, s.users.david));
+    const conn = (await db.insert(schema.integrationConnections).values({ workspaceId: s.workspaceId, userId: s.users.david, provider: "MICROSOFT_GRAPH", tokenRef: "x", status: "VERBUNDEN", fixtureMode: false, watchFolder: true, watchFolderId: "folder-1" }).returning())[0]!;
+    const tag = Date.now().toString(36);
+    const mail: FolderMeta = { id: `p${tag}`, messageId: `<p${tag}@x>`, subject: `Profil Nina Demo – Testmanagerin ${tag}`, receivedAt: new Date().toISOString(), from: { name: "David Demo", email: DEMO_USERS.david.email }, to: [{ name: "Anne Keller", email: "anne.keller@beispielkonzern.example" }] };
+    const clientFor = async (): Promise<FolderClient> => ({
+      findFolder: async () => "folder-1",
+      list: async () => [mail],
+      body: async () => "Hallo Frau Keller, anbei das Profil von Nina Demo für die Rolle im Testmanagement. Viele Grüße, David Demo",
+      attachments: async () => [{ name: "Profil_Nina_Demo.pdf", contentType: "application/pdf", bytes: new ArrayBuffer(8) }],
+    });
+    const r = await runFolderInbox({ clientFor });
+    expect(r).toMatchObject({ ausgewertet: 1, fehler: 0 });
+    const opp = (await db.query.opportunities.findMany({ where: eq(schema.opportunities.workspaceId, s.workspaceId) })).find((o) => o.title.includes(tag))!;
+    expect(opp.title).toMatch(/Testmanagerin .* – Nina Demo/);
+    expect(opp.status).toBe("PROFIL_ANGEBOT_VORGESTELLT");
+    const pos = (await db.query.staffingPositions.findFirst({ where: eq(schema.staffingPositions.opportunityId, opp.id) }))!;
+    const cand = (await db.query.candidacies.findFirst({ where: eq(schema.candidacies.positionId, pos.id) }))!;
+    expect(cand).toMatchObject({ status: "VORGESTELLT", internalUserId: s.users.nina });
+    expect(await db.query.engagements.findFirst({ where: eq(schema.engagements.opportunityId, opp.id) })).toBeUndefined();
+    // zweimal dieselbe Person beim selben Kunden → nicht doppelt
+    const again = { ...mail, id: `q${tag}`, messageId: `<q${tag}@x>` };
+    await runFolderInbox({ clientFor: async () => ({ ...(await clientFor()), list: async () => [again] }) });
+    expect((await db.query.opportunities.findMany({ where: eq(schema.opportunities.workspaceId, s.workspaceId) })).filter((o) => o.title.includes(tag))).toHaveLength(1);
+    // Löschen aus der Kurzansicht: eigener Lead in Moco wird mitgelöscht
+    const david = await actorFor("david");
+    await db.update(schema.opportunities).set({ mocoDealId: 777001 }).where(eq(schema.opportunities.id, opp.id));
+    await db.insert(schema.auditEvents).values({ workspaceId: s.workspaceId, actorUserId: david.userId, action: "opportunity.moco_lead_created", objectType: "OPPORTUNITY", objectId: opp.id } as never);
+    const deleted: number[] = [];
+    const client = { deals: async () => [{ id: 777001, name: opp.title, status: "pending" }], deleteDeal: async (id: number) => { deleted.push(id); } } as never;
+    const { canQuickDeleteChance, deleteChanceWithMoco } = await import("@/modules/deletion/objects");
+    expect(await canQuickDeleteChance(david, opp.id)).toBe(true);
+    const d = await deleteChanceWithMoco(david, opp.id, { client });
+    expect(d.moco).toBe("Lead in Moco gelöscht.");
+    expect(deleted).toEqual([777001]);
+    expect(await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opp.id) })).toBeUndefined();
+    expect(await db.query.candidacies.findFirst({ where: eq(schema.candidacies.id, cand.id) })).toBeUndefined();
+    await db.delete(schema.integrationConnections).where(eq(schema.integrationConnections.id, conn.id));
   });
 });

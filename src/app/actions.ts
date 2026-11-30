@@ -2164,6 +2164,16 @@ export async function deleteOpportunityAction(fd: FormData) {
   }, "Chance gelöscht.");
 }
 
+export async function quickDeleteChanceAction(fd: FormData) {
+  const data = formToObject(fd);
+  const back = data.back && data.back.startsWith("/") && !data.back.startsWith("/bedarfe/") ? data.back : "/assignments";
+  return run(back, async (actor) => {
+    const { deleteChanceWithMoco } = await import("@/modules/deletion/objects");
+    const r = await deleteChanceWithMoco(actor, data.opportunityId ?? "");
+    throw new PendingInfo(`Chance „${r.title}“ gelöscht.${r.moco ? ` ${r.moco}` : ""}`);
+  }, "Chance gelöscht.");
+}
+
 export async function deleteSetupAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, `/setups/${data.setupId ?? ""}`), async (actor) => {

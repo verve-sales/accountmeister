@@ -95,7 +95,7 @@ async function resolveChanceFields(workspaceId: string, i: { kind: "VERVE_EXPERT
 }
 
 /** Chance anlegen: minimal (Titel + Beschreibung). Kein vorgeschaltetes MEDDPICC, kein vollständiges Projekt nötig (F08). */
-export async function createOpportunity(actor: Actor, raw: unknown) {
+export async function createOpportunity(actor: Actor, raw: unknown, opts: { /** e98: Lead erst nach weiteren Schritten anlegen (Aufrufer ruft autoLead selbst) */ noLead?: boolean } = {}) {
   const parsed = createOpportunityInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
   const input = parsed.data;
@@ -146,7 +146,7 @@ export async function createOpportunity(actor: Actor, raw: unknown) {
     return opp;
   });
   // e96: neue Chance gleich als Lead in Moco (nur bei bekannter Firma; scheitert es, bleibt der Knopf an der Chance)
-  try {
+  if (!opts.noLead) try {
     const { autoLead } = await import("@/modules/moco/leads");
     const r = await autoLead(actor, created.id);
     if (r.dealId) created.mocoDealId = r.dealId;

@@ -149,6 +149,8 @@ export interface MocoWriteClient {
   contacts(term: string): Promise<MocoContact[]>;
   createContact(p: { lastname: string; firstname?: string; gender: "F" | "M" | "U"; company_id: number; job_position?: string }): Promise<MocoContact>;
   updateDeal(id: number, p: Partial<{ name: string; status: MocoDeal["status"]; company_id: number; money: number; deal_category_id: number }>): Promise<MocoDeal>;
+  /** e98: Lead löschen – nur Leads, die der Accountmeister selbst angelegt hat (Prüfung beim Aufrufer) */
+  deleteDeal(id: number): Promise<void>;
   createProject(p: MocoProjectCreate): Promise<MocoProject>;
   createProjectTask(projectId: number, p: { name: string; billable: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number; name: string }>;
   createProjectContract(projectId: number, p: { user_id: number; billable: boolean; active: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number }>;
@@ -287,14 +289,14 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     return this.fetchImpl(url, { method: "GET", headers: { Authorization: `Token token=${this.apiKey}`, Accept: "application/json" } });
   }
 
-  /** Schreibende Aufrufe nach Moco gibt es genau zwei: Leads anlegen (`createDeal`) und das Projektende nach bestätigter
-   *  Verlängerung (`updateProjectFinishDate`). Alles andere – Firmen, Personen, Zuweisungen, Zeiten – bleibt in Moco
-   *  führend und wird vom Accountmeister nie verändert. */
-  private async post(pathname: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<Response> {
+  /** Schreibende Aufrufe laufen nur über die benannten Methoden (Leads anlegen/ändern/löschen, Firmen und Projekte bei
+   *  Angebot & Bestellung, Projektende, Zeiteinträge im Timesheet-Pilot). Gelöscht wird nur, was der Accountmeister
+   *  selbst angelegt hat. */
+  private async post(pathname: string, body: unknown, method: "POST" | "PUT" | "DELETE" = "POST"): Promise<Response> {
     return this.fetchImpl(`https://${this.subdomain}.mocoapp.com/api/v1/${pathname}`, {
       method,
       headers: { Authorization: `Token token=${this.apiKey}`, Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }),
     });
   }
 
@@ -387,6 +389,10 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
   }
   async updateDeal(id: number, p: Partial<{ name: string; status: MocoDeal["status"]; company_id: number; money: number; deal_category_id: number }>) {
     return pickDeal(await this.write(`deals/${id}`, p, "Lead ändern", "PUT"));
+  }
+  async deleteDeal(id: number) {
+    const res = await this.post(`deals/${id}`, {}, "DELETE");
+    if (!res.ok && res.status !== 404) throw new Error(`Moco Lead löschen ${id}: HTTP ${res.status} ${await HttpMocoClient.detail(res)}`.trim());
   }
   async createProject(p: MocoProjectCreate) {
     return pickProject(await this.write("projects", p, "Projekt anlegen"));
@@ -535,6 +541,10 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
     if (p.name) d.name = p.name;
     FixtureMocoClient.written.push({ what: "deal.update", payload: { id, ...p } });
     return d;
+  }
+  async deleteDeal(id: number) {
+    FixtureMocoClient.written.push({ what: "deal.delete", payload: { id } });
+    FixtureMocoClient.createdDeals = FixtureMocoClient.createdDeals.filter((x) => x.id !== id);
   }
   async createProject(p: MocoProjectCreate) {
     const pr: MocoProject = { id: ++FixtureMocoClient.seq, identifier: `P${FixtureMocoClient.seq}`, name: p.name, active: true, billable: true, start_date: p.start_date, finish_date: p.finish_date, hourly_rate: p.hourly_rate ?? null, currency: p.currency, customer: { id: p.customer_id, name: "" }, leader: null, project_group: null, deal: p.deal_id ? { id: p.deal_id, name: "" } : null, tags: p.tags ?? [], contracts: [], custom_properties: p.custom_properties };

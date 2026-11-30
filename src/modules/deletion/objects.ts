@@ -172,3 +172,57 @@ export async function deleteSetupPermanently(actor: Actor, setupId: string, raw:
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// e98: Chance aus der Kurzansicht löschen – samt Positionen und Kandidaturen und dem eigenen Lead in Moco
+// ---------------------------------------------------------------------------
+
+export async function canQuickDeleteChance(actor: Actor, opportunityId: string): Promise<boolean> {
+  try {
+    await requireOpportunityDeletable(actor, opportunityId);
+  } catch {
+    return false;
+  }
+  const [eng, ord] = await Promise.all([
+    db.query.engagements.findFirst({ where: eq(schema.engagements.opportunityId, opportunityId), columns: { id: true } }),
+    db.query.orders.findFirst({ where: eq(schema.orders.opportunityId, opportunityId), columns: { id: true } }),
+  ]);
+  return !eng && !ord;
+}
+
+/**
+ * Löscht die Chance (wie „Endgültig löschen“, mit fester Begründung) und danach den Lead in Moco – aber nur, wenn der
+ * Accountmeister ihn selbst angelegt hat und er nicht gewonnen ist. Chancen mit Einsatz oder Auftrag werden hier nicht
+ * gelöscht (dafür die Akte). Scheitert Moco, bleibt die Löschung im Accountmeister bestehen und die Meldung nennt den Lead.
+ */
+export async function deleteChanceWithMoco(actor: Actor, opportunityId: string, deps: { client?: import("@/modules/moco/client").MocoWriteClient & import("@/modules/moco/client").MocoClient } = {}): Promise<{ title: string; moco: string | null }> {
+  if (!(await canQuickDeleteChance(actor, opportunityId))) {
+    await requireOpportunityDeletable(actor, opportunityId);
+    throw new ValidationError("Diese Chance hat schon einen Einsatz oder Auftrag – bitte in der Akte unter „Endgültig löschen“ entscheiden.");
+  }
+  const opp = (await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opportunityId) }))!;
+  const ownLead = opp.mocoDealId ? !!(await db.query.auditEvents.findFirst({ where: and(eq(schema.auditEvents.objectId, opp.id), eq(schema.auditEvents.action, "opportunity.moco_lead_created")), columns: { id: true } })) : false;
+  const r = await deleteOpportunityPermanently(actor, opportunityId, { reason: "Über die Kurzansicht gelöscht (Chance samt Lead).", confirm: true });
+  let moco: string | null = null;
+  if (opp.mocoDealId) {
+    const { mocoWriteOn } = await import("@/modules/o2o/moco");
+    if (!ownLead) moco = `Der Lead in Moco (#${opp.mocoDealId}) stammt nicht aus dem Accountmeister und bleibt bestehen.`;
+    else if (!deps.client && !mocoWriteOn()) moco = `Das Schreiben nach Moco ist ausgeschaltet – den Lead #${opp.mocoDealId} bitte in Moco löschen.`;
+    else {
+      try {
+        const { getMocoClient } = await import("@/modules/moco/client");
+        const client = deps.client ?? getMocoClient();
+        const deal = (await client.deals()).find((d) => d.id === opp.mocoDealId);
+        if (deal?.status === "won") moco = `Der Lead in Moco (#${opp.mocoDealId}) ist gewonnen und bleibt bestehen.`;
+        else {
+          if (deal) await client.deleteDeal(opp.mocoDealId);
+          moco = "Lead in Moco gelöscht.";
+          await recordAudit(db, actor, "opportunity.moco_lead_deleted", "OPPORTUNITY", opp.id, { mocoDealId: opp.mocoDealId });
+        }
+      } catch (e) {
+        moco = `Den Lead in Moco (#${opp.mocoDealId}) konnte ich nicht löschen: ${(e as Error).message.slice(0, 160)} – bitte dort löschen.`;
+      }
+    }
+  }
+  return { title: r.title, moco };
+}

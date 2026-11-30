@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { quickDeleteChanceAction } from "@/app/actions";
 
 /**
  * e78: Kurzansicht als Seitenblatt. Ein Klick auf eine Karte im Board, einen Balken der Zeitleiste oder den Namen in
@@ -10,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
  * bleibt: Strg/Cmd-Klick, mittlere Maustaste und die Schaltfläche führen direkt dorthin. Auf dem Handy öffnet der Klick
  * wie bisher die Seite.
  */
-type Data = { kind: string; title: string; subtitle: string | null; status: string | null; tone: "ok" | "warn" | "bad" | null; facts: [string, string][]; next: string | null; href: string; links: { label: string; href: string }[] };
+type Data = { kind: string; title: string; subtitle: string | null; status: string | null; tone: "ok" | "warn" | "bad" | null; facts: [string, string][]; next: string | null; href: string; links: { label: string; href: string }[]; deleteChance?: { id: string; mocoLead: boolean } | null };
 const RE = /^\/(bedarfe|einsaetze|kunden)\/([0-9a-f]{8}-[0-9a-f-]{27})$/i;
 
 export function Peek() {
@@ -21,6 +22,7 @@ export function Peek() {
   const closeRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
   const [lastPath, setLastPath] = useState(path);
+  const [confirmDel, setConfirmDel] = useState(false);
   if (path !== lastPath) { setLastPath(path); setOpen(null); }
 
   useEffect(() => {
@@ -37,6 +39,7 @@ export function Peek() {
       lastFocus.current = a;
       setData(null);
       setError(null);
+      setConfirmDel(false);
       setOpen({ typ: m[1]!, id: m[2]!, href: a.getAttribute("href")! });
     };
     // Fangphase: vor der Navigation des Links (der bricht ab, sobald der Klick als behandelt markiert ist)
@@ -83,7 +86,19 @@ export function Peek() {
             <div className="peek-actions">
               <Link href={data.href} className="btn">Akte öffnen</Link>
               {data.links.map((l) => <Link key={l.href} href={l.href} className="btn btn-secondary btn-small">{l.label}</Link>)}
+              {data.deleteChance && !confirmDel && <button type="button" className="btn btn-secondary btn-small" style={{ marginLeft: "auto", color: "var(--danger)" }} onClick={() => setConfirmDel(true)}>Löschen</button>}
             </div>
+            {data.deleteChance && confirmDel && (
+              <form action={quickDeleteChanceAction} onSubmit={() => { window.setTimeout(() => setOpen(null), 400); }} className="mt-3 text-sm" style={{ border: "1px solid var(--danger)", borderRadius: 8, padding: ".6rem .8rem" }}>
+                <input type="hidden" name="opportunityId" value={data.deleteChance.id} />
+                <input type="hidden" name="back" value={typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/assignments"} />
+                <p className="mb-2">Chance „{data.title}“ endgültig löschen – samt Positionen und Kandidaturen{data.deleteChance.mocoLead ? " und dem Lead in Moco (sofern der Accountmeister ihn angelegt hat)" : ""}?</p>
+                <div className="flex gap-2">
+                  <button type="submit" className="btn btn-small" style={{ background: "var(--danger)", borderColor: "var(--danger)" }}>Ja, löschen</button>
+                  <button type="button" className="btn btn-secondary btn-small" onClick={() => setConfirmDel(false)}>Abbrechen</button>
+                </div>
+              </form>
+            )}
           </div>
         )}
       </aside>

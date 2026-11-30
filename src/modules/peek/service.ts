@@ -8,7 +8,7 @@ import type { Actor } from "@/modules/identity/actor";
  * e78: Kurzansicht (Seitenblatt) für Chance, Einsatz und Kunde – aus Board, Zeitleiste und Listen. Nur lesend und über
  * dieselben rechtegeprüften Abfragen wie die vollen Seiten; keine Einkaufssätze.
  */
-export type Peek = { kind: string; title: string; subtitle: string | null; status: string | null; tone: "ok" | "warn" | "bad" | null; facts: [string, string][]; next: string | null; href: string; links: { label: string; href: string }[] };
+export type Peek = { kind: string; title: string; subtitle: string | null; status: string | null; tone: "ok" | "warn" | "bad" | null; facts: [string, string][]; next: string | null; href: string; links: { label: string; href: string }[]; /** e98: Chance direkt löschbar (samt eigenem Lead in Moco) */ deleteChance?: { id: string; mocoLead: boolean } | null };
 
 const de = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join(".") : "–");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +47,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       next: [f.next, f.planned ? `Geplant: ${f.planned.title}${f.planned.due ? ` (fällig ${de(f.planned.due)})` : ""}` : null].filter(Boolean).join(" · ") || null,
       href: `/bedarfe/${id}`,
       links: [{ label: "Kunde", href: `/kunden/${d.ctx.account.id}` }, { label: "Projekt", href: `/setups/${d.ctx.setup.id}` }, ...engs.slice(0, 1).map((e) => ({ label: "Einsatz", href: `/einsaetze/${e.id}` }))],
+      deleteChance: (await (await import("@/modules/deletion/objects")).canQuickDeleteChance(actor, id)) ? { id, mocoLead: !!o.mocoDealId } : null,
     };
   }
   if (type === "einsaetze") {

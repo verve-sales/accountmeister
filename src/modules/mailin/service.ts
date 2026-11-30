@@ -141,7 +141,7 @@ export async function runMailInbox(deps: { client?: InboxClient; provider?: AIPr
       res.abgelehnt++;
       continue;
     }
-    await processForUser(user, { key: m.messageId, subject: m.subject, receivedAt: m.receivedAt, exclude: m.fromEmail }, () => client.body(m.id), { what: "Weitergeleitete Mail", header: `Weitergeleitet von: ${user.displayName}`, origin: `Weiterleitung an ${cfg.MAIL_INBOX ?? "das Accountmeister-Postfach"} durch ${user.displayName}`, provider: deps.provider, attachments: client.attachments ? () => client.attachments!(m.id) : undefined }, res);
+    await processForUser(user, { key: m.messageId, subject: m.subject, receivedAt: m.receivedAt, exclude: m.fromEmail }, () => client.body(m.id), { what: "Weitergeleitete Mail", header: `Weitergeleitet von: ${user.displayName}`, origin: `Weiterleitung an ${cfg.MAIL_INBOX ?? "das Accountmeister-Postfach"} durch ${user.displayName}`, provider: deps.provider, attachments: client.attachments ? () => client.attachments!(m.id) : undefined, fromEmail: m.fromEmail }, res);
   }
   return res;
 }
@@ -153,7 +153,7 @@ async function processForUser(
   user: UserRow,
   m: { key: string; subject: string; receivedAt: string; exclude?: string },
   getBody: () => Promise<string>,
-  o: { what: string; header: string; origin: string; participants?: { name: string; email?: string }[]; provider?: AIProvider; attachments?: () => Promise<MailAttachment[]> },
+  o: { what: string; header: string; origin: string; participants?: { name: string; email?: string }[]; provider?: AIProvider; attachments?: () => Promise<MailAttachment[]>; /** e98: Absender der ausgewerteten Mail (Ordner: die Mail selbst) */ fromEmail?: string | null },
   res: MailInboxResult,
 ) {
   const title = cleanSubject(m.subject);
@@ -167,6 +167,32 @@ async function processForUser(
     const rawBody = await getBody();
     // Adressen in spitzen Klammern („Name <a@b.de>“) vor dem Bereinigen sichern – sie tragen die Kundenerkennung
     const text = sanitizeToText(rawBody.replace(/<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/g, "($1)")).trim().slice(0, 60000);
+    // e98: Vorstellungs-Mail (Verve-Kolleg:in mit Profil an Kunde/Vermittler) → Chance mit vorgestellter Person, ohne Rückfrage
+    const pres = await import("./presentation");
+    if (o.attachments && o.fromEmail && pres.mayBePresentation(title, text)) {
+      const atts = await o.attachments().catch(() => [] as MailAttachment[]);
+      const persons = await pres.detectPresentation(user.workspaceId, { subject: title, text, fromEmail: o.fromEmail, attachmentNames: atts.map((a) => a.name) });
+      if (persons) {
+        const { routeText } = await import("@/modules/eingang/service");
+        const seenP = new Set<string>();
+        const parts = [...(o.participants ?? []), ...forwardedParticipants(rawBody)].filter((p) => p.email !== m.exclude && p.email !== user.email.toLowerCase() && !seenP.has(p.email ?? p.name) && !!seenP.add(p.email ?? p.name));
+        const route = await routeText(actor, `${o.header}\nBetreff: ${title}\n\n${text}`, parts);
+        const who = persons.map((x) => x.name).join(", ");
+        if (!route.account) {
+          await record("ABGELEHNT", `Vorstellung von ${who} erkannt, aber kein Kunde`);
+          await notify(db, { workspaceId: user.workspaceId, userIds: [user.id], kind: "ABGELEHNT", title: `Vorstellung von ${who} („${title.slice(0, 60)}“): Kunde nicht erkannt – bitte die Mail-Domäne des Empfängers am Kunden hinterlegen und die Mail erneut in den Ordner legen`, link: "/kunden", dedupeKey: `mailin:${m.key}` });
+          res.abgelehnt++;
+          return;
+        }
+        const r = await pres.createFromPresentation(actor, route, { subject: title, receivedAt: m.receivedAt, recipients: parts.filter((x) => x.email).map((x) => x.name).slice(0, 4).join(", "), persons });
+        await record("AUSGEWERTET", `Vorstellung: ${r.created.length} Chance(n)${r.skipped.length ? `, ${r.skipped.length} übersprungen` : ""}`, { cardCount: r.created.length });
+        const lines = [...r.created.map((c) => `${c.person} → „${c.title}“${c.lead ? ` (${c.lead})` : ""}`), ...r.skipped.map((x) => `${x.person}: ${x.reason}`)];
+        await notify(db, { workspaceId: user.workspaceId, userIds: [user.id], kind: r.created.length ? "ZUGEWIESEN" : "ABGELEHNT", title: `Vorstellung bei ${route.account.name}: ${lines.join("; ").slice(0, 240)}`, link: r.created[0] ? `/bedarfe/${r.created[0].opportunityId}` : "/eingang", dedupeKey: `mailin:${m.key}` });
+        res.ausgewertet++;
+        res.karten += r.created.length;
+        return;
+      }
+    }
     if (looksLikeApplication(m.subject, text)) {
       await record("ABGELEHNT", "sieht nach einer Bewerbung aus");
       await notify(db, { workspaceId: user.workspaceId, userIds: [user.id], kind: "ABGELEHNT", title: `${o.what} „${title.slice(0, 80)}“ nicht ausgewertet: sieht nach einer Bewerbung aus`, link: "/eingang", dedupeKey: `mailin:${m.key}` });
@@ -325,7 +351,7 @@ export async function runFolderInbox(deps: { clientFor?: (conn: typeof schema.in
       for (const m of fresh) {
         res.gesehen++;
         const header = `Von: ${m.from ? `${m.from.name}${m.from.email ? ` (${m.from.email})` : ""}` : "?"}${m.to.length ? `\nAn: ${m.to.map((t) => `${t.name}${t.email ? ` (${t.email})` : ""}`).join(", ")}` : ""}`;
-        await processForUser(user, { key: keyOf(m), subject: m.subject, receivedAt: m.receivedAt }, () => client.body(m.id), { what: "Mail aus dem Ordner „Accountmeister“", header, origin: `Microsoft 365 · Ordner „${WATCH_FOLDER_NAME}“ von ${user.displayName}`, participants: [...(m.from ? [m.from] : []), ...m.to], provider: deps.provider, attachments: client.attachments ? () => client.attachments!(m.id) : undefined }, res);
+        await processForUser(user, { key: keyOf(m), subject: m.subject, receivedAt: m.receivedAt }, () => client.body(m.id), { what: "Mail aus dem Ordner „Accountmeister“", header, origin: `Microsoft 365 · Ordner „${WATCH_FOLDER_NAME}“ von ${user.displayName}`, participants: [...(m.from ? [m.from] : []), ...m.to], provider: deps.provider, attachments: client.attachments ? () => client.attachments!(m.id) : undefined, fromEmail: m.from?.email ?? null }, res);
       }
       await db.update(schema.integrationConnections).set({ lastSuccessfulFetchAt: new Date(), lastError: null }).where(eq(schema.integrationConnections.id, conn.id));
     } catch (e) {
