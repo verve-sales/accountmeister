@@ -2740,7 +2740,7 @@ export async function bookTimesheetAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, "/abrechnung"), async (actor) => {
     const { bookTimesheet, mocoStateLabel } = await import("@/modules/timesheets/moco");
-    const ts = await bookTimesheet(actor, data.id ?? "", { accept: data.accept === "1" });
+    const ts = await bookTimesheet(actor, data.id ?? "", { accept: data.accept === "1", checked: data.checked === "1" });
     throw new PendingInfo(ts.mocoState === "GEBUCHT" ? `In Moco gebucht: ${ts.mocoActivities.length} Tage.` : data.accept === "1" && ts.mocoState === "VORHANDEN" ? "Moco-Stand übernommen – nichts gebucht." : `${mocoStateLabel[ts.mocoState ?? ""] ?? "Moco"}${ts.mocoError ? ` – ${ts.mocoError}` : ""}`);
   }, "");
 }
@@ -2830,4 +2830,13 @@ export async function withdrawTimesheetAction(fd: FormData) {
     const { withdrawTimesheet } = await import("@/modules/timesheets/service");
     await withdrawTimesheet(actor, data.id ?? "");
   }, "Zurückgezogen. Du kannst das Timesheet jetzt neu hochladen.");
+}
+
+export async function unbookTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/timesheets"), async (actor) => {
+    const { unbookTimesheet } = await import("@/modules/timesheets/moco");
+    const ts = await unbookTimesheet(actor, data.id ?? "");
+    throw new PendingInfo(ts.mocoActivities.length ? `Nicht alles entfernt: ${ts.mocoError ?? ""}` : "Moco-Buchung entfernt. Jetzt lässt sich das Timesheet umhängen oder zurückziehen.");
+  }, "");
 }

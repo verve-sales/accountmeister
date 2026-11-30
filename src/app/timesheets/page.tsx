@@ -9,7 +9,7 @@ import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pen
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
+import { unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
 
@@ -34,7 +34,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const open = typeof q.pruefen === "string" ? q.pruefen : null;
   // e95: ein Upload für alle Einsätze – die Anwendung erkennt den Einsatz und fragt, wenn es nicht eindeutig ist
   const pending = q.zuordnen ? await pendingUpload(actor, q.zuordnen) : null;
-  const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !i.ts.billedAt && !i.ts.mocoActivities.length).map(async (i) => [i.ts!.id, await moveTargets(actor, i.ts!)] as const)));
+  const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !i.ts.billedAt).map(async (i) => [i.ts!.id, i.ts!.mocoActivities.length ? [] : await moveTargets(actor, i.ts!)] as const)));
   const missing = mine.items.filter((i) => !i.ts).length;
   return (
     <div className="space-y-6" style={{ maxWidth: 860 }}>
@@ -111,11 +111,14 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                 {(targets.get(ts.id) ?? []).length > 0 && (
                   <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
-                    <select name="engagementId" className="select" style={{ width: "auto" }} aria-label="Anderer Einsatz">{targets.get(ts.id)!.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                    <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz">{targets.get(ts.id)!.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
                     <button className="btn btn-secondary btn-small" type="submit">Diesem Einsatz zuordnen</button>
                   </form>
                 )}
-                <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>
+                {ts.mocoActivities.length > 0 ? (
+                  <><span className="muted text-xs">Schon in Moco gebucht – zuerst die Buchung entfernen, dann umhängen oder zurückziehen.</span>
+                  <form action={unbookTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Moco-Buchung entfernen</button></form></>
+                ) : <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>}
               </div>
             </details>
           )}

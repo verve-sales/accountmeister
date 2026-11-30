@@ -12,7 +12,8 @@ import type { ImportItem, ItemFlags } from "@/modules/moco/import";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { board, confirmTimesheet, uploadTimesheet, editedEntries } from "@/modules/timesheets/service";
-import { bookTimesheet, chooseTask, giveFeedback, listFeedback, setBookingMode, syncMocoHours } from "@/modules/timesheets/moco";
+import { bookTimesheet, chooseTask, giveFeedback, listFeedback, setBookingMode, syncMocoHours, unbookTimesheet } from "@/modules/timesheets/moco";
+import { withdrawTimesheet } from "@/modules/timesheets/service";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten.
@@ -85,6 +86,29 @@ describe("e93 Timesheets buchen Moco (Pilot)", () => {
     const again = await bookTimesheet(p.consultant, ts.id);
     expect(again.mocoState).toBe("GEBUCHT");
     expect(mine(p)).toHaveLength(3);
+  });
+
+  it("Hinweis auf falschen Einsatz: nicht automatisch buchen, Backoffice nach Prüfung", async () => {
+    const p = await make();
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id }, file("okt.txt", sheet("Ganz Anders (fiktiv)", "x")));
+    const ts = await confirmTimesheet(p.consultant, { id: up.ts.id });
+    expect(ts.mocoState).toBe("FEHLER");
+    expect(ts.mocoError).toMatch(/^Nicht gebucht:/);
+    expect(mine(p)).toHaveLength(0);
+    expect((await bookTimesheet(p.consultant, ts.id, { checked: true })).mocoState).toBe("FEHLER");
+    expect((await bookTimesheet(p.backoffice, ts.id, { checked: true })).mocoState).toBe("GEBUCHT");
+  });
+
+  it("falsch gebucht: Moco-Buchung entfernen, dann zurückziehen", async () => {
+    const p = await make();
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id }, file("okt.txt", sheet(p.name, "w")));
+    const ts = await confirmTimesheet(p.consultant, { id: up.ts.id });
+    expect(mine(p)).toHaveLength(3);
+    await expect(withdrawTimesheet(p.consultant, ts.id)).rejects.toThrow(/Moco gebucht/);
+    const u2 = await unbookTimesheet(p.consultant, ts.id);
+    expect(u2.mocoActivities).toHaveLength(0);
+    expect(mine(p)).toHaveLength(0);
+    await withdrawTimesheet(p.consultant, ts.id);
   });
 
   it("Tageswerte korrigieren bucht um", async () => {

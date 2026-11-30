@@ -72,7 +72,10 @@ async function setState(id: string, patch: Partial<typeof schema.timesheets.$inf
  * Bestätigen bleibt gültig. accept = Backoffice hat geprüft: die vorhandenen Moco-Einträge gelten, nichts buchen
  * (zusätzlich buchen gibt es bewusst nicht – das wäre doppelt).
  */
-export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: boolean } = {}, deps: Deps = {}): Promise<TimesheetRow> {
+/** Hinweise, bei denen das Timesheet womöglich zum falschen Einsatz gehört – dann wird nicht automatisch gebucht. */
+export const WRONG_PLACE = /außerhalb der Laufzeit|kommt im Timesheet nicht vor|Bestellnummer des Einsatzes/;
+
+export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: boolean; checked?: boolean } = {}, deps: Deps = {}): Promise<TimesheetRow> {
   const ts = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.id, id), eq(schema.timesheets.workspaceId, actor.workspaceId)) });
   if (!ts) throw new NotFoundError("Timesheet");
   const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
@@ -85,6 +88,9 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
 
   const confirmed = Number(ts.confirmedHours);
   if (!ts.entries.length) return fail("Keine Tageswerte – bitte Tage eintragen (Tageswerte korrigieren) oder in Moco von Hand buchen.");
+  // e95b: Stunden dürfen nie am falschen Projekt landen – bei Hinweisen auf einen falschen Einsatz bucht erst das Backoffice
+  const doubts = ts.checks.filter((c) => c.level === "warn" && WRONG_PLACE.test(c.text));
+  if (doubts.length && !(opts.checked && backoffice)) return fail(`Nicht gebucht: ${doubts.map((c) => c.text).join(" ")} Gehört das Timesheet zu einem anderen Einsatz, bitte umhängen; sonst bucht das Backoffice nach Prüfung.`);
   if (Math.abs(sumHours(ts.entries) - confirmed) > 0.01) return fail(`Die Tageswerte ergeben ${fmtHours(sumHours(ts.entries))} h, bestätigt sind ${fmtHours(confirmed)} h – bitte die Tageswerte korrigieren.`);
   const userId = await mocoUserOf(e);
   if (!userId) return fail("Die Person ist nicht mit Moco verknüpft (Moco-Import).");
@@ -250,4 +256,34 @@ export async function pilotOverview(actor: Actor, month = previousMonth()) {
     counts: { inPilot: booked.length, gebucht: byState("GEBUCHT"), vorhanden: byState("VORHANDEN"), konflikt: byState("KONFLIKT"), fehler: byState("FEHLER") + byState("VERALTET") + booked.filter((r) => r.status === "BESTAETIGT" && !r.mocoState).length, offen: booked.filter((r) => r.status !== "BESTAETIGT").length },
     problems: booked.filter((r) => r.status === "BESTAETIGT" && r.mocoState !== "GEBUCHT" && r.mocoState !== "VORHANDEN").map((r) => ({ id: r.id, title: engs.find((e) => e.id === r.engagementId)?.title ?? "?", engagementId: r.engagementId, error: r.mocoError ?? (r.mocoState === "VERALTET" ? "Neue Fassung noch nicht bestätigt – in Moco steht die alte." : "Vor dem Pilot bestätigt – noch nicht gebucht.") })),
   };
+}
+
+/**
+ * e95b: Eigene Moco-Buchung eines Timesheets entfernen (z. B. weil es am falschen Einsatz hing). Löscht nur die
+ * Einträge, die die Anwendung selbst angelegt hat; abgerechnete Einträge lehnt Moco ab – dann bleibt der Rest stehen.
+ */
+export async function unbookTimesheet(actor: Actor, id: string, deps: Deps = {}): Promise<TimesheetRow> {
+  const ts = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.id, id), eq(schema.timesheets.workspaceId, actor.workspaceId)) });
+  if (!ts) throw new NotFoundError("Timesheet");
+  const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
+  if (e.internalUserId !== actor.userId && !(await isBackoffice(actor))) throw new ForbiddenError("Das macht der Berater oder das Backoffice.");
+  if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – bitte zuerst die Abrechnung zurücknehmen.");
+  if (!ts.mocoActivities.length) return setState(ts.id, { mocoState: null, mocoError: null, mocoHours: null });
+  const userId = await mocoUserOf(e);
+  if (!userId) throw new ValidationError("Die Person ist nicht mit Moco verknüpft – die Einträge bitte in Moco löschen.");
+  if (!deps.client && !mocoWriteOn()) throw new ValidationError("Das Schreiben nach Moco ist ausgeschaltet – die Einträge bitte in Moco löschen.");
+  const client = deps.client ?? getMocoClient();
+  const left: typeof ts.mocoActivities = [];
+  let err = "";
+  for (const a of ts.mocoActivities) {
+    try {
+      await client.deleteActivity(a.id, userId);
+    } catch (x) {
+      left.push(a);
+      err = (x as Error).message;
+    }
+  }
+  await recordAudit(db, actor, "timesheet.moco_unbooked", "ENGAGEMENT", e.id, { monat: ts.month, entfernt: ts.mocoActivities.length - left.length, uebrig: left.length });
+  if (left.length) return setState(ts.id, { mocoActivities: left, mocoState: "FEHLER", mocoError: `${left.length} Einträge ließen sich nicht löschen (${err}) – bitte in Moco prüfen.` });
+  return setState(ts.id, { mocoActivities: [], mocoState: null, mocoError: null, mocoHours: null, mocoBookedAt: null });
 }

@@ -4,10 +4,10 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, canUseBoard, monthLabel, moveTargets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, canUseBoard, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { todayIso } from "@/modules/work/calendar";
-import { moveTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -41,6 +41,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   // e95: Bearbeiten in einer Detailkarte über der Tabelle (?offen=<Einsatz>) – die Zeilen bleiben schlank
   const openRow = q.offen ? b.rows.find((r) => r.engagementId === q.offen) ?? null : null;
   const targets = openRow?.ts && !openRow.ts.billedAt && !openRow.ts.mocoActivities.length ? await moveTargets(actor, openRow.ts) : [];
+  const strays = openRow ? await strayTimesheets(actor, openRow.engagementId, month) : [];
   const accounts = [...new Map(b.rows.map((r) => [r.accountId, { id: r.accountId, name: r.accountName, rule: r.rule }])).values()];
   return (
     <div className="space-y-6">
@@ -68,7 +69,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         ))}
       </nav>
 
-      {openRow && <Detail r={openRow} back={back} month={month} targets={targets} />}
+      {openRow && <Detail r={openRow} back={back} month={month} targets={targets} strays={strays} />}
 
       <section className="card">
         {rows.length === 0 ? <p className="empty">{b.rows.length ? "Nichts in diesem Filter." : `Im ${monthLabel(month)} lief kein Einsatz.`}</p> : (
@@ -144,7 +145,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
 }
 
 /** e95: Alles zum Bearbeiten eines Einsatzes im Monat an einer Stelle – statt in der Tabellenzeile. */
-function Detail({ r, back, month, targets }: { r: BoardRow; back: string; month: string; targets: { id: string; label: string }[] }) {
+function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string; month: string; targets: { id: string; label: string }[]; strays: Awaited<ReturnType<typeof strayTimesheets>> }) {
   const ts = r.ts;
   const warns = ts?.checks.filter((c) => c.level === "warn") ?? [];
   const infos = ts?.checks.filter((c) => c.level === "info") ?? [];
@@ -199,17 +200,37 @@ function Detail({ r, back, month, targets }: { r: BoardRow; back: string; month:
               <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Hochladen</PendingButton>
             </form>
           )}
+          {ts && ts.billedAt && <p className="muted text-xs">Abgerechnet – umhängen oder zurückziehen geht erst, wenn das Häkchen „{r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"}“ zurückgenommen ist (Klick darauf).</p>}
+          {ts && !ts.billedAt && ts.mocoActivities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="muted text-xs">In Moco gebucht ({ts.mocoActivities.length} Tage) – zum Umhängen oder Zurückziehen zuerst die Buchung entfernen.</span>
+              <form action={unbookTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Moco-Buchung entfernen</button></form>
+            </div>
+          )}
           {ts && !ts.billedAt && !ts.mocoActivities.length && (
             <div className="flex flex-wrap items-center gap-2">
               {targets.length > 0 && (
                 <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
-                  <select name="engagementId" className="select" style={{ width: "auto" }} aria-label="Anderer Einsatz">{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                  <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz">{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
                   <button className="btn btn-secondary btn-small" type="submit">Anderem Einsatz zuordnen</button>
                 </form>
               )}
               <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>
             </div>
+          )}
+          {strays.length > 0 && (
+            <div className="callout" data-tone="warn"><div className="space-y-1">
+              <strong>Timesheet von {short(r.person)} an einem anderen Einsatz in {monthLabel(month)}:</strong>
+              {strays.map((x) => (
+                <div key={x.ts.id} className="flex flex-wrap items-center gap-2">
+                  <span>{x.label} · {x.ts.fileName} · {statusLabel[x.ts.status] ?? x.ts.status}</span>
+                  {x.movable ? (
+                    <form action={moveTimesheetAction}><input type="hidden" name="id" value={x.ts.id} /><input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Hierher holen</button></form>
+                  ) : <Link href={`${close}${close.includes("?") ? "&" : "?"}offen=${x.ts.engagementId}#detail`} className="link text-xs">dort öffnen (abgerechnet oder in Moco gebucht)</Link>}
+                </div>
+              ))}
+            </div></div>
           )}
           <form action={timesheetSettingAction} className="flex items-center gap-2" data-inline>
             <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={here} />
@@ -244,6 +265,7 @@ function MocoCell({ r, back }: { r: BoardRow; back: string }) {
       ) : ts && r.booking && r.status === "BESTAETIGT" && ts.mocoState !== "GEBUCHT" && ts.mocoState !== "VORHANDEN" ? (
         <div className="flex flex-wrap gap-1">
           <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><PendingButton className="btn btn-secondary btn-small" busy="…">{ts.mocoState ? "erneut buchen" : "in Moco buchen"}</PendingButton></form>
+          {ts.mocoState === "FEHLER" && (ts.mocoError ?? "").startsWith("Nicht gebucht:") && <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="checked" value="1" /><PendingButton className="btn btn-secondary btn-small" busy="…">Geprüft – trotzdem buchen</PendingButton></form>}
           {ts.mocoState === "KONFLIKT" && <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="accept" value="1" /><PendingButton className="btn btn-secondary btn-small" busy="…">Moco-Stand gilt</PendingButton></form>}
         </div>
       ) : null}

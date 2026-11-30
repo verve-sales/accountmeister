@@ -7,7 +7,7 @@ import { ensureBackofficeTeam } from "@/modules/conversion/profile";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { parseTimesheetText } from "@/modules/timesheets/parse";
-import { assignPending, markTimesheet, confirmTimesheet, moveTimesheet, scoreEngagement, uploadAndMatch, withdrawTimesheet } from "@/modules/timesheets/service";
+import { assignPending, markTimesheet, confirmTimesheet, moveTargets, moveTimesheet, scoreEngagement, strayTimesheets, uploadAndMatch, uploadTimesheet, withdrawTimesheet } from "@/modules/timesheets/service";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten.
@@ -81,5 +81,22 @@ describe("e95 Timesheet dem richtigen Einsatz zuordnen", () => {
     await markTimesheet(x.bo, { id: moved.id, what: "BILLED" });
     await expect(moveTimesheet(x.bo, { id: moved.id, engagementId: x.a })).rejects.toBeInstanceOf(ValidationError);
     await expect(withdrawTimesheet(x.me, moved.id)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("beim falschen Kollegen hochgeladen: an der richtigen Zeile sichtbar und „hierher holen“", async () => {
+    const x = await setup();
+    const y = await setup();
+    // Backoffice-Person lädt das Timesheet von x versehentlich bei y hoch
+    const wrong = await uploadTimesheet(x.bo, { engagementId: y.a }, file("x.txt", sheet(x.name, "beim falschen Kollegen")));
+    expect((await moveTargets(x.bo, wrong.ts)).some((t) => t.id === x.a)).toBe(true);
+    expect((await moveTargets(y.me, wrong.ts)).some((t) => t.id === x.a)).toBe(false);
+    // von der richtigen Zeile aus: nur wenn x selbst hochgeladen hat oder es an x' Einsatz hängt – hier sieht es das Backoffice über moveTargets
+    const moved = await moveTimesheet(x.bo, { id: wrong.ts.id, engagementId: x.a });
+    expect(moved.engagementId).toBe(x.a);
+    expect(moved.checks.map((c) => c.text).join(" ")).not.toContain("kommt im Timesheet nicht vor");
+    // eigener Upload am falschen eigenen Einsatz → an der richtigen Zeile als „anderer Einsatz“ sichtbar
+    const own = await uploadTimesheet(x.me, { engagementId: x.b }, file("x2.txt", sheet(x.name, "zweites")));
+    const strays = await strayTimesheets(x.bo, x.a, "2026-10");
+    expect(strays.map((s) => s.ts.id)).toContain(own.ts.id);
   });
 });

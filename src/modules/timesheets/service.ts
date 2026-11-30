@@ -624,11 +624,49 @@ export async function withdrawTimesheet(actor: Actor, id: string): Promise<{ mon
   return { month: ts.month, engagementId: e.id };
 }
 
-/** Einsätze, auf die ein Timesheet umgehängt werden kann (gleiche Person, Monat). */
+/**
+ * Einsätze, auf die ein Timesheet umgehängt werden kann: zuerst die derselben Person; das Backoffice darf auf jeden
+ * Einsatz des Monats umhängen (z. B. wenn es bei der falschen Person gelandet ist).
+ */
 export async function moveTargets(actor: Actor, ts: { engagementId: string; month: string }) {
   const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) });
   if (!e) return [];
-  const same = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), e.internalUserId ? eq(schema.engagements.internalUserId, e.internalUserId) : eq(schema.engagements.freelancerId, e.freelancerId ?? "-")) })).filter((x) => x.id !== e.id && activeIn(x, ts.month));
-  const accs = same.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, same.map((x) => x.accountId)), columns: { id: true, name: true } }) : [];
-  return same.map((x) => ({ id: x.id, label: `${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}` }));
+  const backoffice = await isBackoffice(actor);
+  const all = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((x) => x.id !== e.id && activeIn(x, ts.month));
+  const samePerson = (x: typeof e) => (e.internalUserId ? x.internalUserId === e.internalUserId : !!e.freelancerId && x.freelancerId === e.freelancerId);
+  const mine = (x: typeof e) => x.internalUserId === actor.userId;
+  const pool = all.filter((x) => backoffice || samePerson(x) || mine(x));
+  const [accs, users, fls] = await Promise.all([
+    pool.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(pool.map((x) => x.accountId))]), columns: { id: true, name: true } }) : [],
+    pool.length ? db.query.users.findMany({ where: inArray(schema.users.id, [...new Set(pool.map((x) => x.internalUserId).filter((y): y is string => !!y)), "-"]), columns: { id: true, displayName: true } }) : [],
+    pool.length ? db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(pool.map((x) => x.freelancerId).filter((y): y is string => !!y)), "-"]), columns: { id: true, displayName: true } }) : [],
+  ]);
+  const who = (x: typeof e) => (x.internalUserId ? users.find((u) => u.id === x.internalUserId)?.displayName : fls.find((f) => f.id === x.freelancerId)?.displayName) ?? "?";
+  return pool
+    .map((x) => ({ id: x.id, label: `${who(x)} · ${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}`, rank: samePerson(x) ? 0 : mine(x) ? 1 : 2 }))
+    .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "de"))
+    .map(({ id, label }) => ({ id, label }));
+}
+
+/**
+ * e95b: Timesheets dieser Person (oder von ihr hochgeladen), die im Monat an einem anderen Einsatz hängen – damit man
+ * sie von der richtigen Zeile aus „hierher holen“ kann.
+ */
+export async function strayTimesheets(actor: Actor, engagementId: string, month: string) {
+  const e = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, engagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
+  if (!e) return [];
+  const rows = await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, actor.workspaceId), eq(schema.timesheets.month, month)) });
+  if (!rows.length) return [];
+  const engs = await db.query.engagements.findMany({ where: inArray(schema.engagements.id, [...new Set(rows.map((r) => r.engagementId))]) });
+  const accs = await db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(engs.map((x) => x.accountId))]), columns: { id: true, name: true } });
+  return rows
+    .filter((r) => r.engagementId !== e.id)
+    .filter((r) => {
+      const x = engs.find((y) => y.id === r.engagementId);
+      return !!x && ((e.internalUserId && (x.internalUserId === e.internalUserId || r.uploadedBy === e.internalUserId)) || (e.freelancerId && x.freelancerId === e.freelancerId));
+    })
+    .map((r) => {
+      const x = engs.find((y) => y.id === r.engagementId)!;
+      return { ts: r, label: `${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}`, movable: !r.billedAt && !r.mocoActivities.length };
+    });
 }
