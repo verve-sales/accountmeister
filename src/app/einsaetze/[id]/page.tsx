@@ -1,6 +1,6 @@
 import { titleWithoutPerson } from "@/lib/labels";
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -24,7 +24,7 @@ import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { listHints } from "@/modules/moco/sync";
 import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { approachLabel, approachValues, loadRenewalContacts } from "@/modules/engagements/contacts";
-import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction, signalRenewalAction } from "../../actions";
+import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction, signalRenewalAction, cleanupCloseOverdueAction } from "../../actions";
 import { contractDefaults } from "@/modules/conversion/contractService";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
@@ -93,7 +93,15 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const personName = e.freelancerName.replace(/ \(intern\)$/, "");
   const today = new Date().toISOString().slice(0, 10);
   const firstMissing = e.procurement.required.find((r) => !r.ok) ?? null;
-  const vertrag = e.procurement.complete === true ? "vollständig" : e.procurementException ? `Ausnahme: ${e.procurementException}` : e.procurement.complete === false ? `unvollständig (${e.procurement.required.filter((r) => r.ok).length}/${e.procurement.required.length})` : "kein freigegebenes Beschaffungsprofil – Stand unbestimmt";
+  // e105: ohne Beschaffungsprofil, aber mit Bestellung ist die Vertragslage klar genug – kein Warnhinweis
+  const orderBacked = !!e.orderReference || !!(await db.query.orderCases.findFirst({ where: and(eq(schema.orderCases.engagementId, e.id), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { id: true } }));
+  const procOk = e.procurement.complete === true || (!e.procurement.profile && orderBacked);
+  const vertrag = e.procurement.complete === true ? "vollständig" : e.procurementException ? `Ausnahme: ${e.procurementException}` : e.procurement.complete === false ? `unvollständig (${e.procurement.required.filter((r) => r.ok).length}/${e.procurement.required.length})` : orderBacked ? "Bestellung liegt vor" : "kein freigegebenes Beschaffungsprofil – Stand unbestimmt";
+  // e105 (Etappe B): offene Punkte aus der einen Ableitung des Strangs
+  const { pointsForEngagement } = await import("@/modules/strands/state");
+  const derived = await pointsForEngagement(actor.workspaceId, e.id);
+  const { canClean } = await import("@/modules/cleanup/service");
+  const mayClose = canClean(actor);
   const setupDefault = (await loadRenewalContacts([{ ...e, renewalContactPersonId: null, orderContactPersonId: null, renewalApproach: null }])).get(e.id)!;
   const canContacts = (a.manage || a.care) && !final;
   const cd = e.freelancerId && (a.manage || a.care) && !final ? await contractDefaults(actor, e.id).catch(() => null) : null;
@@ -213,14 +221,35 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
       </div>
       <Feedback params={sp} />
 
+      {/* e105 (Etappe B): offene Punkte aus dem Strang – jeder mit seiner Schnellaktion */}
+      {(derived.points.length > 0 || derived.successor) && (
+        <section className="card" id="offen" style={{ borderLeft: derived.points.some((p) => p.overdue) ? "4px solid var(--danger)" : derived.points.length ? "4px solid #b7791f" : "4px solid #2e7d6b" }}>
+          <h2 className="font-semibold mb-1">{derived.points.length ? `Offen (${derived.points.length})` : "Alles geklärt"}</h2>
+          {derived.successor && <p className="text-sm mb-1">Folgeabschnitt: <strong>{derived.successor.label}</strong> <span className="muted">{derived.successor.start ? fmtDate(derived.successor.start) : "?"} – {derived.successor.end ? fmtDate(derived.successor.end) : "offen"}</span></p>}
+          <ul className="space-y-2">
+            {derived.points.map((p) => (
+              <li key={p.key} className="flex flex-wrap items-center gap-2 text-sm">
+                <span style={{ color: p.overdue ? "var(--danger)" : undefined, fontWeight: 600 }}>{p.title}</span>
+                {p.detail && <span className="muted">· {p.detail}</span>}
+                {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-small" type="submit">Kunde will verlängern</button></form>}
+                {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
+                {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
+                {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
+                {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length || null }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
       <TabPanel tab="ueberblick" initial={initialTab}>
       {/* Überblick */}
       <section className="card" id="stammdaten">
         <dl className="text-sm grid sm:grid-cols-3 gap-x-6 gap-y-2">
           <div><dt className="muted">Verantwortlicher BD</dt><dd>{e.bdName}</dd></div>
-          <div><dt className="muted">Vertragslage</dt><dd style={e.procurement.complete === true ? undefined : { color: "#b7791f" }}>{vertrag}</dd></div>
-          <div><dt className="muted">Verlängerung</dt><dd>{openRenewal ? `${renewalStatusLabel[openRenewal.status]} (Auslöser ${fmtDate(openRenewal.triggerDate)})` : e.pingDate ? `Klärung ab ${fmtDate(e.pingDate)}` : "kein Ende hinterlegt"}{openRenewal?.offerNumber || openRenewal?.offerLink ? <> · Angebot {openRenewal.offerLink ? <a href={openRenewal.offerLink} target="_blank" rel="noreferrer">{openRenewal.offerNumber ?? "öffnen"}</a> : openRenewal.offerNumber}</> : null}</dd></div>
+          <div><dt className="muted">Vertragslage</dt><dd style={procOk ? undefined : { color: "#b7791f" }}>{vertrag}</dd></div>
+          <div><dt className="muted">Verlängerung</dt><dd>{derived.successor && derived.successor.kind !== "ANGEBOT" ? `Folgeabschnitt ab ${derived.successor.start ? fmtDate(derived.successor.start) : "?"} – nichts zu klären` : openRenewal ? `${renewalStatusLabel[openRenewal.status]} (Auslöser ${fmtDate(openRenewal.triggerDate)})` : e.pingDate ? `Klärung ab ${fmtDate(e.pingDate)}` : "kein Ende hinterlegt"}{openRenewal?.offerNumber || openRenewal?.offerLink ? <> · Angebot {openRenewal.offerLink ? <a href={openRenewal.offerLink} target="_blank" rel="noreferrer">{openRenewal.offerNumber ?? "öffnen"}</a> : openRenewal.offerNumber}</> : null}</dd></div>
           <div><dt className="muted">Kündigungs-/Optionsfrist</dt><dd>{e.renewalDeadline ? `${fmtDate(e.renewalDeadline)}${e.noticeNote ? ` – ${e.noticeNote}` : ""}` : "unbekannt – bitte klären"}</dd></div>
           <div><dt className="muted">Auftrag/Bestellung (Chance)</dt><dd>{e.orderId ? (d.orders.find((o) => o.id === e.orderId)?.orderReference ?? "verknüpft") : "nicht verknüpft"}</dd></div>
           <div><dt className="muted">Externe Referenz (z. B. Moco)</dt><dd>{e.externalRef ? (/^https?:\/\//.test(e.externalRef) ? <a href={e.externalRef} target="_blank" rel="noreferrer">{e.externalRef}</a> : e.externalRef) : "keine – Stundenzettel laufen in Moco"}</dd></div>
@@ -269,7 +298,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
             {e.status === "ENDET" && <Btn id={id} version={e.version} back={back} status="AKTIV" label="Doch weiter (aktiv)" secondary />}
             {!["ENDET"].includes(e.status) && <Btn id={id} version={e.version} back={back} status="ABGEBROCHEN" label="Abbrechen" secondary fields={<input name="reason" className="input" placeholder="Grund (optional)" />} />}
           </div>
-          {e.procurement.complete !== true && !e.procurementException && ["VORBEREITUNG", "GEPLANT"].includes(e.status) && (
+          {!procOk && !e.procurementException && ["VORBEREITUNG", "GEPLANT"].includes(e.status) && (
             <p className="text-xs" style={{ color: "#b7791f" }}>
               Hinweis: Vertragslage {e.procurement.profile ? `unvollständig – es fehlt laut Beschaffungsprofil: ${e.procurement.required.filter((r) => !r.ok).map((r) => `${docSideLabel[r.side]} ${docTypeLabel[r.docType]}`).join(", ")}` : "unbestimmt (kein freigegebenes Beschaffungsprofil am Kunden)"}. Das blockiert den Status nicht – es bleibt als Hinweis sichtbar, bis die Unterlagen nachgetragen sind (Typ einer vorhandenen Unterlage unten korrigierbar).
             </p>

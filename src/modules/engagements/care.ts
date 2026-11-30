@@ -765,11 +765,17 @@ export async function listRenewalCards(actor: Actor): Promise<RenewalCard[]> {
   const { loadRenewalContacts } = await import("./contacts");
   const contacts = await loadRenewalContacts(engs);
   const succ = await successorsFor(engs);
+  // e105 (Etappe B): eine Karte nur, wenn die Ableitung des Strangs für diesen Einsatz eine Folge offen hat
+  const { strandStates } = await import("@/modules/strands/state");
+  const derived = await strandStates(actor.workspaceId, t);
+  // Folgeabschnitt bestellt oder als Einsatz da → nichts mehr zu klären (ein bloßes Folgeangebot zählt noch nicht)
+  const hasFollowUp = (id: string) => { const st = derived.byEngagement.get(id); return !st || st.currentId !== id || !st.successor || st.successor.kind === "ANGEBOT"; };
   const out: RenewalCard[] = [];
   for (const d of open) {
     const e = en.get(d.engagementId);
     if (!e || !["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) continue;
     if (succ.has(e.id)) continue; // e102: Folgeeinsatz vorhanden
+    if (!hasFollowUp(e.id)) continue;
     const a = await engagementAccess(actor, e);
     if (!a) continue;
     const inDecision = !["ZU_KLAEREN", "MOEGLICH"].includes(d.status) && !!d.proposedTo;

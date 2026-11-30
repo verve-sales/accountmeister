@@ -157,14 +157,18 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   // Aufgaben: was Sales Operations und Backoffice jetzt tun müssen – nach Fälligkeit
   const tasks: AsgTask[] = [];
   const live = engagements.filter((e) => e.state !== "BEENDET");
+  // e105 (Etappe B): Folge, Ende und Bestellnummer kommen aus der einen Ableitung des Strangs
+  const { strandStates } = await import("@/modules/strands/state");
+  const derived = await strandStates(ws, today);
   for (const e of live) {
     const href = `/einsaetze/${e.id}`;
     const base = { person: e.person, accountName: e.accountName };
-    if (e.state === "UEBERSCHRITTEN") tasks.push({ key: `ende:${e.id}`, engagementId: e.id, kind: "ENDE", title: "Ende überschritten – abschließen oder verlängern", detail: `Ende war ${de(e.end)}`, ...base, due: e.end, overdue: true, href });
-    else if ((e.state === "DRINGEND" || e.state === "ENDET_BALD") && e.status !== "ENDET" && !e.renewalClosed) tasks.push({ key: `ren:${e.id}`, engagementId: e.id, kind: "VERLAENGERUNG", title: e.renewalStatus === "MOEGLICH" ? `Verlängerung möglich${e.renewalTo ? ` bis ${de(e.renewalTo)}` : ""} – BD klärt` : e.renewalStatus === "ZU_KLAEREN" || !e.renewalStatus ? "Verlängerung klären" : "Verlängerung nachhalten", detail: `endet in ${e.daysToEnd} Tagen`, ...base, due: e.end, overdue: e.state === "DRINGEND", href: `${href}#verlaengerung` });
-    else if (e.state === "VERLAENGERUNG") tasks.push({ key: `ren:${e.id}`, kind: "VERLAENGERUNG", title: `Verlängerung bis ${de(e.renewalTo)} umsetzen (Angebot, Bestellung, Vertrag)`, detail: e.offerNumber ? `Angebot ${e.offerNumber}` : "noch kein Angebot – im AM erzeugen oder aus SharePoint übernehmen", ...base, due: e.end, overdue: (e.daysToEnd ?? 99) <= EXPIRY_URGENT_DAYS, href: `${href}#verlaengerung` });
+    for (const p of derived.byEngagement.get(e.id)?.points.filter((x) => x.engagementId === e.id) ?? []) {
+      if (p.kind === "ENDE") tasks.push({ key: p.key, engagementId: e.id, kind: "ENDE", title: p.title, detail: p.detail, ...base, due: p.due, overdue: true, href });
+      else if (p.kind === "FOLGE" || p.kind === "NACHHALTEN") tasks.push({ key: p.key, engagementId: e.id, kind: "VERLAENGERUNG", title: p.title, detail: p.title.endsWith("umsetzen (Angebot, Bestellung, Vertrag)") ? (e.offerNumber ? `Angebot ${e.offerNumber}` : "noch kein Angebot – im AM erzeugen oder aus SharePoint übernehmen") : p.detail, ...base, due: p.due, overdue: p.overdue, href: `${href}#verlaengerung` });
+      else if (p.kind === "BESTELLNUMMER") tasks.push({ key: p.key, engagementId: e.id, kind: "BESTELLUNG", title: p.title, detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
+    }
     if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
-      if (!e.orderReference) tasks.push({ key: `po:${e.id}`, kind: "BESTELLUNG", title: "Bestellnummer fehlt", detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
       if (e.kind === "FREELANCER" && e.contract !== "UNTERSCHRIEBEN") tasks.push({ key: `fv:${e.id}`, kind: "VERTRAG", title: e.contract === "VERSENDET" ? "Freelancer-Vertrag: Unterschrift fehlt" : e.contract === "ENTWURF" ? "Freelancer-Vertrag versenden" : "Freelancer-Vertrag erzeugen", detail: e.contract ? `Stand: ${e.contract.toLowerCase()}` : "noch keine Unterlage", ...base, due: null, overdue: false, href: `${href}#vertraege` });
     }
     if (e.nextCheckin && e.nextCheckin.overdue && e.nextCheckin.side === "FREELANCER") tasks.push({ key: `ci:${e.nextCheckin.id}`, kind: "CHECKIN", title: "Freelancer-Check-in überfällig", detail: `zuständig ${e.nextCheckin.owner}`, ...base, due: e.nextCheckin.due, overdue: true, href: "/assignments/checkins" });

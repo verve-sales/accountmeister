@@ -18,6 +18,15 @@ export type HelpSection = {
 
 export const HELP_SECTIONS: HelpSection[] = [
   {
+    id: "straenge",
+    title: "Stränge und offene Punkte – woher Aufgaben zu Einsätzen kommen",
+    where: "Einsatzakte → Kasten „Offen“ · Einsätze → Aufgaben · Operations → Stränge",
+    keywords: ["strang", "straenge", "offen", "offene punkte", "aufgabe", "verlaengerung klaeren", "folge", "folgeabschnitt", "bestellnummer fehlt", "ende ueberschritten", "konzern", "nachhalten", "wird nicht verlaengert"],
+    body: `Alles, was eine Person (intern oder Freelancer) bei einem Kunden bzw. dessen Konzern tut, ist ein Strang: Vormerkung, Vorstellung, Bestellungen, Einsätze. Aufgaben zu Einsätzen entstehen an EINER Stelle aus dem Strang und verschwinden, sobald der Strang sie nicht mehr hergibt – nichts muss getrennt „erledigt“ werden.
+Regeln: (1) Verlängerung klären – der laufende Einsatz endet in höchstens 8 Wochen, es gibt keinen Folgeabschnitt (Einsatz, Bestellung, Angebot) und niemand hat „wird nicht verlängert“ gesagt; ist eine Verlängerung vereinbart, heißt der Punkt „umsetzen“. (2) Folgeangebot nachhalten – ein Angebot für die Zeit danach ist verschickt, aber noch nicht bestellt. (3) Ende überschritten – das Ende ist vorbei und es gibt keinen Folgeabschnitt. (4) Bestellnummer fehlt – ein laufender oder geplanter Einsatz hat keine Bestellnummer, auch nicht über seine Bestellung.
+Jeder Punkt hat seine Schnellaktion direkt daneben (Kunde will verlängern, Möglich, Wird nicht verlängert, Abschließen, Bestellnummer eintragen) – in der Einsatzakte oben im Kasten „Offen“ und in der Aufgabenliste der Einsätze. Eine Bestellung zählt auch ohne Beschaffungsprofil am Kunden als geklärte Vertragslage. Konzerne setzt du am Kunden („Konzern: gehört zu …“); die Überführung des Bestands steuern Geschäftsführung, Sales Operations und Verwaltung unter Operations → Stränge.`,
+  },
+  {
     id: "auftragseingang",
     title: "Angebot & Bestellung hochladen – daraus entsteht alles Weitere",
     where: "Einsätze → Angebot & Bestellung",
