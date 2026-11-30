@@ -37,6 +37,8 @@ export function lanes(rows: Pick<AsgEngagement, "id" | "start" | "end" | "renewa
 }
 const laneOf = (rows: AsgEngagement[], e: AsgEngagement) => lanes(rows).get(e.id) ?? 0;
 const laneCount = (rows: AsgEngagement[]) => (rows.length ? Math.max(...lanes(rows).values()) + 1 : 0);
+/** Zeilenhöhe: Einsatzspuren (mit Platz für Check-in-Punkte) plus je Chance eine schmale Spur. */
+const rowHeight = (p: { rows: AsgEngagement[]; opps: unknown[] }) => Math.max(2.1, 0.7 + laneCount(p.rows) * LANE + p.opps.length * 1.45);
 const MONTHS = ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
 /** Zeitleiste wie in einer Ressourcenplanung: je Person eine Zeile, je Einsatz ein Balken; Farbe = Stand. */
@@ -68,9 +70,10 @@ export function AsgTimeline({ engagements, opportunities = [], today, monthsBack
         <div className="tl-months">{months.map((m) => <span key={m.left} style={{ left: `${m.left}%` }}>{m.label}</span>)}</div>
       </div>
       {persons.map((p) => (
-        <div className="tl-row" key={p.id} role="row" style={{ minHeight: `${0.7 + laneCount(p.rows) * LANE + p.opps.length * 1.45}rem` }}>
-          <div className="tl-name" role="rowheader" title={p.name}><strong>{p.name}</strong>{p.id === "open" ? <span className="muted"> · Chancen</span> : p.kind === "INTERN" ? <span className="muted"> · intern</span> : null}</div>
-          <div className="tl-track">
+        <div className="tl-row" key={p.id} role="row" style={{ minHeight: `${rowHeight(p)}rem`, alignItems: "start" }}>
+          <div className="tl-name" role="rowheader" title={p.name} style={{ paddingTop: ".45rem" }}><strong>{p.name}</strong>{p.id === "open" ? <span className="muted"> · Chancen</span> : p.kind === "INTERN" ? <span className="muted"> · intern</span> : null}</div>
+          {/* e99: die Spur wächst mit – sonst rutschen gestapelte Balken in die Zeile darunter */}
+          <div className="tl-track" style={{ height: `${rowHeight(p)}rem` }}>
             {months.map((m) => <span key={m.left} className="tl-grid" style={{ left: `${m.left}%` }} />)}
             <span className="tl-today" style={{ left: `${pos(today)}%` }} title="heute" />
             {p.rows.map((e) => {
