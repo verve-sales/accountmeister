@@ -5,11 +5,11 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { todayIso } from "@/modules/work/calendar";
-import { canUseBoard, loadTsSettings, monthLabel, myTimesheets, previousMonth, statusLabel, type TimesheetRow } from "@/modules/timesheets/service";
+import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pendingUpload, previousMonth, statusLabel, type TimesheetRow } from "@/modules/timesheets/service";
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { bookTimesheetAction, confirmTimesheetAction, timesheetFeedbackAction, uploadTimesheetAction } from "../actions";
+import { assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
 
@@ -32,6 +32,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const next = shift(mine.month, 1);
   const back = `/timesheets?monat=${mine.month}`;
   const open = typeof q.pruefen === "string" ? q.pruefen : null;
+  // e95: ein Upload für alle Einsätze – die Anwendung erkennt den Einsatz und fragt, wenn es nicht eindeutig ist
+  const pending = q.zuordnen ? await pendingUpload(actor, q.zuordnen) : null;
+  const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !i.ts.billedAt && !i.ts.mocoActivities.length).map(async (i) => [i.ts!.id, await moveTargets(actor, i.ts!)] as const)));
+  const missing = mine.items.filter((i) => !i.ts).length;
   return (
     <div className="space-y-6" style={{ maxWidth: 860 }}>
       <div className="flex flex-wrap items-baseline gap-3">
@@ -48,6 +52,34 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         <div className="callout" data-tone="warn"><div><strong>{settings.moco.mode === "PILOT" ? "Du bist im Pilot:" : "Neu:"}</strong> Nach dem Bestätigen bucht die Anwendung deine Stunden je Tag direkt in Moco. Bitte für diese Einsätze nicht mehr zusätzlich über den Langdock-Assistenten oder von Hand buchen. Stimmt etwas nicht, korrigiere die Tageswerte oder schreib eine kurze Rückmeldung – jede hilft.</div></div>
       )}
 
+      {pending && (
+        <section className="card" id="zuordnen" style={{ borderLeft: "4px solid var(--accent)" }}>
+          <h2 className="font-semibold">Zu welchem Einsatz gehört „{pending.fileName}“?</h2>
+          <p className="muted text-sm">Die Anwendung konnte es nicht eindeutig zuordnen. Oben steht, was am besten passt – mit dem Grund.</p>
+          <form action={assignPendingTimesheetAction} className="mt-2 space-y-2 text-sm">
+            <input type="hidden" name="pendingId" value={pending.id} /><input type="hidden" name="back" value={back} />
+            {pending.candidates.map((c, i) => (
+              <label key={c.engagementId} className="flex items-start gap-2">
+                <input type="radio" name="engagementId" value={c.engagementId} defaultChecked={i === 0} required />
+                <span><strong>{c.label}</strong>{c.reasons.length ? <span className="muted"> · {c.reasons.join(", ")}</span> : <span className="muted"> · keine Übereinstimmung im Text</span>}</span>
+              </label>
+            ))}
+            <PendingButton className="btn btn-primary btn-small" busy="Lese …">Zuordnen und lesen</PendingButton>
+          </form>
+        </section>
+      )}
+      {mine.items.length > 0 && !pending && (
+        <section className="card">
+          <form action={uploadMatchTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="month" value={mine.month} /><input type="hidden" name="back" value={back} />
+            <strong className="text-sm">{missing ? `Timesheet hochladen (${missing} von ${mine.items.length} fehlen)` : "Weiteres Timesheet hochladen"}</strong>
+            <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label="Timesheet" />
+            <PendingButton className="btn btn-primary btn-small" busy="Lese …">Hochladen und lesen</PendingButton>
+          </form>
+          {mine.items.length > 1 && <p className="muted text-xs mt-2">Die Anwendung erkennt den Einsatz an Bestellnummer, Kunde, Projektbegriffen und Laufzeit. Ist es nicht eindeutig, fragt sie nach.</p>}
+        </section>
+      )}
+
       {mine.items.length === 0 ? (
         <section className="card"><p className="empty">Für {monthLabel(mine.month)} ist dir kein Einsatz zugeordnet. Stimmt das nicht, bitte dem Backoffice Bescheid geben – die Zuordnung kommt aus dem Einsatz.</p></section>
       ) : mine.items.map(({ engagement: e, ts }) => (
@@ -57,18 +89,36 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
             <span className="status ml-auto" data-tone={ts?.status === "BESTAETIGT" ? "ok" : "warn"}>{statusLabel[ts?.status ?? "ERWARTET"]}</span>
           </div>
           {ts && <Reading ts={ts} back={back} open={open === ts.id || ts.status !== "BESTAETIGT"} booking={books(ts)} />}
-          {(!ts || ts.status !== "BESTAETIGT" || open === `neu-${e.id}`) && !ts?.billedAt ? (
+          {!ts ? (
+            <p className="muted text-sm mt-2">Noch kein Timesheet{e.orderReference ? ` · Bestellnummer ${e.orderReference}` : ""}.</p>
+          ) : (ts.status !== "BESTAETIGT" || open === `neu-${e.id}`) && !ts.billedAt ? (
             <form action={uploadTimesheetAction} encType="multipart/form-data" className="mt-3 flex flex-wrap items-center gap-3">
               <input type="hidden" name="engagementId" value={e.id} />
               <input type="hidden" name="month" value={mine.month} />
               <input type="hidden" name="back" value={back} />
-              {ts?.status === "BESTAETIGT" && <input type="hidden" name="replace" value="1" />}
-              <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label={`Timesheet ${e.accountName}`} />
-              <PendingButton className="btn btn-primary btn-small" busy="Lese …">{ts ? "Neue Fassung hochladen" : "Hochladen und lesen"}</PendingButton>
+              {ts.status === "BESTAETIGT" && <input type="hidden" name="replace" value="1" />}
+              <span className="muted text-sm">Korrigierte Fassung für diesen Einsatz:</span>
+              <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label={`Neue Fassung ${e.accountName}`} />
+              <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Neue Fassung hochladen</PendingButton>
             </form>
-          ) : ts?.status === "BESTAETIGT" && !ts.billedAt ? (
+          ) : ts.status === "BESTAETIGT" && !ts.billedAt ? (
             <p className="text-sm mt-2"><Link href={`/timesheets?monat=${mine.month}&pruefen=neu-${e.id}#ts-${ts.id}`} className="link">Korrigierte Fassung hochladen</Link></p>
           ) : null}
+          {ts && targets.has(ts.id) && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer muted">Falscher Einsatz?</summary>
+              <div className="flex flex-wrap items-center gap-3 mt-2">
+                {(targets.get(ts.id) ?? []).length > 0 && (
+                  <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
+                    <select name="engagementId" className="select" style={{ width: "auto" }} aria-label="Anderer Einsatz">{targets.get(ts.id)!.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                    <button className="btn btn-secondary btn-small" type="submit">Diesem Einsatz zuordnen</button>
+                  </form>
+                )}
+                <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>
+              </div>
+            </details>
+          )}
         </section>
       ))}
       <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>

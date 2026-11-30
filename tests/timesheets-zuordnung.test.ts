@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db/client";
+import { ValidationError } from "@/lib/errors";
+import { loadActor } from "@/modules/identity/actor";
+import { ensureBackofficeTeam } from "@/modules/conversion/profile";
+import { createOpportunity } from "@/modules/opportunities/service";
+import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
+import { parseTimesheetText } from "@/modules/timesheets/parse";
+import { assignPending, markTimesheet, confirmTimesheet, moveTimesheet, scoreEngagement, uploadAndMatch, withdrawTimesheet } from "@/modules/timesheets/service";
+import { actorFor, ensureSeed } from "./helpers";
+
+// Nur fiktive Daten.
+const u = () => Math.random().toString(36).slice(2, 8);
+const file = (name: string, text: string) => {
+  const buf = Buffer.from(text, "utf8");
+  return { name, type: "text/plain", size: buf.length, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
+};
+const sheet = (name: string, head = "") => `Zeitnachweis für externe Mitarbeiter
+${head}
+Name: ${name}
+01.10.2026 Do 08:30 17:00 0:30 8,00 1,00 Arbeit
+02.10.2026 Fr 09:00 17:00 0:30 8,00 1,00 Arbeit
+Arbeitszeit in Stunden 16,00`;
+
+async function engagement(david: Awaited<ReturnType<typeof actorFor>>, setupId: string, userId: string, title: string, order: string | null) {
+  const opp = await createOpportunity(david, { setupId, title: `${title} ${u()}`, needDescription: "Bedarf für den Zuordnungstest, fiktiv.", kind: "VERVE_EXPERTE", ownerUserId: david.userId });
+  const pos = await createPosition(david, opp.id, { title: "Berater:in", mustHave: "Mindestens fünf Jahre Erfahrung in der Beratung; Deutsch verhandlungssicher.", desiredStart: "2026-10-01", plannedEnd: "2027-03-31", scopeAmount: 5, scopeUnit: "TAGE_PRO_WOCHE", proposalDue: "2026-09-20", ekMax: "0", vkMin: "1000", rateUnit: "TAG" });
+  await changePositionStatus(david, pos.id, { version: pos.version, status: "OFFEN" });
+  const c0 = await addCandidacy(david, pos.id, { newName: `Platzhalter ${u()} (fiktiv)`, ekRate: "1", availableFrom: "2026-10-01" });
+  const c1 = await changeCandidacyStatus(david, c0.id, { version: c0.version, status: "VORGESCHLAGEN", reason: "direkt qualifiziert" });
+  const c2 = await changeCandidacyStatus(david, c1.id, { version: c1.version, status: "FREIGEGEBEN" });
+  const sel = await selectCandidacy(david, c2.id, { version: c2.version, confirm: "on", reason: "intern besetzt" });
+  const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.candidacyId, sel.candidacy.id) }))!;
+  await db.update(schema.engagements).set({ title, internalUserId: userId, freelancerId: null, status: "AKTIV", plannedStart: "2026-10-01", plannedEnd: "2027-03-31", orderReference: order }).where(eq(schema.engagements.id, e.id));
+  return e.id;
+}
+
+async function setup() {
+  const s = await ensureSeed();
+  const david = await actorFor("david");
+  const name = `Ida Ivo ${u()} (fiktiv)`;
+  const [cu] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `ida-${u()}@verve.example`, displayName: name }).returning();
+  const [bu] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `bo-${u()}@verve.example`, displayName: `Bodo Buch ${u()} (fiktiv)` }).returning();
+  await db.insert(schema.teamMembers).values({ teamId: (await ensureBackofficeTeam(s.workspaceId)).id, userId: bu!.id, role: "MITGLIED" }).onConflictDoNothing();
+  const order = `45${Math.floor(10000000 + Math.random() * 89999999)}`;
+  const a = await engagement(david, s.setupId, cu!.id, "Schadenportal Analyse", order);
+  const b = await engagement(david, s.setupId, cu!.id, "Vertriebsplattform Testmanagement", null);
+  return { name, order, a, b, me: (await loadActor(cu!.id))!, bo: (await loadActor(bu!.id))! };
+}
+
+describe("e95 Timesheet dem richtigen Einsatz zuordnen", () => {
+  it("Punkte: Bestellnummer und Begriffe aus dem Einsatz zählen, Tage außerhalb der Laufzeit kosten", () => {
+    const text = sheet("Ida", "Bestellnummer 4500012345 · Projekt Schadenportal");
+    const r = parseTimesheetText(text);
+    const hit = scoreEngagement(text, r, { title: "Schadenportal Analyse", accountName: "Kunde X", orderNumbers: ["4500012345"], start: "2026-10-01", end: null });
+    const miss = scoreEngagement(text, r, { title: "Vertriebsplattform", accountName: "Kunde X", orderNumbers: [], start: "2026-10-05", end: null });
+    expect(hit.score).toBeGreaterThan(miss.score + 5);
+    expect(miss.reasons.join(" ")).toContain("außerhalb der Laufzeit");
+  });
+
+  it("eindeutig → direkt zugeordnet; unklar → nachfragen; dann umhängen und zurückziehen", async () => {
+    const x = await setup();
+    const auto = await uploadAndMatch(x.me, file("a.txt", sheet(x.name, `Bestellnummer ${x.order}`)));
+    expect("ts" in auto && auto.ts.engagementId).toBe(x.a);
+    const unsure = await uploadAndMatch(x.me, file("b.txt", sheet(x.name, "ohne Hinweise")));
+    expect("pendingId" in unsure).toBe(true);
+    if (!("pendingId" in unsure)) return;
+    expect(unsure.candidates).toHaveLength(2);
+    const r = await assignPending(x.me, unsure.pendingId, x.b);
+    expect(r.ts.engagementId).toBe(x.b);
+    // falsch zugeordnet: zurückziehen, dann umhängen geht nur auf einen freien Einsatz
+    const a = "ts" in auto ? auto.ts : null;
+    await expect(moveTimesheet(x.me, { id: a!.id, engagementId: x.b })).rejects.toThrow(/schon ein Timesheet/);
+    await withdrawTimesheet(x.me, r.ts.id);
+    const moved = await moveTimesheet(x.me, { id: a!.id, engagementId: x.b });
+    expect(moved.engagementId).toBe(x.b);
+    expect(moved.status).toBe("HOCHGELADEN");
+    // abgerechnet → nicht mehr umhängen
+    await confirmTimesheet(x.me, { id: moved.id });
+    await markTimesheet(x.bo, { id: moved.id, what: "BILLED" });
+    await expect(moveTimesheet(x.bo, { id: moved.id, engagementId: x.a })).rejects.toBeInstanceOf(ValidationError);
+    await expect(withdrawTimesheet(x.me, moved.id)).rejects.toBeInstanceOf(ValidationError);
+  });
+});

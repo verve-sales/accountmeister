@@ -196,18 +196,29 @@ export function checkTimesheet(r: TsParse, text: string, ctx: { e: EngLite; pers
 // ── Hochladen ──────────────────────────────────────────────────────────
 export type UploadFile = { name: string; type: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> };
 
-export async function uploadTimesheet(actor: Actor, input: { engagementId: string; month?: string; replace?: boolean }, file: UploadFile | null): Promise<{ ts: TimesheetRow; unchanged: boolean }> {
-  const { e, backoffice } = await requireEngagementForUpload(actor, input.engagementId);
+async function fileBuffer(file: UploadFile | null): Promise<{ name: string; ext: string; buf: Buffer }> {
   if (!file || file.size === 0) throw new ValidationError("Bitte eine Datei auswählen.");
   if (file.size > getConfig().MAX_UPLOAD_MB * 1024 * 1024) throw new ValidationError(`Die Datei ist größer als ${getConfig().MAX_UPLOAD_MB} MB.`);
   const ext = extensionOf(file.name);
   if (!ext || !ALLOWED.includes(ext)) throw new ValidationError("Bitte das Timesheet als PDF oder Excel (.xlsx) hochladen.");
-  const buf = Buffer.from(await file.arrayBuffer());
+  return { name: file.name, ext, buf: Buffer.from(await file.arrayBuffer()) };
+}
+
+export async function uploadTimesheet(actor: Actor, input: { engagementId: string; month?: string; replace?: boolean }, file: UploadFile | null): Promise<{ ts: TimesheetRow; unchanged: boolean }> {
+  const { e } = await requireEngagementForUpload(actor, input.engagementId);
+  return uploadTimesheetBuffer(actor, { ...input, engagementId: e.id }, await fileBuffer(file));
+}
+
+async function uploadTimesheetBuffer(actor: Actor, input: { engagementId: string; month?: string; replace?: boolean }, f: { name: string; ext: string; buf: Buffer }): Promise<{ ts: TimesheetRow; unchanged: boolean }> {
+  const { e, backoffice } = await requireEngagementForUpload(actor, input.engagementId);
+  const file = { name: f.name };
+  const ext = f.ext;
+  const buf = f.buf;
   const sha = createHash("sha256").update(buf).digest("hex");
   // dieselbe Datei an einem anderen Vorgang → ablehnen; am selben → unverändert
   const same = await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, actor.workspaceId), eq(schema.timesheets.sha256, sha)) });
   const sameOther = same.find((t) => t.engagementId !== e.id);
-  if (sameOther) throw new ConflictError(`Diese Datei ist schon als Timesheet ${monthLabel(sameOther.month)} eines anderen Einsatzes hochgeladen.`);
+  if (sameOther) throw new ConflictError(`Diese Datei ist schon als Timesheet ${monthLabel(sameOther.month)} eines anderen Einsatzes hochgeladen – dort „anderem Einsatz zuordnen“ oder zurückziehen.`);
   const extract = await extractDocumentText(buf, ext as never);
   const read = await readTimesheet(actor, extract.text, file.name);
   if (read.granularity === "WOCHE") throw new ValidationError("Dieses Timesheet enthält nur Wochensummen. Gebucht wird je Tag – bitte den Export mit Tageswerten hochladen.");
@@ -498,4 +509,126 @@ export async function refileTimesheet(actor: Actor, id: string): Promise<Timeshe
     const [x] = await db.update(schema.timesheets).set({ spError: (err as Error).message.slice(0, 300) }).where(eq(schema.timesheets.id, ts.id)).returning();
     return x!;
   }
+}
+
+
+// ── e95: Einsatz erkennen, umhängen, zurückziehen ──────────────────────
+type Cand = { engagementId: string; label: string; score: number; reasons: string[] };
+const norm = (x: string) => x.toLocaleLowerCase("de").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss");
+const STOP = new Set(["gmbh", "group", "fiktiv", "deutschland", "germany", "holding", "projekt", "einsatz", "und", "the", "fuer", "der", "die", "das"]);
+const words = (x: string) => norm(x).replace(/\(.*?\)/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP.has(w));
+
+/** Passt das Timesheet zu diesem Einsatz? Punkte für Bestellnummer, Kundenname, Begriffe aus dem Einsatztitel und Laufzeit. */
+export function scoreEngagement(text: string, r: TsParse, e: { title: string; accountName: string; orderNumbers: string[]; start: string | null; end: string | null }): { score: number; reasons: string[] } {
+  const t = norm(text);
+  const compact = t.replace(/\s+/g, "");
+  let score = 0;
+  const reasons: string[] = [];
+  const order = e.orderNumbers.find((n) => n && compact.includes(norm(n).replace(/\s+/g, "")));
+  if (order) { score += 6; reasons.push(`Bestellnummer ${order}`); }
+  const acc = words(e.accountName).filter((w) => t.includes(w));
+  if (acc.length) { score += 2; reasons.push(`Kunde „${e.accountName}“`); }
+  const title = [...new Set(words(e.title).filter((w) => !words(e.accountName).includes(w) && t.includes(w)))];
+  if (title.length) { score += Math.min(3, title.length); reasons.push(`Begriffe aus dem Einsatz: ${title.slice(0, 3).join(", ")}`); }
+  if (r.entries.length) {
+    const outside = r.entries.filter((x) => (e.start && x.date < e.start) || (e.end && x.date > e.end)).length;
+    if (outside === 0) { score += 1; reasons.push("alle Tage in der Laufzeit"); }
+    else { score -= 3; reasons.push(`${outside} Tage außerhalb der Laufzeit`); }
+  }
+  return { score, reasons };
+}
+
+/**
+ * Hochladen ohne vorher gewählten Einsatz: Die Anwendung liest das Timesheet, bewertet die eigenen Einsätze des Monats
+ * und ordnet nur zu, wenn es eindeutig ist (sonst fragt sie). Die Datei liegt bis dahin als Entwurf.
+ */
+export async function uploadAndMatch(actor: Actor, file: UploadFile | null, monthHint?: string): Promise<{ ts: TimesheetRow; unchanged: boolean; auto: Cand } | { pendingId: string; candidates: Cand[] }> {
+  const f = await fileBuffer(file);
+  const extract = await extractDocumentText(f.buf, f.ext as never);
+  const read = parseTimesheetText(extract.text);
+  if (read.granularity === "WOCHE") throw new ValidationError("Dieses Timesheet enthält nur Wochensummen. Gebucht wird je Tag – bitte den Export mit Tageswerten hochladen.");
+  const month = read.month ?? (monthHint && /^\d{4}-\d{2}$/.test(monthHint) ? monthHint : previousMonth());
+  const own = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => activeIn(e, month));
+  if (!own.length) throw new ValidationError(`Für ${monthLabel(month)} ist dir kein Einsatz zugeordnet – bitte dem Backoffice Bescheid geben.`);
+  const [accs, cases] = await Promise.all([
+    db.query.accounts.findMany({ where: inArray(schema.accounts.id, own.map((e) => e.accountId)), columns: { id: true, name: true } }),
+    db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, own.map((e) => e.id)), isNotNull(schema.orderCases.orderNumber)), columns: { engagementId: true, orderNumber: true } }),
+  ]);
+  const an = new Map(accs.map((a) => [a.id, a.name]));
+  const cands: Cand[] = own.map((e) => {
+    const s = scoreEngagement(extract.text, read, { title: e.title, accountName: an.get(e.accountId) ?? "", orderNumbers: [e.orderReference, ...cases.filter((c) => c.engagementId === e.id).map((c) => c.orderNumber)].filter((x): x is string => !!x), start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd });
+    return { engagementId: e.id, label: `${an.get(e.accountId) ?? "?"} · ${e.title}`, ...s };
+  }).sort((a, b) => b.score - a.score);
+  const [best, second] = cands;
+  const clear = own.length === 1 || (!!best && best.score >= 3 && (!second || best.score - second.score >= 3));
+  if (clear && best) {
+    const r = await uploadTimesheetBuffer(actor, { engagementId: best.engagementId, month }, f);
+    return { ...r, auto: best };
+  }
+  const sha = createHash("sha256").update(f.buf).digest("hex");
+  const rel = relativePathFor(actor.workspaceId, `ts-entwurf-${sha.slice(0, 16)}-${Date.now()}`, f.ext);
+  await storeFile(rel, f.buf);
+  const [p] = await db.insert(schema.timesheetUploads).values({ workspaceId: actor.workspaceId, userId: actor.userId, fileName: f.name.slice(0, 255), storagePath: rel, sha256: sha, month, candidates: cands }).returning();
+  return { pendingId: p!.id, candidates: cands };
+}
+
+export async function pendingUpload(actor: Actor, id: string) {
+  const p = await db.query.timesheetUploads.findFirst({ where: and(eq(schema.timesheetUploads.id, id), eq(schema.timesheetUploads.userId, actor.userId)) });
+  return p && !p.usedAt ? p : null;
+}
+
+/** Entwurf einem Einsatz zuordnen (Auswahl der Person). */
+export async function assignPending(actor: Actor, id: string, engagementId: string): Promise<{ ts: TimesheetRow; unchanged: boolean }> {
+  const p = await pendingUpload(actor, id);
+  if (!p) throw new NotFoundError("Hochgeladene Datei");
+  const buf = await readStoredFile(p.storagePath);
+  const r = await uploadTimesheetBuffer(actor, { engagementId, month: p.month }, { name: p.fileName, ext: extensionOf(p.fileName) ?? "pdf", buf });
+  await db.update(schema.timesheetUploads).set({ usedAt: new Date() }).where(eq(schema.timesheetUploads.id, p.id));
+  const { deleteStoredFile } = await import("@/modules/documents/storage");
+  await deleteStoredFile(p.storagePath).catch(() => undefined);
+  return r;
+}
+
+async function ensureMovable(ts: TimesheetRow) {
+  if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – das Backoffice nimmt die Abrechnung zuerst zurück.");
+  if (ts.mocoActivities.length) throw new ValidationError("Dieses Timesheet ist schon in Moco gebucht – bitte das Backoffice, die Buchung zu entfernen.");
+}
+
+/** Einem anderen Einsatz zuordnen – Berater (eigene Einsätze) oder Backoffice; danach neu prüfen und bestätigen. */
+export async function moveTimesheet(actor: Actor, raw: { id?: string; engagementId?: string }): Promise<TimesheetRow> {
+  const { ts, e: from } = await requireTimesheet(actor, raw.id ?? "");
+  await ensureMovable(ts);
+  const { e: to } = await requireEngagementForUpload(actor, raw.engagementId ?? "");
+  if (to.id === from.id) throw new ValidationError("Das ist schon dieser Einsatz.");
+  if (!activeIn(to, ts.month)) throw new ValidationError(`Dieser Einsatz lief im ${monthLabel(ts.month)} nicht.`);
+  if (await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.engagementId, to.id), eq(schema.timesheets.month, ts.month)), columns: { id: true } })) throw new ConflictError(`Für diesen Einsatz liegt für ${monthLabel(ts.month)} schon ein Timesheet vor – das bitte zuerst zurückziehen.`);
+  // Prüfung gegen den neuen Einsatz wiederholen
+  const buf = ts.storagePath ? await readStoredFile(ts.storagePath) : null;
+  const text = buf ? (await extractDocumentText(buf, (extensionOf(ts.fileName) ?? "pdf") as never)).text : "";
+  const [person, settings, cases] = await Promise.all([personNameOf(to), loadTsSettings(actor.workspaceId), db.query.orderCases.findMany({ where: and(eq(schema.orderCases.engagementId, to.id), isNotNull(schema.orderCases.orderNumber)), columns: { orderNumber: true } })]);
+  const read: TsParse = { granularity: "TAG", entries: ts.entries, statedHours: ts.statedHours ? Number(ts.statedHours) : null, statedDays: null, orderNumbers: ts.orderNumbers, month: ts.month };
+  const { checks, approved } = checkTimesheet(read, text, { e: to, personName: person, month: ts.month, rule: settings.approval[to.accountId] ?? "UNTERSCHRIFT", orderNumbers: [to.orderReference, ...cases.map((c) => c.orderNumber)].filter((x): x is string => !!x) });
+  const spNote = ts.spFileName ? [{ level: "warn" as const, text: `In SharePoint liegt noch „${ts.spFileName}“ unter dem alten Einsatz – nach dem Bestätigen wird neu abgelegt; die alte Datei bitte löschen.` }] : [];
+  const [u] = await db.update(schema.timesheets).set({ engagementId: to.id, status: "HOCHGELADEN", checks: [...checks, ...spNote], customerApproved: approved, confirmedHours: null, confirmedBy: null, confirmedAt: null, clarifyNote: null, spWebUrl: null, spDriveId: null, spItemId: null, spFileName: null, spError: null, mocoState: null, mocoError: null, mocoTasks: null, version: ts.version + 1, updatedAt: new Date() }).where(and(eq(schema.timesheets.id, ts.id), eq(schema.timesheets.version, ts.version))).returning();
+  if (!u) throw new ConflictError();
+  await recordAudit(db, actor, "timesheet.moved", "ENGAGEMENT", to.id, { monat: ts.month, von: from.id, nach: to.id });
+  return u;
+}
+
+/** Zurückziehen – solange nicht abgerechnet und nicht in Moco gebucht. Die Datei bleibt im Verlauf des Einsatzes. */
+export async function withdrawTimesheet(actor: Actor, id: string): Promise<{ month: string; engagementId: string }> {
+  const { ts, e } = await requireTimesheet(actor, id);
+  await ensureMovable(ts);
+  await db.delete(schema.timesheets).where(eq(schema.timesheets.id, ts.id));
+  await recordAudit(db, actor, "timesheet.withdrawn", "ENGAGEMENT", e.id, { monat: ts.month, datei: ts.fileName, sharepoint: ts.spFileName });
+  return { month: ts.month, engagementId: e.id };
+}
+
+/** Einsätze, auf die ein Timesheet umgehängt werden kann (gleiche Person, Monat). */
+export async function moveTargets(actor: Actor, ts: { engagementId: string; month: string }) {
+  const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) });
+  if (!e) return [];
+  const same = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), e.internalUserId ? eq(schema.engagements.internalUserId, e.internalUserId) : eq(schema.engagements.freelancerId, e.freelancerId ?? "-")) })).filter((x) => x.id !== e.id && activeIn(x, ts.month));
+  const accs = same.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, same.map((x) => x.accountId)), columns: { id: true, name: true } }) : [];
+  return same.map((x) => ({ id: x.id, label: `${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}` }));
 }

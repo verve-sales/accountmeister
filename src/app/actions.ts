@@ -2779,3 +2779,55 @@ export async function timesheetPilotAction(fd: FormData) {
     await setBookingMode(actor, data.mode ?? "AUS", pilot);
   }, "Gespeichert.");
 }
+
+// --- e95: Timesheet ohne vorher gewählten Einsatz hochladen, umhängen, zurückziehen ---------
+
+export async function uploadMatchTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  const back = backOf(data, "/timesheets");
+  return run(back, async (actor) => {
+    const { uploadAndMatch, monthLabel } = await import("@/modules/timesheets/service");
+    const r = await uploadAndMatch(actor, fileFrom(fd, "file"), data.month);
+    const u = new URL(back, "http://local");
+    if ("pendingId" in r) {
+      u.searchParams.set("zuordnen", r.pendingId);
+      u.hash = "zuordnen";
+      throw new PendingInfo("Zu welchem Einsatz gehört dieses Timesheet? Bitte einmal wählen.", u.pathname + u.search + u.hash);
+    }
+    u.searchParams.set("monat", r.ts.month);
+    u.searchParams.set("pruefen", r.ts.id);
+    u.hash = `ts-${r.ts.id}`;
+    throw new PendingInfo(r.unchanged ? `Diese Datei liegt für ${monthLabel(r.ts.month)} schon vor – nichts geändert.` : `Gelesen: ${monthLabel(r.ts.month)}, zugeordnet zu ${r.auto.label} (${r.auto.reasons.join(", ") || "einziger Einsatz"}). Falsch? Unten „anderem Einsatz zuordnen“.`, u.pathname + u.search + u.hash);
+  }, "");
+}
+
+export async function assignPendingTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  const back = backOf(data, "/timesheets");
+  return run(back, async (actor) => {
+    const { assignPending, monthLabel } = await import("@/modules/timesheets/service");
+    const r = await assignPending(actor, data.pendingId ?? "", data.engagementId ?? "");
+    const u = new URL(back, "http://local");
+    u.searchParams.delete("zuordnen");
+    u.searchParams.set("monat", r.ts.month);
+    u.searchParams.set("pruefen", r.ts.id);
+    u.hash = `ts-${r.ts.id}`;
+    throw new PendingInfo(`Gelesen: ${monthLabel(r.ts.month)}. Bitte die Summe prüfen und bestätigen.`, u.pathname + u.search + u.hash);
+  }, "");
+}
+
+export async function moveTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/timesheets"), async (actor) => {
+    const { moveTimesheet } = await import("@/modules/timesheets/service");
+    await moveTimesheet(actor, data);
+  }, "Umgehängt – bitte am neuen Einsatz prüfen und bestätigen.");
+}
+
+export async function withdrawTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/timesheets"), async (actor) => {
+    const { withdrawTimesheet } = await import("@/modules/timesheets/service");
+    await withdrawTimesheet(actor, data.id ?? "");
+  }, "Zurückgezogen. Du kannst das Timesheet jetzt neu hochladen.");
+}

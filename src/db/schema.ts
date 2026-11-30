@@ -2880,3 +2880,21 @@ export const timesheetFeedback = pgTable(
   },
   (t) => [index("timesheet_feedback_ws_idx").on(t.workspaceId, t.createdAt)],
 );
+
+/** e95: Timesheet hochgeladen, Einsatz noch nicht gewählt – die Anwendung schlägt den Einsatz vor und fragt, wenn es nicht eindeutig ist. */
+export const timesheetUploads = pgTable(
+  "timesheet_uploads",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id),
+    fileName: text("file_name").notNull(),
+    storagePath: text("storage_path").notNull(),
+    sha256: text("sha256").notNull(),
+    month: text("month").notNull(),
+    candidates: jsonb("candidates").$type<{ engagementId: string; label: string; score: number; reasons: string[] }[]>().notNull().default([]),
+    createdAt: createdAt(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("timesheet_uploads_user_idx").on(t.userId, t.createdAt)],
+);

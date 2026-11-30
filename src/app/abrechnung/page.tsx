@@ -4,10 +4,10 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, canUseBoard, monthLabel, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, canUseBoard, monthLabel, moveTargets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { todayIso } from "@/modules/work/calendar";
-import { bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { moveTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -38,6 +38,9 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const count = (k: string) => k === "fehlt" ? b.counts.missing : k === "pruefen" ? b.counts.toConfirm + b.counts.clarify : k === "abrechnen" ? b.counts.billable + b.counts.payoutOpen : k === "erledigt" ? b.counts.billed : b.counts.expected;
   const prev = shift(month, -1);
   const next = shift(month, 1);
+  // e95: Bearbeiten in einer Detailkarte über der Tabelle (?offen=<Einsatz>) – die Zeilen bleiben schlank
+  const openRow = q.offen ? b.rows.find((r) => r.engagementId === q.offen) ?? null : null;
+  const targets = openRow?.ts && !openRow.ts.billedAt && !openRow.ts.mocoActivities.length ? await moveTargets(actor, openRow.ts) : [];
   const accounts = [...new Map(b.rows.map((r) => [r.accountId, { id: r.accountId, name: r.accountName, rule: r.rule }])).values()];
   return (
     <div className="space-y-6">
@@ -65,10 +68,12 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         ))}
       </nav>
 
+      {openRow && <Detail r={openRow} back={back} month={month} targets={targets} />}
+
       <section className="card">
         {rows.length === 0 ? <p className="empty">{b.rows.length ? "Nichts in diesem Filter." : `Im ${monthLabel(month)} lief kein Einsatz.`}</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Menge</th><th>Moco</th><th>Weg</th><th>Nächster Schritt</th></tr></thead>
+            <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Stunden</th><th style={{ textAlign: "right" }}>Moco</th><th>Weg</th><th></th></tr></thead>
             <tbody>{rows.map((r) => <Row key={r.engagementId} r={r} back={back} month={month} />)}</tbody>
           </table></div>
         )}
@@ -104,87 +109,118 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   );
 }
 
-function Row({ r, back, month }: { r: BoardRow; back: string; month: string }) {
+const short = (name: string) => name.replace(/ \(.*\)$/, "");
+
+function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
   const ts = r.ts;
+  const open = `${back}${back.includes("?") ? "&" : "?"}offen=${r.engagementId}#detail`;
+  const moco = ts?.mocoState === "GEBUCHT" || ts?.mocoState === "VORHANDEN" ? Number(ts.mocoHours) : r.mocoMonth;
+  const diff = moco !== null && r.hours !== null && r.status === "BESTAETIGT" ? Math.round((moco - r.hours) * 100) / 100 : null;
+  const mocoProblem = ts?.mocoState === "KONFLIKT" || ts?.mocoState === "FEHLER";
   return (
-    <tr id={ts ? `ts-${ts.id}` : undefined}>
-      <td>
-        <strong>{r.person}</strong>
-        <div className="muted text-xs">{r.kind === "FREELANCER" ? "Freelancer" : "intern"} · BD {r.bdName}{r.teamLeads.length ? ` · Leitung ${r.teamLeads.join(", ")}` : ""}</div>
+    <tr id={`row-${r.engagementId}`}>
+      <td style={{ whiteSpace: "nowrap" }}><strong>{short(r.person)}</strong><div className="muted text-xs">{r.kind === "FREELANCER" ? "Freelancer" : "intern"}</div></td>
+      <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{short(r.accountName)}</Link><div className="muted text-xs" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</div></td>
+      <td style={{ whiteSpace: "nowrap" }}>
+        <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>
+        {r.warnings > 0 && !r.billed && <span className="text-xs" style={{ color: "#8a5a00", marginLeft: 6 }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>⚠ {r.warnings}</span>}
       </td>
-      <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{r.accountName}</Link><div className="muted text-xs">{r.title}</div></td>
-      <td>
-        <span className="status" data-tone={r.billed ? "ok" : r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>
-        {r.warnings > 0 && !r.billed && <div className="text-xs" style={{ color: "#8a5a00" }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>{r.warnings} Hinweis{r.warnings === 1 ? "" : "e"}: {ts?.checks.find((c) => c.level === "warn")?.text}</div>}
-        {r.status === "KLAERUNG" && ts?.clarifyNote && <div className="text-xs muted">{ts.clarifyNote}</div>}
-        {ts && r.rule === "UNTERSCHRIFT" && ts.customerApproved === null && r.status === "BESTAETIGT" && <div className="text-xs muted">Unterschrift nicht bestätigt</div>}
-      </td>
+      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.hours !== null ? `${fmtHours(r.hours)} h` : <span className="muted">–</span>}</td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-        {r.hours !== null ? <>{fmtHours(r.hours)} h<div className="muted text-xs">{fmtHours(daysOf(r.hours))} T{r.revenue ? ` · ${eur(r.revenue)}` : ""}</div></> : <span className="muted">–</span>}
+        {moco !== null ? `${fmtHours(moco)} h` : <span className="muted">–</span>}
+        {diff !== null && diff !== 0 && <span style={{ color: "var(--danger)", fontWeight: 600 }}> ({diff > 0 ? "+" : ""}{fmtHours(diff)})</span>}
+        {diff === 0 && <span style={{ color: "#1f6b3a" }}> ✓</span>}
+        {mocoProblem && <span style={{ color: "#8a5a00" }} title={ts?.mocoError ?? undefined}> ⚠</span>}
       </td>
-      <td className="text-xs" style={{ minWidth: 150 }}><MocoCell r={r} back={back} /></td>
-      <td>
-        <form action={timesheetSettingAction} className="flex items-center gap-1" data-inline>
-          <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={back} />
-          <select name="route" defaultValue={r.route} className="input text-xs" style={{ width: "auto", padding: ".2rem .4rem" }} aria-label={`Abrechnungsweg ${r.person}`}>
-            {Object.entries(routeLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <button className="btn btn-secondary btn-small" type="submit" title="Abrechnungsweg speichern">✓</button>
-        </form>
-      </td>
-      <td className="text-xs" style={{ minWidth: 260 }}>
-        {ts && (
-          <div className="mb-1">
-            <a href={`/api/timesheets/${ts.id}?ansehen=1`} className="link" target="_blank" rel="noreferrer">Original</a>
-            {ts.spWebUrl ? <> · <a href={ts.spWebUrl} className="link" target="_blank" rel="noreferrer">SharePoint</a></> : ts.status === "BESTAETIGT" ? (
-              <form action={refileTimesheetAction} className="inline" data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /> · <button type="submit" className="link" title={ts.spError ?? undefined}>{ts.spError ? "Ablage fehlgeschlagen – erneut" : "in SharePoint ablegen"}</button></form>
-            ) : null}
-          </div>
-        )}
-        {r.status === "ERWARTET" || (ts && !ts.billedAt && r.status !== "BESTAETIGT") ? (
-          r.kind === "INTERN" && r.status === "ERWARTET" ? (
-            <details><summary className="cursor-pointer muted">wartet auf {r.person.replace(/ \(.*\)$/, "").split(" ")[0]} · selbst hochladen</summary>
-            <form action={uploadTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-1 mb-1">
-            <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={back} />
-            <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" className="text-xs" aria-label={`Timesheet ${r.person}`} style={{ maxWidth: 190 }} />
-            <PendingButton className="btn btn-secondary btn-small" busy="Lese …">{ts ? "Neue Fassung" : "Hochladen"}</PendingButton>
-          </form>
-            </details>
-          ) : (
-            <form action={uploadTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-1 mb-1">
-            <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={back} />
-            <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" className="text-xs" aria-label={`Timesheet ${r.person}`} style={{ maxWidth: 190 }} />
-            <PendingButton className="btn btn-secondary btn-small" busy="Lese …">{ts ? "Neue Fassung" : "Hochladen"}</PendingButton>
-          </form>
-          )
-        ) : null}
-        {ts && (r.status === "HOCHGELADEN" || r.status === "KLAERUNG") && (
-          <>
-            <form action={confirmTimesheetAction} className="flex items-center gap-1 mb-1">
-              <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
-              <input name="hours" className="input text-xs" style={{ width: 80, padding: ".2rem .4rem" }} defaultValue={ts.readHours ? fmtHours(ts.readHours) : ""} placeholder="Stunden" aria-label="Gesamtstunden" required={!ts.readHours} />
-              {ts.customerApproved !== true && <label className="flex items-center gap-1"><input type="checkbox" name="customerApproved" /> freigegeben</label>}
-              <PendingButton className="btn btn-primary btn-small" busy="…">Bestätigen</PendingButton>
-            </form>
-            {r.status !== "KLAERUNG" && (
-              <details><summary className="cursor-pointer muted">Klären …</summary>
-                <form action={clarifyTimesheetAction} className="flex items-center gap-1 mt-1">
-                  <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
-                  <input name="note" className="input text-xs" style={{ padding: ".2rem .4rem" }} placeholder="Was ist zu klären?" required />
-                  <button className="btn btn-secondary btn-small" type="submit">In Klärung</button>
-                </form>
-              </details>
-            )}
-          </>
-        )}
-        {ts && r.status === "BESTAETIGT" && (
-          <div className="flex flex-wrap items-center gap-1">
-            <Mark id={ts.id} what="BILLED" done={!!ts.billedAt} back={back} label={r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"} />
-            {r.kind === "FREELANCER" && <Mark id={ts.id} what="PAYOUT" done={!!ts.payoutAt} back={back} label="Zahlung angewiesen" />}
-          </div>
-        )}
+      <td className="text-xs" style={{ whiteSpace: "nowrap" }}>{r.route === "HAYS" ? "Hays-Portal" : "Rechnung"}</td>
+      <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
+        <div className="flex items-center justify-end gap-2">
+        {ts && r.status === "BESTAETIGT" && !r.billed ? <Mark id={ts.id} what="BILLED" done={false} back={back} label={r.route === "HAYS" ? "Im Portal hochgeladen" : "Rechnung geschrieben"} /> : null}
+        <Link href={open} className="btn btn-secondary btn-small">{r.status === "ERWARTET" ? (r.kind === "FREELANCER" ? "Hochladen" : "Öffnen") : r.status === "BESTAETIGT" ? "Öffnen" : "Prüfen"}</Link>
+        </div>
       </td>
     </tr>
+  );
+}
+
+/** e95: Alles zum Bearbeiten eines Einsatzes im Monat an einer Stelle – statt in der Tabellenzeile. */
+function Detail({ r, back, month, targets }: { r: BoardRow; back: string; month: string; targets: { id: string; label: string }[] }) {
+  const ts = r.ts;
+  const warns = ts?.checks.filter((c) => c.level === "warn") ?? [];
+  const infos = ts?.checks.filter((c) => c.level === "info") ?? [];
+  const close = back.split("#")[0] ?? back;
+  const here = `${close}${close.includes("?") ? "&" : "?"}offen=${r.engagementId}#detail`;
+  return (
+    <section className="card space-y-3" id="detail" style={{ borderLeft: "4px solid var(--accent)" }}>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="font-semibold">{r.person} · {r.accountName}</h2>
+        <span className="muted text-sm">{r.title}</span>
+        <Link href={close} className="text-sm ml-auto">Schließen</Link>
+      </div>
+      <p className="text-sm muted">{r.kind === "FREELANCER" ? "Freelancer" : "intern"} · BD {r.bdName}{r.teamLeads.length ? ` · Leitung ${r.teamLeads.join(", ")}` : ""} · Freigabe: {approvalLabel[r.rule]}</p>
+      <div className="grid md:grid-cols-2 gap-4 text-sm">
+        <div className="space-y-2">
+          <div><span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>{r.hours !== null && <strong> {fmtHours(r.hours)} h</strong>}{r.hours !== null && <span className="muted"> · {fmtHours(daysOf(r.hours))} Tage{r.revenue ? ` · ${eur(r.revenue)} nach VK` : ""}</span>}</div>
+          {ts && <div><a href={`/api/timesheets/${ts.id}?ansehen=1`} className="link" target="_blank" rel="noreferrer">Original: {ts.fileName}</a>{ts.versionNo > 1 ? <span className="muted"> · Fassung {ts.versionNo}</span> : null}{ts.spWebUrl ? <> · <a href={ts.spWebUrl} className="link" target="_blank" rel="noreferrer">SharePoint</a></> : ts.status === "BESTAETIGT" ? <form action={refileTimesheetAction} className="inline" data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /> · <button type="submit" className="link" title={ts.spError ?? undefined}>{ts.spError ? "Ablage fehlgeschlagen – erneut" : "in SharePoint ablegen"}</button></form> : null}</div>}
+          {r.status === "KLAERUNG" && ts?.clarifyNote && <p className="callout" data-tone="warn">In Klärung: {ts.clarifyNote}</p>}
+          {warns.length > 0 && <div className="callout" data-tone="warn"><ul className="list-disc pl-5">{warns.map((c) => <li key={c.text}>{c.text}</li>)}</ul></div>}
+          {infos.length > 0 && <ul className="muted text-xs list-disc pl-5">{infos.map((c) => <li key={c.text}>{c.text}</li>)}</ul>}
+          {ts && r.rule === "UNTERSCHRIFT" && ts.customerApproved === null && r.status === "BESTAETIGT" && <p className="muted text-xs">Unterschrift beim Bestätigen nicht angehakt.</p>}
+        </div>
+        <div className="space-y-3">
+          {ts && (r.status === "HOCHGELADEN" || r.status === "KLAERUNG") && (
+            <form action={confirmTimesheetAction} className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
+              <label className="muted">Gesamtstunden</label>
+              <input name="hours" className="input" style={{ width: 100 }} defaultValue={ts.readHours ? fmtHours(ts.readHours) : ""} placeholder="Stunden" aria-label="Gesamtstunden" required={!ts.readHours} />
+              {ts.customerApproved !== true && <label className="flex items-center gap-1"><input type="checkbox" name="customerApproved" /> vom Kunden freigegeben</label>}
+              <PendingButton className="btn btn-primary btn-small" busy="…">Bestätigen</PendingButton>
+            </form>
+          )}
+          {ts && r.status === "HOCHGELADEN" && (
+            <form action={clarifyTimesheetAction} className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
+              <input name="note" className="input" style={{ flex: 1, minWidth: 180 }} placeholder="Was ist zu klären?" required />
+              <button className="btn btn-secondary btn-small" type="submit">In Klärung nehmen</button>
+            </form>
+          )}
+          {ts && r.status === "BESTAETIGT" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Mark id={ts.id} what="BILLED" done={!!ts.billedAt} back={here} label={r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"} />
+              {r.kind === "FREELANCER" && <Mark id={ts.id} what="PAYOUT" done={!!ts.payoutAt} back={here} label="Zahlung angewiesen" />}
+            </div>
+          )}
+          {(!ts || !ts.billedAt) && (
+            <form action={uploadTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={here} />
+              {ts?.status === "BESTAETIGT" && <input type="hidden" name="replace" value="1" />}
+              <span className="muted">{ts ? "Neue Fassung:" : r.kind === "INTERN" ? `Statt ${short(r.person).split(" ")[0]} hochladen:` : "Timesheet:"}</span>
+              <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label={`Timesheet ${r.person}`} style={{ maxWidth: 220 }} />
+              <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Hochladen</PendingButton>
+            </form>
+          )}
+          {ts && !ts.billedAt && !ts.mocoActivities.length && (
+            <div className="flex flex-wrap items-center gap-2">
+              {targets.length > 0 && (
+                <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
+                  <select name="engagementId" className="select" style={{ width: "auto" }} aria-label="Anderer Einsatz">{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                  <button className="btn btn-secondary btn-small" type="submit">Anderem Einsatz zuordnen</button>
+                </form>
+              )}
+              <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>
+            </div>
+          )}
+          <form action={timesheetSettingAction} className="flex items-center gap-2" data-inline>
+            <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={here} />
+            <label className="muted">Abrechnungsweg</label>
+            <select name="route" defaultValue={r.route} className="select" style={{ width: "auto" }} aria-label="Abrechnungsweg">{Object.entries(routeLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <button className="btn btn-secondary btn-small" type="submit">Speichern</button>
+          </form>
+          <div><div className="muted mb-1">Moco</div><MocoCell r={r} back={here} /></div>
+        </div>
+      </div>
+    </section>
   );
 }
 
