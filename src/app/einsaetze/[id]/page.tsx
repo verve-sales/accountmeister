@@ -24,7 +24,7 @@ import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { listHints } from "@/modules/moco/sync";
 import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { approachLabel, approachValues, loadRenewalContacts } from "@/modules/engagements/contacts";
-import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction } from "../../actions";
+import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction, signalRenewalAction } from "../../actions";
 import { contractDefaults } from "@/modules/conversion/contractService";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
@@ -162,7 +162,19 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         {!final && (a.manage || a.care) && (asgUser || !(openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH")) && (
           <details className="head-action">
             <summary className="btn btn-small" style={{ display: "inline-block", color: "#fff" }}>{!asgUser ? "Verlängerung: Signal geben" : a.manage ? "Verlängern" : "Verlängerung anstoßen"}</summary>
-            <div className="card mt-2">{!asgUser ? <RenewalSignalForm engagementId={e.id} currentEnd={e.plannedEnd} back={`${back}#verlaengerung`} possible={openRenewal?.status === "MOEGLICH" ? { to: openRenewal.proposedTo, followUp: openRenewal.followUpDate } : null} /> : <RenewalStartForm engagementId={e.id} currentEnd={e.plannedEnd} defaultEnd={openRenewal?.proposedTo ?? null} back={`${back}#verlaengerung`} lastRates={lastPeriod ? { ek: lastPeriod.ek, vk: lastPeriod.vk, unit: lastPeriod.rateUnit } : null} canDecide={!!a.manage} offers={offers} canGenerateOffer={!!offerBase?.preselect} />}</div>
+            <div className="card mt-2">{!asgUser ? <RenewalSignalForm engagementId={e.id} currentEnd={e.plannedEnd} back={`${back}#verlaengerung`} possible={openRenewal?.status === "MOEGLICH" ? { to: openRenewal.proposedTo, followUp: openRenewal.followUpDate } : null} /> : <>
+              <RenewalStartForm engagementId={e.id} currentEnd={e.plannedEnd} defaultEnd={openRenewal?.proposedTo ?? null} back={`${back}#verlaengerung`} lastRates={lastPeriod ? { ek: lastPeriod.ek, vk: lastPeriod.vk, unit: lastPeriod.rateUnit } : null} canDecide={!!a.manage} offers={offers} canGenerateOffer={!!offerBase?.preselect} />
+              {/* e103: „wird nicht verlängert“ auch hier, nicht nur beim BD-Signal */}
+              {["AKTIV", "PAUSIERT"].includes(e.status) && (
+                <form action={signalRenewalAction} className="mt-2 flex items-center gap-2 text-sm">
+                  <input type="hidden" name="engagementId" value={e.id} />
+                  <input type="hidden" name="signal" value="ENDET" />
+                  <input type="hidden" name="back" value={`${back}#verlaengerung`} />
+                  <button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button>
+                  <span className="muted text-xs">Einsatz endet zum {e.plannedEnd ? e.plannedEnd.split("-").reverse().join(".") : "Ende"} – keine Verlängerungsaufgabe mehr, Sales Operations und Backoffice werden informiert.</span>
+                </form>
+              )}
+            </>}</div>
           </details>
         )}
         {mayCorrect && (

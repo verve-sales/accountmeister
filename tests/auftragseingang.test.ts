@@ -665,3 +665,21 @@ describe("e102 Verlängerung mit Folgeeinsatz ist erledigt", () => {
     expect(o.tasks.some((t) => t.key === `ren:${eng.id}`)).toBe(false);
   });
 });
+
+describe("e103 Wird nicht verlängert", () => {
+  it("„endet“ setzt den Einsatz auf endet; danach keine Verlängerungsaufgabe und keine Karte mehr", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Nora Nein ${uniq().replace(/\d/g, "x")}`;
+    const end = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const a = await uploadForCase(ops, file(`po-n-${uniq()}.txt`, `Bestellung Nr. NN-${uniq()}\nBeraterin: ${name}\nZeitraum: 01.07.2026 bis ${end.split("-").reverse().join(".")}\nTagessatz: 900 €`));
+    const r = await confirmCase(ops, a.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(a.freelancerId ? { freelancerId: a.freelancerId } : { personNewName: name }), role: "Beraterin", startDate: "2026-07-01", endDate: end, dailyRate: "900", orderNumber: `NN-${uniq()}` });
+    const { asgOverview } = await import("@/modules/assignments/service");
+    expect((await asgOverview(ops)).tasks.some((t) => t.key === `ren:${r.engagementId}` && t.engagementId === r.engagementId)).toBe(true);
+    const { signalRenewal, listRenewalCards } = await import("@/modules/engagements/care");
+    await signalRenewal(await actorFor("clemens"), r.engagementId!, { signal: "ENDET" });
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, r.engagementId!) }))?.status).toBe("ENDET");
+    expect((await asgOverview(ops)).tasks.some((t) => t.key === `ren:${r.engagementId}`)).toBe(false);
+    expect((await listRenewalCards(await actorFor("clemens"))).some((c) => c.engagementId === r.engagementId)).toBe(false);
+  });
+});

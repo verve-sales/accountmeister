@@ -2286,7 +2286,8 @@ export async function setupContactsAction(setupId: string, fd: FormData) {
 
 export async function cleanupCloseOverdueAction(fd: FormData) {
   const ids = fd.getAll("id").filter((x): x is string => typeof x === "string");
-  return run("/bereinigung#ende", async (actor) => {
+  const back = String(fd.get("back") ?? "") || "/bereinigung#ende";
+  return run(back, async (actor) => {
     const { closeOverdueEngagements } = await import("@/modules/cleanup/service");
     const r = await closeOverdueEngagements(actor, ids);
     throw new PendingInfo(`${r.closed} abgeschlossen${r.ended ? `, ${r.ended} auf „endet“ gesetzt (Verlängerung noch offen)` : ""}${r.skipped.length ? ` · nicht möglich: ${r.skipped.slice(0, 3).join("; ")}${r.skipped.length > 3 ? " …" : ""}` : ""}.`);

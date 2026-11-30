@@ -697,6 +697,11 @@ export async function signalRenewal(actor: Actor, engagementId: string, raw: unk
     if (current) [r] = await tx.update(schema.renewalDecisions).set({ ...values, version: current.version + 1 }).where(eq(schema.renewalDecisions.id, current.id)).returning();
     else [r] = await tx.insert(schema.renewalDecisions).values({ workspaceId: actor.workspaceId, engagementId, ...values, createdBy: actor.userId }).returning();
     await recordAudit(tx, actor, "renewal.signal", "ENGAGEMENT", engagementId, { signal: i.signal, wunschende: i.wishEnd || null });
+    // e103: „endet“ setzt den Einsatz auf „endet“ – damit verschwinden „Verlängerung klären“ und die Warnfarbe überall
+    if (i.signal === "ENDET" && ["AKTIV", "PAUSIERT"].includes(e.status)) {
+      await tx.update(schema.engagements).set({ status: "ENDET", statusReason: "Kunde verlängert nicht", version: e.version + 1, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
+      await recordAudit(tx, actor, "engagement.status_changed", "ENGAGEMENT", e.id, { von: e.status, nach: "ENDET", grund: "Verlängerung: endet" });
+    }
     return r!;
   });
   await resolveNotifications(db, actor.workspaceId, `/einsaetze/${engagementId}#verlaengerung`);

@@ -8,7 +8,7 @@ import { asgIntermediaryRequests, asgOppPhaseLabel, asgOffers, asgOpportunities,
 import { AsgTimeline } from "@/components/AsgTimeline";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDate } from "@/lib/labels";
-import { mocoSyncNowAction, requestCloseAction, requestProfileSentAction } from "@/app/actions";
+import { cleanupCloseOverdueAction, mocoSyncNowAction, requestCloseAction, requestProfileSentAction, signalRenewalAction } from "@/app/actions";
 import { mocoEnabled } from "@/modules/moco/client";
 import { canRunMocoImport } from "@/modules/moco/import";
 import { PendingButton } from "@/components/PendingButton";
@@ -124,7 +124,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
         <h2 className="font-semibold">Aufgaben ({o.tasks.length})</h2>
         {o.tasks.length === 0 ? <p className="empty">Nichts offen.</p> : (
           <div className="table-wrap"><table className="list text-sm mt-1">
-            <thead><tr><th>Was</th><th>Person</th><th>Kunde</th><th>Aufgabe</th><th>Fällig</th></tr></thead>
+            <thead><tr><th>Was</th><th>Person</th><th>Kunde</th><th>Aufgabe</th><th>Fällig</th><th></th></tr></thead>
             <tbody>
               {o.tasks.map((t) => (
                 <tr key={t.key}>
@@ -133,6 +133,24 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
                   <td>{t.accountName}</td>
                   <td><Link href={t.href}>{t.title}</Link><span className="muted"> · {t.detail}</span></td>
                   <td style={{ whiteSpace: "nowrap", color: t.overdue ? RED : undefined, fontWeight: t.overdue ? 600 : undefined }}>{t.due ? fmtDate(t.due) : "–"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {/* e103: das Häufigste direkt hier erledigen – ohne Umweg über die Akte */}
+                    {t.kind === "VERLAENGERUNG" && t.engagementId && (
+                      <form action={signalRenewalAction} data-inline style={{ display: "inline" }}>
+                        <input type="hidden" name="engagementId" value={t.engagementId} />
+                        <input type="hidden" name="signal" value="ENDET" />
+                        <input type="hidden" name="back" value="/assignments#aufgaben" />
+                        <PendingButton busy="…" className="btn btn-secondary btn-small" title="Kunde verlängert nicht: Einsatz auf „endet“, Aufgabe erledigt, Sales Operations und Backoffice informiert">Wird nicht verlängert</PendingButton>
+                      </form>
+                    )}
+                    {t.kind === "ENDE" && t.engagementId && (
+                      <form action={cleanupCloseOverdueAction} data-inline style={{ display: "inline" }}>
+                        <input type="hidden" name="id" value={t.engagementId} />
+                        <input type="hidden" name="back" value="/assignments#aufgaben" />
+                        <PendingButton busy="…" className="btn btn-secondary btn-small" title="Einsatz ist vorbei: abschließen">Abschließen</PendingButton>
+                      </form>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

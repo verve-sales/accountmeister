@@ -178,6 +178,15 @@ export function RenewalStartCard({ c, back, signalOnly = false }: { c: Card; bac
       </div>
       <RenewalContactLine c={c} />
       {c.status === "MOEGLICH" && <p className="text-xs mt-1" style={{ color: "#6a4fa3" }}>Verlängerung möglich{c.proposedTo ? ` bis ${fmtDate(c.proposedTo)}` : ""}{c.followUpDate ? ` · Wiedervorlage ${fmtDate(c.followUpDate)}` : ""} – jetzt umsetzen, verschieben oder endet?</p>}
+      {/* e103: „endet“ ist immer einen Klick entfernt – auch für alle, die sonst das Verlängerungsformular sehen */}
+      {!(signalOnly || c.status === "MOEGLICH") && (
+        <form action={signalRenewalAction} className="mt-2" style={{ display: "inline" }}>
+          <input type="hidden" name="engagementId" value={c.engagementId} />
+          <input type="hidden" name="signal" value="ENDET" />
+          <input type="hidden" name="back" value={back} />
+          <button className="btn btn-secondary btn-small" type="submit" title="Kunde verlängert nicht: Einsatz auf „endet“, die Karte verschwindet">Wird nicht verlängert</button>
+        </form>
+      )}
       <div className="mt-2">{signalOnly || c.status === "MOEGLICH" ? <RenewalSignalForm engagementId={c.engagementId} currentEnd={c.currentEnd} back={back} possible={c.status === "MOEGLICH" ? { to: c.proposedTo, followUp: c.followUpDate } : null} /> : <RenewalStartForm engagementId={c.engagementId} currentEnd={c.currentEnd} back={back} compact canDecide={c.canDecide} />}</div>
       {signalOnly && <p className="muted text-xs mt-1">Du klärst nur, ob der Kunde verlängert. Angebot, Bestellung und Vertrag übernehmen Sales Operations und Backoffice.</p>}
     </li>

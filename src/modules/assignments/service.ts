@@ -38,6 +38,7 @@ export type AsgEngagement = {
   daysToEnd: number | null;
   state: AsgState;
   renewalStatus: string | null;
+  renewalClosed?: boolean;
   renewalTo: string | null;
   offerNumber: string | null;
   orderReference: string | null;
@@ -55,7 +56,9 @@ export type AsgEngagement = {
   checkinDots: string[];
 };
 
-export type AsgTask = { key: string; kind: "VERLAENGERUNG" | "BESTELLUNG" | "VERTRAG" | "UEBERGABE" | "CHECKIN" | "ENDE"; title: string; detail: string; person: string; accountName: string; due: string | null; overdue: boolean; href: string };
+export type AsgTask = {
+  /** e103: Einsatz, an dem die Aufgabe hängt (für Schnellaktionen) */
+  engagementId?: string; key: string; kind: "VERLAENGERUNG" | "BESTELLUNG" | "VERTRAG" | "UEBERGABE" | "CHECKIN" | "ENDE"; title: string; detail: string; person: string; accountName: string; due: string | null; overdue: boolean; href: string };
 export const asgTaskLabel: Record<AsgTask["kind"], string> = { VERLAENGERUNG: "Verlängerung", BESTELLUNG: "Bestellung", VERTRAG: "Vertrag", UEBERGABE: "Übergabe", CHECKIN: "Check-in", ENDE: "Einsatzende" };
 
 export type AsgOverview = {
@@ -133,6 +136,8 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
       daysToEnd,
       state,
       renewalStatus: openRen?.status ?? null,
+      // e103: zuletzt entschieden „endet“ bzw. erledigt (Folgeeinsatz, verschobenes Ende) – keine Verlängerungsaufgabe
+      renewalClosed: !openRen && !!ren && ["ABGELEHNT", "ERLEDIGT"].includes(ren.status),
       renewalTo: openRen?.proposedTo ?? null,
       offerNumber: ren?.offerNumber ?? null,
       orderReference: e.orderReference ?? null,
@@ -155,8 +160,8 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   for (const e of live) {
     const href = `/einsaetze/${e.id}`;
     const base = { person: e.person, accountName: e.accountName };
-    if (e.state === "UEBERSCHRITTEN") tasks.push({ key: `ende:${e.id}`, kind: "ENDE", title: "Ende überschritten – abschließen oder verlängern", detail: `Ende war ${de(e.end)}`, ...base, due: e.end, overdue: true, href });
-    else if ((e.state === "DRINGEND" || e.state === "ENDET_BALD") && e.status !== "ENDET") tasks.push({ key: `ren:${e.id}`, kind: "VERLAENGERUNG", title: e.renewalStatus === "MOEGLICH" ? `Verlängerung möglich${e.renewalTo ? ` bis ${de(e.renewalTo)}` : ""} – BD klärt` : e.renewalStatus === "ZU_KLAEREN" || !e.renewalStatus ? "Verlängerung klären" : "Verlängerung nachhalten", detail: `endet in ${e.daysToEnd} Tagen`, ...base, due: e.end, overdue: e.state === "DRINGEND", href: `${href}#verlaengerung` });
+    if (e.state === "UEBERSCHRITTEN") tasks.push({ key: `ende:${e.id}`, engagementId: e.id, kind: "ENDE", title: "Ende überschritten – abschließen oder verlängern", detail: `Ende war ${de(e.end)}`, ...base, due: e.end, overdue: true, href });
+    else if ((e.state === "DRINGEND" || e.state === "ENDET_BALD") && e.status !== "ENDET" && !e.renewalClosed) tasks.push({ key: `ren:${e.id}`, engagementId: e.id, kind: "VERLAENGERUNG", title: e.renewalStatus === "MOEGLICH" ? `Verlängerung möglich${e.renewalTo ? ` bis ${de(e.renewalTo)}` : ""} – BD klärt` : e.renewalStatus === "ZU_KLAEREN" || !e.renewalStatus ? "Verlängerung klären" : "Verlängerung nachhalten", detail: `endet in ${e.daysToEnd} Tagen`, ...base, due: e.end, overdue: e.state === "DRINGEND", href: `${href}#verlaengerung` });
     else if (e.state === "VERLAENGERUNG") tasks.push({ key: `ren:${e.id}`, kind: "VERLAENGERUNG", title: `Verlängerung bis ${de(e.renewalTo)} umsetzen (Angebot, Bestellung, Vertrag)`, detail: e.offerNumber ? `Angebot ${e.offerNumber}` : "noch kein Angebot – im AM erzeugen oder aus SharePoint übernehmen", ...base, due: e.end, overdue: (e.daysToEnd ?? 99) <= EXPIRY_URGENT_DAYS, href: `${href}#verlaengerung` });
     if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
       if (!e.orderReference) tasks.push({ key: `po:${e.id}`, kind: "BESTELLUNG", title: "Bestellnummer fehlt", detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
