@@ -56,7 +56,9 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
     const d = await getEngagementDetail(actor, id);
     const e = d.view;
     const ren = d.renewals.find((r) => ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"].includes(r.status));
-    const soon = e.daysToEnd !== null && e.daysToEnd <= 30 && e.status === "AKTIV";
+    // e107: Stand und offene Punkte aus dem Strang – dieselbe Ableitung wie Akte und Aufgabenliste
+    const { pointsForEngagement } = await import("@/modules/strands/state");
+    const sp = await pointsForEngagement(actor.workspaceId, id).catch(() => ({ points: [], successor: null, isCurrent: false }));
     return {
       kind: "Einsatz",
       title: `${e.personName} bei ${e.accountName}`,
@@ -68,10 +70,10 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
         ["BD", e.bdName],
         ["Betreuung", e.careNames.length ? e.careNames.join(", ") : "offen"],
         ["Bestellnummer", e.orderReference ?? "fehlt"],
-        ["Verlängerung", ren ? `${renewalStatusLabel[ren.status] ?? ren.status}${ren.proposedTo ? ` bis ${de(ren.proposedTo)}` : ""}` : "–"],
+        ["Verlängerung", sp.successor && sp.successor.kind !== "ANGEBOT" ? `Folgeabschnitt ab ${de(sp.successor.start)}` : ren ? `${renewalStatusLabel[ren.status] ?? ren.status}${ren.proposedTo ? ` bis ${de(ren.proposedTo)}` : ""}` : "–"],
         ["Nächster Check-in", e.nextCheckin ? `${de(e.nextCheckin)}${e.checkinOverdue ? " (überfällig)" : ""}` : "–"],
       ],
-      next: e.checkinOverdue ? "Check-in ist überfällig." : ren?.status === "ZU_KLAEREN" ? "Verlängerung klären." : soon ? `Endet in ${e.daysToEnd} Tagen.` : null,
+      next: sp.points.length ? sp.points.map((x) => x.title).join(" · ") : e.checkinOverdue ? "Check-in ist überfällig." : e.daysToEnd !== null && e.daysToEnd <= 30 && e.status === "AKTIV" && !sp.successor ? `Endet in ${e.daysToEnd} Tagen.` : null,
       href: `/einsaetze/${id}`,
       links: [{ label: "Kunde", href: `/kunden/${e.accountId}` }, { label: "Verlängerung", href: `/einsaetze/${id}#verlaengerung` }],
     };

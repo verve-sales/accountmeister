@@ -80,3 +80,22 @@ describe("e105 Ableitung offener Punkte", () => {
     expect(all.byEngagement.get(r.engagementId!)?.currentId).toBe(r.engagementId);
   });
 });
+
+describe("e107 Akte zeigt den Strang", () => {
+  it("Abschnitte in zeitlicher Folge, aktueller markiert; Zeitleiste kennt den Strang", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Hanna Akte ${uniq().replace(/\d/g, "x")}`;
+    const a = await uploadForCase(ops, file(`d-${uniq()}.txt`, `Bestellung Nr. HA-${uniq()}\nBeraterin: ${name}\nZeitraum: 01.07.2026 bis ${dePt(iso(40))}\nTagessatz: 900 €`));
+    const r1 = await confirmCase(ops, a.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(a.freelancerId ? { freelancerId: a.freelancerId } : { personNewName: name }), role: "Beraterin", startDate: "2026-07-01", endDate: iso(40), dailyRate: "900", orderNumber: `HA-${uniq()}` });
+    const fl = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, r1.engagementId!) }))!.freelancerId!;
+    const o = await uploadForCase(ops, file(`d-${uniq()}.txt`, `Angebot Nr. HB-${uniq()}\nBeraterin: ${name}\nZeitraum: ${dePt(iso(41))} bis ${dePt(iso(220))}\nTagessatz: 950 €`));
+    await confirmCase(ops, o.id, { kind: "ANGEBOT", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", freelancerId: fl, role: "Beraterin", startDate: iso(41), endDate: iso(220), dailyRate: "950", offerNumber: `HB-${uniq()}`, matchCaseId: "" });
+    const { strandSections, strandKeysFor } = await import("@/modules/strands/state");
+    const v = await strandSections(s.workspaceId, r1.engagementId!);
+    expect(v?.sections.map((x) => x.kind)).toEqual(["EINSATZ", "ANGEBOT"]);
+    expect(v?.sections[0]!.current).toBe(true);
+    expect(v?.sections[1]!.href).toMatch(/^\/auftragseingang\//);
+    expect((await strandKeysFor(s.workspaceId)).get(r1.engagementId!)).toBeTruthy();
+  });
+});

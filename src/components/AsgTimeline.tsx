@@ -84,6 +84,13 @@ export function AsgTimeline({ engagements, opportunities = [], today, monthsBack
               const tip = `${e.person} bei ${e.accountName} · ${e.start ? fmtDate(e.start) : "?"} – ${e.end ? fmtDate(e.end) : "offen"} · ${asgStateLabel[e.state]}${e.renewalTo ? ` bis ${fmtDate(e.renewalTo)}` : ""}`;
               return (
                 <span key={e.id}>
+                  {/* e107 (Etappe D): Abschnitte eines Strangs sind verbunden – der Folgeabschnitt hängt am Vorgänger */}
+                  {(() => {
+                    const prev = e.strandKey ? p.rows.filter((x) => x.strandKey === e.strandKey && x.id !== e.id && (x.start ?? "") < (e.start ?? "") && (x.end ?? "") <= (e.end ?? "9999")).sort((a, b) => (b.end ?? "").localeCompare(a.end ?? ""))[0] : null;
+                    if (!prev || !prev.end) return null;
+                    const pl = pos(prev.end);
+                    return <span aria-hidden="true" title="Folgeabschnitt im selben Strang" style={{ position: "absolute", top: `calc(${top} + 0.7rem)`, left: `${Math.min(pl, l)}%`, width: `${Math.max(Math.abs(l - pl), 0.4)}%`, borderTop: "2px dotted var(--muted, #888)", zIndex: 0 }} />;
+                  })()}
                   <Link href={`/einsaetze/${e.id}`} className="tl-bar" title={tip} style={{ top, left: `${l}%`, width: `${Math.max(r - l, 0.8)}%`, background: ASG_COLOR[e.state] }}>{e.accountName}{e.end ? ` · bis ${fmtDate(e.end)}` : ""}</Link>
                   {e.renewalTo && e.end && e.renewalTo > e.end && (() => {
                     const ph = REN_STYLE[e.renewalStatus ?? ""] ?? REN_STYLE.IN_ABSTIMMUNG!;

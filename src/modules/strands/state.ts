@@ -100,3 +100,42 @@ export async function pointsForEngagement(workspaceId: string, engagementId: str
   return { points: st.points.filter((p) => p.engagementId === engagementId), successor: st.currentId === engagementId ? st.successor : null, isCurrent: st.currentId === engagementId };
 }
 
+
+/**
+ * e107 – Etappe D: die Abschnitte des Strangs, zu dem ein Einsatz gehört – für den Kopf der Akte. Vormerkungen und
+ * Vorstellungen (Kandidaturen ohne Einsatz), Angebote und Bestellungen (Vorgänge) und Einsätze in zeitlicher Folge.
+ * Sichtbarkeit: wer die Akte sieht, sieht ihre Abschnitte; Links führen auf die eigenen Seiten (dort gelten deren Rechte).
+ */
+export type StrandSection = { kind: "VORGEMERKT" | "VORGESTELLT" | "ANGEBOT" | "BESTELLUNG" | "EINSATZ"; id: string; label: string; status: string; start: string | null; end: string | null; href: string; current: boolean };
+
+export async function strandSections(workspaceId: string, engagementId: string): Promise<{ person: string; groupName: string; sections: StrandSection[] } | null> {
+  const plan = await planStrands(workspaceId);
+  for (const s of plan.strands) for (const l of s.lanes) {
+    if (!l.engagements.some((e) => e.id === engagementId)) continue;
+    const out: StrandSection[] = [];
+    const engByCand = new Set(l.engagements.map((e) => e.candidacyId));
+    const posIds = [...new Set(l.candidacies.map((c) => c.positionId))];
+    const positions = posIds.length ? await db.query.staffingPositions.findMany({ where: inArray(schema.staffingPositions.id, posIds), columns: { id: true, title: true, opportunityId: true, desiredStart: true, plannedEnd: true } }) : [];
+    for (const c of l.candidacies) {
+      if (engByCand.has(c.id)) continue;
+      const p = positions.find((x) => x.id === c.positionId);
+      out.push({ kind: ["VORGESTELLT", "INTERVIEW", "AUSGEWAEHLT"].includes(c.status) ? "VORGESTELLT" : "VORGEMERKT", id: c.id, label: p?.title ?? "Position", status: c.status.toLowerCase(), start: c.availableFrom ?? p?.desiredStart ?? null, end: c.availableTo ?? p?.plannedEnd ?? null, href: p ? `/bedarfe/${p.opportunityId}` : "#", current: false });
+    }
+    for (const c of l.cases) {
+      if (c.engagementId && c.status === "BEAUFTRAGT" && !c.isRenewal) continue; // die Bestellung steckt im Einsatz
+      out.push({ kind: c.status === "BEAUFTRAGT" ? "BESTELLUNG" : "ANGEBOT", id: c.id, label: c.status === "BEAUFTRAGT" ? `Bestellung ${c.orderNumber ?? c.number}${c.isRenewal ? " (Verlängerung)" : ""}` : `Angebot ${c.offerNumber ?? c.number}`, status: c.status === "BEAUFTRAGT" ? "bestellt" : c.status === "ANGEBOT_VERSENDET" ? "verschickt" : c.status.toLowerCase(), start: c.startDate, end: c.endDate, href: `/auftragseingang/${c.id}`, current: false });
+    }
+    for (const e of l.engagements) out.push({ kind: "EINSATZ", id: e.id, label: e.title, status: e.status.toLowerCase(), start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, href: `/einsaetze/${e.id}`, current: e.id === engagementId });
+    out.sort((a, b) => (a.start ?? "9999").localeCompare(b.start ?? "9999"));
+    return { person: s.person, groupName: s.groupName, sections: out };
+  }
+  return null;
+}
+
+/** e107: Strang-Schlüssel je Einsatz (für die Zeitleiste: Abschnitte eines Strangs verbinden). */
+export async function strandKeysFor(workspaceId: string): Promise<Map<string, string>> {
+  const plan = await planStrands(workspaceId);
+  const m = new Map<string, string>();
+  for (const s of plan.strands) for (const [i, l] of s.lanes.entries()) for (const e of l.engagements) m.set(e.id, `${s.key}#${i}`);
+  return m;
+}

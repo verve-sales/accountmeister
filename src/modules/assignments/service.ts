@@ -39,6 +39,8 @@ export type AsgEngagement = {
   state: AsgState;
   renewalStatus: string | null;
   renewalClosed?: boolean;
+  /** e107: Strang (Person × Konzern), zu dem der Einsatz gehört */
+  strandKey?: string;
   renewalTo: string | null;
   offerNumber: string | null;
   orderReference: string | null;
@@ -160,6 +162,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   // e105 (Etappe B): Folge, Ende und Bestellnummer kommen aus der einen Ableitung des Strangs
   const { strandStates } = await import("@/modules/strands/state");
   const derived = await strandStates(ws, today);
+  for (const e of engagements) e.strandKey = derived.byEngagement.get(e.id)?.key;
   for (const e of live) {
     const href = `/einsaetze/${e.id}`;
     const base = { person: e.person, accountName: e.accountName };

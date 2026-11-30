@@ -54,11 +54,13 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const todayStr = new Date().toISOString().slice(0, 10);
   // e96: offene Chancen der sichtbaren Kunden auf der Zeitleiste (wie in der Einsatzsteuerung, ohne Konditionen)
   const tlOpps: AsgOpportunity[] = asTimeline ? (await (await import("@/modules/assignments/service")).asgOpportunities(actor, [], { visibleOnly: true }).catch(() => ({ items: [] as AsgOpportunity[] }))).items : [];
+  // e107: Abschnitte eines Strangs auf der Zeitleiste verbinden
+  const strandKeys = asTimeline ? await (await import("@/modules/strands/state")).strandKeysFor(actor.workspaceId) : new Map<string, string>();
   const tlItems: AsgEngagement[] = asTimeline ? items.map((e) => {
     // e83: dieselbe Regel wie in der Zeitleiste der Geschäftsführung (assignments/service) – „möglich“ ist noch keine laufende Verlängerung
     const renewing = !!e.renewalStatus && ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus) && !!e.renewalTo;
     const state: AsgState = ["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status) ? "BEENDET" : ["VORBEREITUNG", "GEPLANT"].includes(e.status) ? "GEPLANT" : e.daysToEnd !== null && e.daysToEnd < 0 ? "UEBERSCHRITTEN" : renewing ? "VERLAENGERUNG" : e.daysToEnd !== null && e.daysToEnd <= 28 && e.status !== "ENDET" ? "DRINGEND" : e.daysToEnd !== null && e.daysToEnd <= 56 && e.status !== "ENDET" ? "ENDET_BALD" : "LAEUFT";
-    return { id: e.id, personId: e.freelancerId ? `fl:${e.freelancerId}` : `u:${e.internalUserId ?? e.id}`, person: e.personName, kind: e.internalUserId ? "INTERN" : "FREELANCER", accountId: e.accountId, accountName: e.accountName, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.plannedEnd, daysToEnd: e.daysToEnd, state, renewalStatus: e.renewalStatus ?? null, renewalTo: e.renewalTo ?? null, offerNumber: null, orderReference: e.orderReference, mocoProjectId: null, ek: null, vk: null, rateUnit: "TAG", scope: null, contract: null, orderDoc: false, bdName: e.bdName, nextCheckin: null, checkinDots: [] };
+    return { strandKey: strandKeys.get(e.id), id: e.id, personId: e.freelancerId ? `fl:${e.freelancerId}` : `u:${e.internalUserId ?? e.id}`, person: e.personName, kind: e.internalUserId ? "INTERN" : "FREELANCER", accountId: e.accountId, accountName: e.accountName, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.plannedEnd, daysToEnd: e.daysToEnd, state, renewalStatus: e.renewalStatus ?? null, renewalTo: e.renewalTo ?? null, offerNumber: null, orderReference: e.orderReference, mocoProjectId: null, ek: null, vk: null, rateUnit: "TAG", scope: null, contract: null, orderDoc: false, bdName: e.bdName, nextCheckin: null, checkinDots: [] };
   }) : [];
   // e77: betrifft eine Warnung fast alle Zeilen, steht sie einmal über der Tabelle statt orange in jeder Zeile
   const noContact = items.filter((e) => !e.contacts.renewal).length;

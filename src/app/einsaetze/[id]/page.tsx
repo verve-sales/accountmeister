@@ -102,6 +102,9 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const derived = await pointsForEngagement(actor.workspaceId, e.id);
   const { canClean } = await import("@/modules/cleanup/service");
   const mayClose = canClean(actor);
+  // e107 (Etappe D): die Akte zeigt den ganzen Strang – alle Abschnitte dieser Person beim Kunden bzw. Konzern
+  const strand = await (await import("@/modules/strands/state")).strandSections(actor.workspaceId, e.id);
+  const sectionLabel: Record<string, string> = { VORGEMERKT: "vorgemerkt", VORGESTELLT: "vorgestellt", ANGEBOT: "Angebot", BESTELLUNG: "Bestellung", EINSATZ: "Einsatz" };
   const setupDefault = (await loadRenewalContacts([{ ...e, renewalContactPersonId: null, orderContactPersonId: null, renewalApproach: null }])).get(e.id)!;
   const canContacts = (a.manage || a.care) && !final;
   const cd = e.freelancerId && (a.manage || a.care) && !final ? await contractDefaults(actor, e.id).catch(() => null) : null;
@@ -220,6 +223,27 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         {openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH" && !(renewalCard && renewalCard.mode === "ENTSCHEIDEN") && <p className="text-sm mt-2" style={{ color: "#b7791f" }}>Verlängerung bis {fmtDate(openRenewal.proposedTo)} angestoßen – Sales Operations und Backoffice setzen um.</p>}
       </div>
       <Feedback params={sp} />
+
+      {strand && strand.sections.length > 1 && (
+        <section className="card" id="strang" aria-label="Strang">
+          <div className="flex flex-wrap items-baseline gap-2 mb-2">
+            <h2 className="font-semibold">Strang: {strand.person} bei {strand.groupName}</h2>
+            <span className="muted text-xs">alle Abschnitte in zeitlicher Folge – ein Klick öffnet den Abschnitt</span>
+          </div>
+          <ol className="flex flex-wrap items-stretch gap-2 list-none p-0 m-0">
+            {strand.sections.map((x, i) => (
+              <li key={x.id} className="flex items-center gap-2">
+                {i > 0 && <span aria-hidden="true" className="muted">→</span>}
+                <Link href={x.href} className="no-underline" aria-current={x.current ? "page" : undefined} style={{ display: "block", padding: ".35rem .6rem", borderRadius: 8, border: x.current ? "2px solid var(--accent, #2b59c3)" : "1px solid var(--border)", background: x.current ? "var(--surface-2)" : undefined, minWidth: "9rem" }}>
+                  <span className="text-xs muted">{sectionLabel[x.kind]} · {x.status}</span>
+                  <span className="block text-sm" style={{ fontWeight: x.current ? 600 : 400 }}>{x.label.length > 42 ? `${x.label.slice(0, 40)}…` : x.label}</span>
+                  <span className="block text-xs muted">{x.start ? fmtDate(x.start) : "?"} – {x.end ? fmtDate(x.end) : "offen"}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {/* e105 (Etappe B): offene Punkte aus dem Strang – jeder mit seiner Schnellaktion */}
       {(derived.points.length > 0 || derived.successor) && (
