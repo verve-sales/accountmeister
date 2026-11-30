@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cleanupMergeEngagementsAction, cleanupMergeSetupsAction, cleanupNotDuplicateAction } from "@/app/actions";
+import { cleanupAdoptEngagementAction, cleanupMergeEngagementsAction, cleanupMergeSetupsAction, cleanupNotDuplicateAction } from "@/app/actions";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { engagementStatusLabel } from "@/modules/engagements/service";
@@ -7,6 +7,22 @@ import type { EngagementDuplicate, SetupDuplicate } from "@/modules/cleanup/serv
 
 /** Doppelte Einsätze zusammenführen (Bereinigung und Kundenseite). */
 export function EngagementMergeForm({ g, back, showAccount = true }: { g: EngagementDuplicate; back?: string; showAccount?: boolean }) {
+  // e101: Folgebestellung bei anderem Kunden – nicht zusammenführen, sondern die Bestellung dem laufenden Einsatz zuordnen
+  if (g.crossAccount) return (
+    <form action={cleanupAdoptEngagementAction} className="space-y-1" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+      {back && <input type="hidden" name="back" value={back} />}
+      <input type="hidden" name="keep" value={g.keep.id} />
+      {[g.keep, ...g.drop].map((e) => <input key={e.id} type="hidden" name="ids" value={e.id} />)}
+      <div className="text-sm"><strong>{g.personName}</strong> <span className="muted text-xs">– {g.reason}</span></div>
+      <div className="text-sm">läuft: <Link href={`/einsaetze/${g.keep.id}`}>{g.keep.title}</Link> <span className="muted text-xs">{g.accountName} · {g.keep.start ? fmtDate(g.keep.start) : "?"} – {g.keep.end ? fmtDate(g.keep.end) : "offen"}</span></div>
+      {g.drop.map((e) => <div key={e.id} className="text-sm">doppelt: <Link href={`/einsaetze/${e.id}`}>{e.title}</Link> <span className="muted text-xs">{g.crossAccount!.dropAccountName} · {engagementStatusLabel[e.status] ?? e.status} · {e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}</span></div>)}
+      <div className="flex flex-wrap gap-2">
+        <PendingButton busy="Ordne zu …" className="btn btn-small">Bestellung dem laufenden Einsatz zuordnen</PendingButton>
+        <button type="submit" formAction={cleanupNotDuplicateAction} className="btn btn-secondary btn-small" title="Beide Einsätze sind richtig (z. B. zweiter Kunde parallel)">Keine Dublette – beide behalten</button>
+      </div>
+      <p className="muted text-xs">Der geplante Einsatz wird entfernt; die Bestellung hängt danach als Verlängerung am laufenden Einsatz (Bestellnummer und ggf. späteres Ende werden übernommen).</p>
+    </form>
+  );
   return (
     <form action={cleanupMergeEngagementsAction} className="space-y-1" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
       {back && <input type="hidden" name="back" value={back} />}

@@ -301,14 +301,17 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
   // Verlängerung: dieselbe Person läuft schon beim Vertragspartner bzw. Endkunden
   if (fl || us) {
     const accIds = [partnerAccountId, endCustomer?.id ?? null, base?.endCustomerAccountId ?? null].filter((x): x is string => !!x);
-    if (accIds.length) {
-      const running = await db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, accIds), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"]), fl ? eq(schema.engagements.freelancerId, fl.id) : eq(schema.engagements.internalUserId, us!.id)) });
-      // Verlängerung nur vorschlagen, wenn der neue Zeitraum an den laufenden anschließt; überschneidet er sich,
-      // ist es ein weiterer Auftrag derselben Person (z. B. zweites Kontingent) – dann wird nachgefragt statt verlängert
-      const start = parsed.start?.value ?? null;
-      const follows = running.filter((e) => !start || !e.plannedEnd || start > e.plannedEnd);
-      if (running.length === 1 && follows.length === 1 && !sug.matchCaseId) sug.renewalEngagementId = running[0]!.id;
-      else if (running.length) sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${running.length === 1 ? "einen laufenden Einsatz" : `${running.length} laufende Einsätze`} im selben Zeitraum. Standard ist ein weiterer, eigener Einsatz; soll stattdessen ein laufender verlängert werden, unten „Als Verlängerung übernehmen“ wählen.`;
+    // e101: laufende Einsätze der Person bei allen Kunden – eine Bestellung kommt oft von der Konzernmutter oder über
+    // einen Vermittler, während der Einsatz beim Tochterunternehmen läuft
+    const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"]), fl ? eq(schema.engagements.freelancerId, fl.id) : eq(schema.engagements.internalUserId, us!.id)) });
+    const start = parsed.start?.value ?? null;
+    const fit = followUpOf(running, start, accIds);
+    if (fit && !sug.matchCaseId) {
+      sug.renewalEngagementId = fit.id;
+      if (!accIds.includes(fit.accountId)) sug.parallelNote = `${parsed.person?.value ?? "Die Person"} läuft schon in einem Einsatz bei einem anderen Kunden („${fit.title}“) – die Bestellung wird ihm als Verlängerung zugeordnet. Ist es wirklich ein zweiter, paralleler Einsatz, unten „– neuer Einsatz –“ wählen und das bestätigen.`;
+    } else if (running.some((e) => accIds.includes(e.accountId))) {
+      const n = running.filter((e) => accIds.includes(e.accountId)).length;
+      sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${n === 1 ? "einen laufenden Einsatz" : `${n} laufende Einsätze`} im selben Zeitraum. Soll ein laufender verlängert werden, unten „Als Verlängerung übernehmen“ wählen; ein weiterer, eigener Einsatz muss bestätigt werden.`;
     }
   }
   // e74: Sammelbestellung – mehrere Positionen: je Position das passende Angebot vorschlagen; Einzelwerte bleiben leer,
@@ -386,6 +389,26 @@ export async function matchOpenCase(actor: Actor, k: { offerNumber: string | nul
 const opt = (n: number) => z.string().trim().max(n).optional().default("");
 const dateOpt = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")).optional().default("");
 
+/**
+ * e101: Zu welchem laufenden Einsatz gehört eine Bestellung ab `start`? Ein Einsatz, in dessen Laufzeit der Start fällt
+ * oder an den er innerhalb eines Monats anschließt. Eindeutig muss es sein; Einsätze beim Vertragspartner/Endkunden
+ * gehen vor.
+ */
+export function followUpOf<T extends { id: string; accountId: string; actualStart: string | null; plannedStart: string | null; actualEnd: string | null; plannedEnd: string | null }>(running: T[], start: string | null, preferAccountIds: string[]): T | null {
+  if (!running.length) return null;
+  const plus = (iso: string, d: number) => { const x = new Date(`${iso}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  const fits = running.filter((e) => {
+    if (!start) return true;
+    const s = e.actualStart ?? e.plannedStart ?? "0000-01-01";
+    const end = e.actualEnd ?? e.plannedEnd;
+    return s < start && (!end || start <= plus(end, 31));
+  });
+  const pref = fits.filter((e) => preferAccountIds.includes(e.accountId));
+  if (pref.length === 1) return pref[0]!;
+  if (!pref.length && fits.length === 1) return fits[0]!;
+  return null;
+}
+
 export const confirmInput = z.object({
   kind: z.enum(["ANGEBOT", "BESTELLUNG"]),
   channel: z.enum(["DIREKT", "VERMITTLER"]),
@@ -414,6 +437,8 @@ export const confirmInput = z.object({
   renewalEngagementId: opt(100),
   /** verantwortlicher BD, wenn der Kunde noch keinen hat */
   bdUserId: opt(100),
+  /** e101: bewusst ein weiterer, paralleler Einsatz derselben Person */
+  parallelOk: z.union([z.literal("on"), z.literal("true"), z.literal("")]).optional().default(""),
   /** Abweichungen zum Angebot bewusst bestätigt (B7) */
   deviationsOk: z.union([z.literal("on"), z.literal("true"), z.literal("")]).optional().default(""),
   note: opt(1000),
@@ -673,6 +698,7 @@ export async function confirmCollection(actor: Actor, caseId: string, raw: Recor
       orderPosition: String(l.p.no),
       matchCaseId: o.id,
       deviationsOk: "on",
+      parallelOk: raw.parallelOk === "on" || raw.parallelOk === "true" ? "on" : "",
       note: `Sammelbestellung ${orderNumber}, Position ${l.p.no} von ${positions.length}`,
     }));
   }
@@ -736,6 +762,18 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
   // Verlängerung eines laufenden Einsatzes
   if (i.renewalEngagementId) {
     if (!common.endDate) throw new ValidationError("Für die Verlängerung bitte das neue Ende angeben.");
+    // e101: Moco hat das Ende schon verlängert (oder die Bestellung deckt einen Teil der Laufzeit) – dann nur zuordnen
+    const cur = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, i.renewalEngagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
+    if (!cur) throw new ValidationError("Der gewählte Einsatz wurde nicht gefunden.");
+    const curEnd = cur.actualEnd ?? cur.plannedEnd;
+    if (curEnd && common.endDate <= curEnd) {
+      await db.update(schema.engagements).set({ ...(common.orderNumber ? { orderReference: common.orderNumber } : {}), updatedAt: new Date() }).where(eq(schema.engagements.id, cur.id));
+      let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
+      const file = await attachFile(actor, row!, "BESTELLUNG", cur.accountId, cur.setupId, cur.id, `Bestellung ${row!.orderNumber ?? row!.number}`);
+      row = await refreshSystems(row!, file?.sharepoint);
+      await recordAudit(db, actor, "order_case.order_confirmed", "ORDER_CASE", row.id, { zugeordnet: cur.id, bestellnummer: common.orderNumber ?? null, endeSchonBis: curEnd });
+      return row;
+    }
     const { startRenewal, decideRenewal } = await import("@/modules/engagements/care");
     await startRenewal(actor, i.renewalEngagementId, { newEnd: common.endDate, vk: common.dailyRate ?? "", rateUnit: "TAG", orderReference: common.orderNumber ?? "", offerNumber: common.offerNumber ?? "", note: `Bestellung ${draft.number}` }, { direct: true });
     await decideRenewal(actor, i.renewalEngagementId, { decision: "BESTAETIGEN", orderReference: common.orderNumber ?? "" });
@@ -747,6 +785,23 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     return row;
   }
   if (!common.role && !base?.role) throw new ValidationError("Bitte die Rolle angeben.");
+  // e101: kein zweiter Einsatz derselben Person im selben Zeitraum, außer ausdrücklich bestätigt
+  const pFl = common.freelancerId ?? base?.freelancerId ?? null;
+  const pUs = common.internalUserId ?? base?.internalUserId ?? null;
+  if ((pFl || pUs) && i.parallelOk !== "on" && i.parallelOk !== "true") {
+    const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"]), pFl ? eq(schema.engagements.freelancerId, pFl) : eq(schema.engagements.internalUserId, pUs!)) });
+    const s0 = common.startDate ?? null;
+    const e0 = common.endDate ?? null;
+    const clash = running.filter((e) => {
+      const s = e.actualStart ?? e.plannedStart ?? "0000-01-01";
+      const end = e.actualEnd ?? e.plannedEnd ?? "9999-12-31";
+      return (!s0 || s0 <= end) && (!e0 || e0 >= s);
+    });
+    if (clash.length) {
+      const names = await db.query.accounts.findMany({ where: inArray(schema.accounts.id, clash.map((c) => c.accountId)), columns: { id: true, name: true } });
+      throw new ValidationError(`Diese Person hat schon ${clash.length === 1 ? "einen Einsatz" : `${clash.length} Einsätze`} im selben Zeitraum: ${clash.map((c) => `„${c.title}“ bei ${names.find((n) => n.id === c.accountId)?.name ?? "?"} bis ${c.actualEnd ?? c.plannedEnd ?? "offen"}`).join("; ")}. Gehört die Bestellung dazu, bitte „Als Verlängerung übernehmen“ wählen; ist es wirklich ein zusätzlicher Einsatz, „weiterer paralleler Einsatz“ anhaken.`);
+    }
+  }
   if (!common.personName && !base?.personName) throw new ValidationError("Bitte die Person angeben (oder „Person offen“ als Name eintragen, wenn die Bestellung keine nennt).");
   const merged = { ...common, role: common.role || base?.role || null, personName: common.personName || base?.personName || null, freelancerId: common.freelancerId ?? base?.freelancerId ?? null, internalUserId: common.internalUserId ?? base?.internalUserId ?? null, offerNumber: common.offerNumber || base?.offerNumber || null, brokerRef: common.brokerRef || base?.brokerRef || null };
   const target = (merged.endCustomerAccountId ? await db.query.accounts.findFirst({ where: eq(schema.accounts.id, merged.endCustomerAccountId) }) : null) ?? (await db.query.accounts.findFirst({ where: eq(schema.accounts.id, merged.partnerAccountId!) }))!;

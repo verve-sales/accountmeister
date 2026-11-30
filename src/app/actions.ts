@@ -2293,6 +2293,17 @@ export async function cleanupCloseOverdueAction(fd: FormData) {
   }, "");
 }
 
+export async function cleanupAdoptEngagementAction(fd: FormData) {
+  const keep = String(fd.get("keep") ?? "");
+  const all = fd.getAll("ids").filter((x): x is string => typeof x === "string");
+  const back = String(fd.get("back") ?? "") || "/bereinigung#einsaetze";
+  return run(back, async (actor) => {
+    const { adoptIntoRunning } = await import("@/modules/cleanup/service");
+    await adoptIntoRunning(actor, keep, all.filter((x) => x !== keep));
+    throw new PendingInfo("Bestellung dem laufenden Einsatz zugeordnet, doppelter Einsatz entfernt.");
+  }, "");
+}
+
 export async function cleanupMergeEngagementsAction(fd: FormData) {
   const keep = String(fd.get("keep") ?? "");
   const all = fd.getAll("ids").filter((x): x is string => typeof x === "string");

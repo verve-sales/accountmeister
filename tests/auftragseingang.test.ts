@@ -424,7 +424,9 @@ describe("e71 Auftragseingang: mehrere Bestellungen derselben Person", () => {
     const sug = b.draft.parsed as { renewalEngagementId: string | null; parallelNote?: string };
     expect(sug.renewalEngagementId).toBeNull();
     expect(sug.parallelNote).toContain("bereits einen laufenden Einsatz");
-    const second = await confirmCase(ops, b.draft.id, b.raw);
+    // e101: ein zweiter Einsatz im selben Zeitraum muss ausdrücklich bestätigt werden
+    await expect(confirmCase(ops, b.draft.id, b.raw)).rejects.toThrow(/schon einen Einsatz im selben Zeitraum/);
+    const second = await confirmCase(ops, b.draft.id, { ...b.raw, parallelOk: "on" });
     expect(second.engagementId).not.toBe(first.engagementId);
     const { findEngagementDuplicates } = await import("@/modules/cleanup/service");
     const dups = await findEngagementDuplicates(await actorFor("clemens"));
@@ -583,5 +585,60 @@ describe("e95e Bestellung in Stunden", () => {
     const po = `45${Math.floor(10000000 + Math.random() * 89999999)}`;
     const c = await uploadForCase(ops, file("Bestellung_Stunden.txt", `Bestellung Nr. ${po}\nAuftraggeber: Fiktiv AG\nLeistungszeitraum 01.12.2026 bis 31.03.2027\nUmfang: 260 Stunden\nStundensatz: 72,00 €\nBerater: Mara Muster (fiktiv)`));
     expect(c.days).toBe(32.5);
+  });
+});
+
+describe("e101 keine doppelten Einsätze aus Bestellungen", () => {
+  it("Bestellung der Konzernmutter für einen laufenden (in Moco schon verlängerten) Einsatz wird zugeordnet, nicht neu angelegt; Altfälle bereinigt die Bereinigung", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Rita Rahmen ${uniq().replace(/\d/g, "x")}`;
+    // laufender Einsatz bei Kunde A (gestartet), Ende schon bis Juli 2027
+    const a = await uploadForCase(ops, file(`po-a-${uniq()}.txt`, `Bestellung Nr. RA-${uniq()}\nBeraterin: ${name}\nZeitraum: 01.10.2026 bis 01.07.2027\nTagessatz: 900 €`));
+    const first = await confirmCase(ops, a.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(a.freelancerId ? { freelancerId: a.freelancerId } : { personNewName: name }), role: "Beraterin", startDate: "2026-10-01", endDate: "2027-07-01", dailyRate: "900", orderNumber: `RA-${uniq()}` });
+    const eng = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, first.engagementId!) }))!;
+    expect(eng.status).toBe("AKTIV");
+    // Folgebestellung bei Kunde B (andere Firma im Konzern) für Jan–Jun 2027
+    const po = `RB-${uniq()}`;
+    const b = await uploadForCase(ops, file(`po-b-${uniq()}.txt`, `Bestellung Nr. ${po}\nBeraterin: ${name}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 900 €`));
+    expect((b.parsed as { renewalEngagementId: string | null }).renewalEngagementId).toBe(eng.id);
+    const raw = { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.otherAccountId, personKind: "FREELANCER", freelancerId: eng.freelancerId!, role: "Beraterin", startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "900", orderNumber: po };
+    // ohne Zuordnung: Rückfrage statt zweitem Einsatz
+    await expect(confirmCase(ops, b.id, raw)).rejects.toThrow(/schon einen Einsatz im selben Zeitraum/);
+    const second = await confirmCase(ops, b.id, { ...raw, renewalEngagementId: eng.id });
+    expect(second.engagementId).toBe(eng.id);
+    expect(second.isRenewal).toBe(true);
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, eng.id) }))?.orderReference).toBe(po);
+    expect((await db.query.engagements.findMany({ where: eq(schema.engagements.freelancerId, eng.freelancerId!) })).length).toBe(1);
+
+    // Altfall: der doppelte geplante Einsatz bei Kunde B existiert schon → Bereinigung erkennt und überführt ihn
+    const c = await uploadForCase(ops, file(`po-c-${uniq()}.txt`, `Bestellung Nr. RC-${uniq()}\nBeraterin: ${name}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 900 €`));
+    const dupCase = await confirmCase(ops, c.id, { ...raw, orderNumber: `RC-${uniq()}`, parallelOk: "on" });
+    const gf = await actorFor("clemens");
+    const { findEngagementDuplicates, adoptIntoRunning } = await import("@/modules/cleanup/service");
+    const g = (await findEngagementDuplicates(gf)).find((x) => x.keep.id === eng.id);
+    expect(g?.crossAccount).toBeTruthy();
+    expect(g!.drop.map((d) => d.id)).toEqual([dupCase.engagementId]);
+    await adoptIntoRunning(gf, eng.id, [dupCase.engagementId!]);
+    expect(await db.query.engagements.findFirst({ where: eq(schema.engagements.id, dupCase.engagementId!) })).toBeUndefined();
+    const moved = await db.query.orderCases.findFirst({ where: eq(schema.orderCases.id, dupCase.id) });
+    expect(moved).toMatchObject({ engagementId: eng.id, isRenewal: true });
+  });
+
+  it("dieselbe Bestellung ohne Nummer zweimal beim selben Kunden ist eine Dublette", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Sven Doppel ${uniq().replace(/\d/g, "x")}`;
+    const ids: string[] = [];
+    for (let k = 0; k < 2; k++) {
+      const d = await uploadForCase(ops, file(`po-d-${uniq()}.txt`, `Bestellung${k ? " (Kopie)" : ""}\nBerater: ${name}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 800 €`));
+      const fl = d.freelancerId ?? (k ? (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ids[0]!) }))!.freelancerId : null);
+      const r = await confirmCase(ops, d.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(fl ? { freelancerId: fl } : { personNewName: name }), role: "Berater", startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "800", parallelOk: "on" });
+      ids.push(r.engagementId!);
+    }
+    const { findEngagementDuplicates } = await import("@/modules/cleanup/service");
+    const g = (await findEngagementDuplicates(await actorFor("clemens"))).find((x) => [x.keep.id, ...x.drop.map((d) => d.id)].includes(ids[0]!));
+    expect(g).toBeTruthy();
+    expect(g!.crossAccount).toBeUndefined();
   });
 });

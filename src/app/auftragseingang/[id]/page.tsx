@@ -111,6 +111,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               </tbody>
             </table></div>
             <label className="flex gap-2 items-center text-sm"><input type="checkbox" name="deviationsOk" /> Abweichungen zwischen Position und Angebot bestätigt</label>
+            <label className="flex gap-2 items-center text-sm"><input type="checkbox" name="parallelOk" value="on" /> weitere parallele Einsätze bestätigt (Personen laufen schon woanders)</label>
             <button className="btn" type="submit">Alle zugeordneten Positionen bestätigen</button>
           </form>
           <p className="muted text-xs mt-2">Position ohne Angebot? Erst unter „Angebot &amp; Bestellung“ das Angebot (auch ohne Dokument) erfassen, dann hier zuordnen. Unten lässt sich die Bestellung weiterhin als eine einzige bestätigen.</p>
@@ -245,6 +246,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
             </div>
             <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
               {dev.length > 0 && <label className="text-sm flex items-center gap-2"><input type="checkbox" name="deviationsOk" value="on" /> Abweichungen zum Angebot geprüft und bestätigt</label>}
+              <label className="text-sm flex items-center gap-2" title="Nur, wenn die Person wirklich zwei Einsätze gleichzeitig hat – sonst „Als Verlängerung übernehmen“ wählen"><input type="checkbox" name="parallelOk" value="on" /> weiterer paralleler Einsatz (Person läuft schon woanders)</label>
               <button className="btn" type="submit">Bestätigen und anlegen</button>
               <span className="muted text-xs">Geldfelder und Zeitraum bitte einzeln prüfen. Moco wird im Probelauf nur geplant.</span>
             </div>

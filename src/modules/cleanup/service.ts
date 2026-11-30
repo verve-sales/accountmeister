@@ -92,7 +92,7 @@ async function repointSubjects(tx: Tx, types: string[], dropId: string, keepId: 
 // ---------------------------------------------------------------------------
 
 export type EngRef = { id: string; title: string; status: string; start: string | null; end: string | null; moco: number | null; bdUserId: string; createdAt: Date; score: number };
-export type EngagementDuplicate = { accountId: string; accountName: string; personName: string; keep: EngRef; drop: EngRef[]; reason: string };
+export type EngagementDuplicate = { accountId: string; accountName: string; personName: string; keep: EngRef; drop: EngRef[]; reason: string; /** e101: Folgebestellung bei einem anderen Kunden (z. B. Konzernmutter) innerhalb eines laufenden Einsatzes */ crossAccount?: { dropAccountName: string } };
 export type SetupDuplicate = { accountId: string; accountName: string; name: string; keep: { id: string; name: string; score: number }; drop: { id: string; name: string; score: number }[] };
 export type PersonDuplicate = { accountId: string; accountName: string; name: string; keepId: string; dropIds: string[]; emails: string[] };
 
@@ -127,17 +127,22 @@ export async function findEngagementDuplicates(actor: Actor, rows?: EngagementRo
   // e71: Einsätze aus dem Auftragseingang sind beim Hochladen bestätigt – mehrere Bestellungen derselben Person beim
   // selben Kunden im selben Zeitraum sind dann gewollt und keine Dublette (eigene Gruppe je Bestellnummer)
   const caseBacked = new Set((await db.query.orderCases.findMany({ where: eq(schema.orderCases.workspaceId, actor.workspaceId), columns: { engagementId: true } })).map((c) => c.engagementId).filter((x): x is string => !!x));
+  // e101: auch Einsätze aus dem Auftragseingang gehören in die Prüfung – getrennt bleiben sie nur, wenn jede ihre eigene
+  // Bestellnummer hat (unten). Vorher fielen doppelt angelegte Bestellungen ohne Nummer ganz durch.
+  void caseBacked;
   for (const e of open) {
-    const k = `${e.accountId}|${personOf(e)}${caseBacked.has(e.id) ? `|${e.orderReference ?? e.id}` : ""}`;
+    const k = `${e.accountId}|${personOf(e)}`;
     byKey.set(k, [...(byKey.get(k) ?? []), e]);
   }
   const candidates = [...byKey.values()].filter((g) => g.length > 1);
-  if (!candidates.length) return [];
-  const scores = await engagementScores(candidates.flat().map((e) => e.id));
+  const cross = accountId || rows ? [] : crossAccountFollowUps(open);
+  if (!candidates.length && !cross.length) return [];
+  const involved = [...candidates.flat(), ...cross.flat()];
+  const scores = await engagementScores(involved.map((e) => e.id));
   const confirmed = await notDuplicateKeys(actor.workspaceId);
   const [accounts, fls, users] = await Promise.all([
-    db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(candidates.flat().map((e) => e.accountId))]), columns: { id: true, name: true } }),
-    db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(candidates.flat().map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }),
+    db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(involved.map((e) => e.accountId))]), columns: { id: true, name: true } }),
+    db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(involved.map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }),
     db.query.users.findMany({ where: eq(schema.users.workspaceId, actor.workspaceId), columns: { id: true, displayName: true } }),
   ]);
   const an = new Map(accounts.map((a) => [a.id, a.name]));
@@ -168,6 +173,8 @@ export async function findEngagementDuplicates(actor: Actor, rows?: EngagementRo
       if (list.length < 2) continue;
       // e95d: verschiedene Moco-Projekte = verschiedene Bestellungen (z. B. zwei Abteilungen eines Kunden) – keine Dublette
       if (list.every((e) => e.mocoProjectId) && new Set(list.map((e) => e.mocoProjectId)).size === list.length) continue;
+      // e101: jede mit eigener Bestellnummer = gewollte parallele Bestellungen
+      if (list.every((e) => e.orderReference) && new Set(list.map((e) => e.orderReference!.trim().toLowerCase())).size === list.length) continue;
       // von Hand bestätigt: keine Dublette
       if (confirmed.has(groupKey(list.map((e) => e.id)))) continue;
       const refs = list.map((e) => ({ id: e.id, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, moco: e.mocoContractId, bdUserId: e.bdUserId, createdAt: e.createdAt, score: (scores.get(e.id) ?? 0) + (e.mocoContractId ? 2 : 0) }));
@@ -184,7 +191,71 @@ export async function findEngagementDuplicates(actor: Actor, rows?: EngagementRo
       });
     }
   }
+  // e101: Folgebestellung bei anderem Kunden innerhalb eines laufenden Einsatzes
+  const ref = (e: EngagementRow) => ({ id: e.id, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, moco: e.mocoContractId, bdUserId: e.bdUserId, createdAt: e.createdAt, score: scores.get(e.id) ?? 0 });
+  for (const [run, inner] of cross) {
+    if (confirmed.has(groupKey([run.id, inner.id]))) continue;
+    out.push({
+      accountId: run.accountId,
+      accountName: an.get(run.accountId) ?? "?",
+      personName: pn.get(personOf(run)!) ?? "?",
+      keep: ref(run),
+      drop: [ref(inner)],
+      reason: `geplanter Einsatz bei ${an.get(inner.accountId) ?? "?"} liegt im laufenden Einsatz bei ${an.get(run.accountId) ?? "?"} – vermutlich die Bestellung zur Verlängerung`,
+      crossAccount: { dropAccountName: an.get(inner.accountId) ?? "?" },
+    });
+  }
   return out.sort((a, b) => a.accountName.localeCompare(b.accountName) || a.personName.localeCompare(b.personName));
+}
+
+/**
+ * e101: Paare [laufend, geplant] derselben Person bei verschiedenen Kunden, bei denen der geplante Einsatz deutlich
+ * nach Beginn des laufenden startet und innerhalb seiner Laufzeit endet (± 1 Monat). Typisch: Moco hat den Einsatz schon
+ * verlängert, die Bestellung (z. B. von der Konzernmutter) wurde danach als neuer Einsatz angelegt. Parallele Einsätze, die
+ * zur selben Zeit beginnen (zwei Kunden in Teilzeit), fallen nicht darunter.
+ */
+function crossAccountFollowUps(open: EngagementRow[]): [EngagementRow, EngagementRow][] {
+  const plus = (iso: string, days: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+  const out: [EngagementRow, EngagementRow][] = [];
+  const byPerson = new Map<string, EngagementRow[]>();
+  for (const e of open) byPerson.set(personOf(e)!, [...(byPerson.get(personOf(e)!) ?? []), e]);
+  for (const list of byPerson.values()) {
+    if (list.length < 2) continue;
+    for (const inner of list.filter((e) => ["GEPLANT", "VORBEREITUNG"].includes(e.status) && !e.actualStart && e.plannedStart)) {
+      const run = list.find((a) => a.id !== inner.id && a.accountId !== inner.accountId && ["AKTIV", "PAUSIERT", "ENDET"].includes(a.status) && plus(startOf(a), 30) <= startOf(inner) && startOf(inner) <= endOf(a) && endOf(inner) <= plus(endOf(a), 31));
+      if (run) out.push([run, inner]);
+    }
+  }
+  return out;
+}
+
+/**
+ * e101: Doppelten (geplanten) Einsatz in den laufenden überführen: Bestellvorgänge zeigen danach auf den laufenden
+ * Einsatz (als Verlängerung), Bestellnummer und – falls später – Ende werden übernommen, der doppelte Einsatz wird
+ * gelöscht (seine Bestellung bleibt am Vorgang erhalten).
+ */
+export async function adoptIntoRunning(actor: Actor, keepId: string, dropIds: string[]) {
+  requireCleaner(actor);
+  const keep = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, keepId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
+  if (!keep) throw new ValidationError("Laufender Einsatz nicht gefunden.");
+  const drops = dropIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.id, dropIds), eq(schema.engagements.workspaceId, actor.workspaceId)) }) : [];
+  if (!drops.length) throw new ValidationError("Bitte den doppelten Einsatz angeben.");
+  if (drops.some((d) => personOf(d) !== personOf(keep) || d.id === keep.id)) throw new ValidationError("Nur Einsätze derselben Person lassen sich überführen.");
+  if (drops.some((d) => d.actualStart)) throw new ValidationError("Ein gestarteter Einsatz wird nicht überführt – bitte zusammenführen oder in der Akte entscheiden.");
+  const { deleteEngagementPermanently } = await import("@/modules/deletion/objects");
+  let ref = keep.orderReference;
+  let end = keep.actualEnd ? null : keep.plannedEnd;
+  for (const d of drops) {
+    await db.update(schema.orderCases).set({ engagementId: keep.id, isRenewal: true, updatedAt: new Date() }).where(eq(schema.orderCases.engagementId, d.id));
+    if (d.orderReference) ref = d.orderReference;
+    if (!keep.actualEnd && d.plannedEnd && (!end || d.plannedEnd > end)) end = d.plannedEnd;
+    // Bestellung (orders) gehört zur Chance des Vorgangs und bleibt – nur vom Einsatz lösen
+    await db.update(schema.engagements).set({ orderId: null }).where(eq(schema.engagements.id, d.id));
+    await deleteEngagementPermanently(actor, d.id, { reason: `In den laufenden Einsatz „${keep.title}“ überführt (Bereinigung).`, confirm: true });
+  }
+  await db.update(schema.engagements).set({ orderReference: ref, ...(end && end !== keep.plannedEnd ? { plannedEnd: end } : {}), updatedAt: new Date() }).where(eq(schema.engagements.id, keep.id));
+  await recordAudit(db, actor, "cleanup.adopted_into_running", "ENGAGEMENT", keep.id, { ueberfuehrt: drops.map((d) => d.id), bestellnummer: ref, ende: end });
+  return { kept: keep.id, removed: drops.length };
 }
 
 async function setupScores(ids: string[]) {
