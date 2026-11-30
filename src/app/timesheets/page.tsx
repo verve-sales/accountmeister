@@ -9,7 +9,7 @@ import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pen
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
+import { chooseMocoTaskAction, parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
 
@@ -193,6 +193,14 @@ function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; 
         <div className="space-y-1">
           <p><span className="status" data-tone={ts.mocoState === "GEBUCHT" || ts.mocoState === "VORHANDEN" ? "ok" : "warn"}>{mocoLabel[ts.mocoState] ?? ts.mocoState}</span>{ts.mocoState === "GEBUCHT" && <span className="muted"> · {ts.mocoActivities.length} Tage, {fmtHours(ts.mocoHours)} h{ts.mocoBookedAt ? ` am ${fmtDate(ts.mocoBookedAt.toISOString().slice(0, 10))}` : ""}</span>}</p>
           {ts.mocoError && <p className="text-xs" style={{ color: "#8a5a00" }}>{ts.mocoError}</p>}
+          {ts.mocoTasks?.length ? (
+            <form action={chooseMocoTaskAction} className="flex flex-wrap items-center gap-2" data-inline>
+              <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
+              <span className="text-sm">Deine Leistung im Moco-Projekt:</span>
+              <select name="taskId" className="select" style={{ width: "auto", maxWidth: "100%" }} required defaultValue="" aria-label="Moco-Leistung"><option value="" disabled>wählen …</option>{ts.mocoTasks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+              <PendingButton className="btn btn-primary btn-small" busy="Buche …">Speichern und buchen</PendingButton>
+            </form>
+          ) : null}
           {ts.mocoState === "FEHLER" && !ts.mocoTasks?.length && <form action={bookTimesheetAction} data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><PendingButton className="btn btn-secondary btn-small" busy="Buche …">Erneut in Moco buchen</PendingButton></form>}
           {ts.mocoState === "GEBUCHT" && (
             <form action={timesheetFeedbackAction} className="flex flex-wrap items-center gap-2 text-xs">

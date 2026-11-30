@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
-import { fmtDate } from "@/lib/labels";
+import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { canManagePilot, listFeedback, pilotOverview, verdictLabel } from "@/modules/timesheets/moco";
 import { canUseBoard, monthLabel, previousMonth } from "@/modules/timesheets/service";
 import { handleTimesheetFeedbackAction, timesheetPilotAction } from "../../actions";
@@ -67,6 +67,17 @@ export default async function PilotPage({ searchParams }: { searchParams: Search
           <p className="muted text-xs">Berater: ihre eigenen Timesheets. Backoffice: die Freelancer-Timesheets, die diese Person hochlädt oder bestätigt.</p>
           <button className="btn btn-small" type="submit">Speichern</button>
         </form>
+      </section>
+
+      <section className="card">
+        <h2 className="font-semibold mb-2">Schreibvorgänge in Moco – letzte 14 Tage ({o.writes.length})</h2>
+        <p className="muted text-xs mb-2">Alles, was die Anwendung in Moco geschrieben oder gelöscht hat. Gebucht wird nur für die Person am Einsatz; für Geschäftsführung und Administration nur, wenn sie es selbst auslösen.</p>
+        {o.writes.length === 0 ? <p className="empty">Keine Schreibvorgänge.</p> : (
+          <div className="table-wrap"><table className="list text-sm">
+            <thead><tr><th>Wann</th><th>Wer</th><th>Was</th><th>Einsatz</th><th>Monat</th><th>Umfang</th></tr></thead>
+            <tbody>{o.writes.map((w, i) => <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{fmtDateTime(w.at)}</td><td>{w.who}</td><td>{w.what}</td><td><Link href={`/einsaetze/${w.engagementId}`} className="link">{w.title}</Link></td><td>{w.month}</td><td>{w.detail}</td></tr>)}</tbody>
+          </table></div>
+        )}
       </section>
 
       <section className="card">

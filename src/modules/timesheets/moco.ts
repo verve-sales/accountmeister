@@ -56,6 +56,20 @@ export async function pilotCandidates(actor: Actor) {
 }
 
 // ── Buchen ─────────────────────────────────────────────────────────────
+/**
+ * e95f: Sicherheitsgrenze für das Buchen im Namen anderer (Moco-Impersonation). Gebucht wird nur für die Person am
+ * Einsatz – und für Personen mit Leitungs- oder Verwaltungsrolle (Geschäftsführung, Administration) nur, wenn sie es
+ * selbst auslösen. So kann niemand über die Anwendung im Namen der Geschäftsführung in Moco schreiben.
+ */
+export async function mayActAs(actor: Actor, e: Eng): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!e.internalUserId) return { ok: true }; // Freelancer: keine Rechte in Moco außer der eigenen Zeiterfassung
+  if (e.internalUserId === actor.userId) return { ok: true };
+  const roles = await db.query.roleAssignments.findMany({ where: and(eq(schema.roleAssignments.userId, e.internalUserId), eq(schema.roleAssignments.scope, "WORKSPACE")), columns: { role: true, validTo: true } });
+  const today = new Date().toISOString().slice(0, 10);
+  const privileged = roles.some((r) => (r.role === "CEO" || r.role === "ADMIN") && (!r.validTo || r.validTo >= today));
+  return privileged ? { ok: false, reason: "Für Personen mit Geschäftsführungs- oder Verwaltungsrolle bucht die Anwendung nur, wenn sie es selbst auslösen (Schutz des Moco-Zugangs)." } : { ok: true };
+}
+
 async function mocoUserOf(e: Eng): Promise<number | null> {
   if (e.freelancerId) return (await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, e.freelancerId), columns: { mocoUserId: true } }))?.mocoUserId ?? null;
   if (e.internalUserId) return (await db.query.users.findFirst({ where: eq(schema.users.id, e.internalUserId), columns: { mocoUserId: true } }))?.mocoUserId ?? null;
@@ -100,6 +114,8 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
   const doubts = ts.checks.filter((c) => c.level === "warn" && WRONG_PLACE.test(c.text));
   if (doubts.length && !(opts.checked && backoffice)) return fail(`Nicht gebucht: ${doubts.map((c) => c.text).join(" ")} Gehört das Timesheet zu einem anderen Einsatz, bitte umhängen; sonst bucht das Backoffice nach Prüfung.`);
   if (Math.abs(sumHours(ts.entries) - confirmed) > 0.01) return fail(`Die Tageswerte ergeben ${fmtHours(sumHours(ts.entries))} h, bestätigt sind ${fmtHours(confirmed)} h – bitte die Tageswerte korrigieren.`);
+  const guard = await mayActAs(actor, e);
+  if (!guard.ok) return fail(guard.reason);
   const userId = await mocoUserOf(e);
   if (!userId) return fail("Die Person ist nicht mit Moco verknüpft (Moco-Import).");
   if (!e.mocoProjectId) return fail("Der Einsatz ist mit keinem Moco-Projekt verknüpft.");
@@ -110,10 +126,11 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
     let taskId = settings.tasks[e.id] ?? null;
     if (!taskId) {
       const tasks = (await client.projectTasks(e.mocoProjectId)).filter((t) => t.active);
-      const billable = tasks.filter((t) => t.billable);
-      const pick = tasks.length === 1 ? tasks[0]! : billable.length === 1 ? billable[0]! : null;
-      if (!pick) return fail(tasks.length ? `Das Moco-Projekt hat ${tasks.length} Leistungen – bitte einmal wählen.` : "Das Moco-Projekt hat keine aktive Leistung.", { mocoTasks: tasks.map((t) => ({ id: t.id, name: t.name })) });
+      const pick = await pickTask(client, tasks, { projectId: e.mocoProjectId, userId, personName: await personName(e), title: e.title, month: ts.month });
+      if (!pick) return fail(tasks.length ? `Das Moco-Projekt hat ${tasks.length} Leistungen – bitte einmal wählen, welche deine ist.` : "Das Moco-Projekt hat keine aktive Leistung.", { mocoTasks: tasks.map((t) => ({ id: t.id, name: t.name })) });
       taskId = pick.id;
+      // gemerkt je Einsatz – nächstes Mal ohne Rückfrage
+      await saveTsSettings(actor.workspaceId, (st) => ({ ...st, tasks: { ...st.tasks, [e.id]: pick.id } }));
     }
     const { from, to } = monthBounds(ts.month);
     const minDate = ts.entries.map((x) => x.date).sort()[0]!;
@@ -159,9 +176,10 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
 
 /** Backoffice: Leistung wählen (gilt für den Einsatz) und gleich buchen. */
 export async function chooseTask(actor: Actor, timesheetId: string, taskId: number, deps: Deps = {}) {
-  if (!(await isBackoffice(actor))) throw new ForbiddenError("Das macht das Backoffice.");
   const ts = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.id, timesheetId), eq(schema.timesheets.workspaceId, actor.workspaceId)) });
   if (!ts) throw new NotFoundError("Timesheet");
+  const eng = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId), columns: { internalUserId: true } });
+  if (eng?.internalUserId !== actor.userId && !(await isBackoffice(actor))) throw new ForbiddenError("Die Leistung wählen der Berater des Einsatzes oder das Backoffice.");
   if (!ts.mocoTasks?.some((t) => t.id === taskId)) throw new ValidationError("Diese Leistung gehört nicht zum Projekt.");
   await saveTsSettings(actor.workspaceId, (s) => ({ ...s, tasks: { ...s.tasks, [ts.engagementId]: taskId } }));
   return bookTimesheet(actor, ts.id, {}, deps);
@@ -260,7 +278,7 @@ export async function pilotOverview(actor: Actor, month = previousMonth()) {
   const booked = rows.filter((r) => { const e = engs.find((x) => x.id === r.engagementId); return e && bookingFor(settings, e, r); });
   const byState = (s: string) => booked.filter((r) => r.mocoState === s).length;
   return {
-    settings, candidates, month, writeOn: mocoWriteOn(),
+    settings, candidates, month, writeOn: mocoWriteOn(), writes: await mocoWriteLog(actor.workspaceId),
     counts: { inPilot: booked.length, gebucht: byState("GEBUCHT"), vorhanden: byState("VORHANDEN"), konflikt: byState("KONFLIKT"), fehler: byState("FEHLER") + byState("VERALTET") + booked.filter((r) => r.status === "BESTAETIGT" && !r.mocoState).length, offen: booked.filter((r) => r.status !== "BESTAETIGT").length },
     problems: booked.filter((r) => r.status === "BESTAETIGT" && r.mocoState !== "GEBUCHT" && r.mocoState !== "VORHANDEN").map((r) => ({ id: r.id, title: engs.find((e) => e.id === r.engagementId)?.title ?? "?", engagementId: r.engagementId, error: r.mocoError ?? (r.mocoState === "VERALTET" ? "Neue Fassung noch nicht bestätigt – in Moco steht die alte." : "Vor dem Pilot bestätigt – noch nicht gebucht.") })),
   };
@@ -277,6 +295,8 @@ export async function unbookTimesheet(actor: Actor, id: string, deps: Deps = {})
   if (e.internalUserId !== actor.userId && !(await isBackoffice(actor))) throw new ForbiddenError("Das macht der Berater oder das Backoffice.");
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – bitte zuerst die Abrechnung zurücknehmen.");
   if (!ts.mocoActivities.length) return setState(ts.id, { mocoState: null, mocoError: null, mocoHours: null });
+  const guard = await mayActAs(actor, e);
+  if (!guard.ok) throw new ForbiddenError(guard.reason);
   const userId = await mocoUserOf(e);
   if (!userId) throw new ValidationError("Die Person ist nicht mit Moco verknüpft – die Einträge bitte in Moco löschen.");
   if (!deps.client && !mocoWriteOn()) throw new ValidationError("Das Schreiben nach Moco ist ausgeschaltet – die Einträge bitte in Moco löschen.");
@@ -294,4 +314,54 @@ export async function unbookTimesheet(actor: Actor, id: string, deps: Deps = {})
   await recordAudit(db, actor, "timesheet.moco_unbooked", "ENGAGEMENT", e.id, { monat: ts.month, entfernt: ts.mocoActivities.length - left.length, uebrig: left.length });
   if (left.length) return setState(ts.id, { mocoActivities: left, mocoState: "FEHLER", mocoError: `${left.length} Einträge ließen sich nicht löschen (${err}) – bitte in Moco prüfen.` });
   return setState(ts.id, { mocoActivities: [], mocoState: null, mocoError: null, mocoHours: null, mocoBookedAt: null });
+}
+
+
+async function personName(e: Eng): Promise<string> {
+  if (e.internalUserId) return (await db.query.users.findFirst({ where: eq(schema.users.id, e.internalUserId), columns: { displayName: true } }))?.displayName ?? "";
+  if (e.freelancerId) return (await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, e.freelancerId), columns: { displayName: true } }))?.displayName ?? "";
+  return "";
+}
+
+/**
+ * e95f: Welche Leistung im Moco-Projekt gehört zur Person? Mehrere Berater an einem Projekt haben oft je eine eigene.
+ * 1. die Leistung, auf die die Person in den letzten zwölf Monaten in diesem Projekt gebucht hat (häufigste),
+ * 2. eine Leistung, die den Nachnamen der Person nennt (so legt der Auftragseingang sie an),
+ * 3. die einzige aktive bzw. einzige abrechenbare Leistung – sonst fragen.
+ */
+export async function pickTask(client: MocoTimeClient, tasks: { id: number; name: string; billable: boolean }[], c: { projectId: number; userId: number; personName: string; title: string; month: string }) {
+  if (!tasks.length) return null;
+  const from = new Date(`${c.month}-01T00:00:00Z`);
+  from.setUTCMonth(from.getUTCMonth() - 12);
+  const past = await client.activities({ from: from.toISOString().slice(0, 10), to: monthBounds(c.month).to, projectId: c.projectId, userId: c.userId }).catch(() => []);
+  const counts = new Map<number, number>();
+  for (const a of past) if (a.taskId && tasks.some((t) => t.id === a.taskId)) counts.set(a.taskId, (counts.get(a.taskId) ?? 0) + 1);
+  const used = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (used) return tasks.find((t) => t.id === used[0]) ?? null;
+  const norm = (x: string) => x.toLocaleLowerCase("de").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const clean = c.personName.replace(/\(.*?\)/g, " ").trim();
+  const last = norm(clean.includes(",") ? clean.split(",")[0]! : clean.split(/\s+/).at(-1) ?? "").trim();
+  if (last.length >= 3) {
+    const named = tasks.filter((t) => norm(t.name).includes(last));
+    if (named.length === 1) return named[0]!;
+  }
+  if (tasks.length === 1) return tasks[0]!;
+  const billable = tasks.filter((t) => t.billable);
+  return billable.length === 1 ? billable[0]! : null;
+}
+
+
+export const writeLabel: Record<string, string> = { "timesheet.moco_booked": "gebucht", "timesheet.moco_unbooked": "Buchung entfernt", "timesheet.moco_present": "stand schon drin / übernommen" };
+
+/** e95f: Schreibprotokoll – jeder Schreibvorgang der Anwendung in Moco der letzten 14 Tage, mit Person und Einsatz. */
+export async function mocoWriteLog(workspaceId: string, days = 14) {
+  const { gte, inArray: inA } = await import("drizzle-orm");
+  const since = new Date(Date.now() - days * 86400000);
+  const rows = await db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.workspaceId, workspaceId), inA(schema.auditEvents.action, Object.keys(writeLabel)), gte(schema.auditEvents.at, since)), orderBy: (t, { desc }) => desc(t.at), limit: 200 });
+  const users = rows.length ? await db.query.users.findMany({ where: inA(schema.users.id, [...new Set(rows.map((r) => r.actorUserId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }) : [];
+  const engs = rows.length ? await db.query.engagements.findMany({ where: inA(schema.engagements.id, [...new Set(rows.map((r) => r.objectId))]), columns: { id: true, title: true } }) : [];
+  return rows.map((r) => {
+    const c = (r.changes ?? {}) as Record<string, unknown>;
+    return { at: r.at, who: users.find((u) => u.id === r.actorUserId)?.displayName ?? "System", what: writeLabel[r.action] ?? r.action, engagementId: r.objectId, title: engs.find((e) => e.id === r.objectId)?.title ?? "?", month: String(c.monat ?? ""), detail: [c.tage != null ? `${c.tage} Tage` : null, c.stunden != null ? `${c.stunden} h` : null, c.entfernt != null ? `${c.entfernt} entfernt` : null].filter(Boolean).join(" · ") };
+  });
 }

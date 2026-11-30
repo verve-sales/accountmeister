@@ -12,7 +12,7 @@ import type { ImportItem, ItemFlags } from "@/modules/moco/import";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { board, confirmTimesheet, uploadTimesheet, editedEntries } from "@/modules/timesheets/service";
-import { bookTimesheet, chooseTask, giveFeedback, listFeedback, setBookingMode, syncMocoHours, unbookTimesheet } from "@/modules/timesheets/moco";
+import { mayActAs, pickTask, bookTimesheet, chooseTask, giveFeedback, listFeedback, setBookingMode, syncMocoHours, unbookTimesheet } from "@/modules/timesheets/moco";
 import { withdrawTimesheet } from "@/modules/timesheets/service";
 import { actorFor, ensureSeed } from "./helpers";
 
@@ -111,6 +111,30 @@ describe("e93 Timesheets buchen Moco (Pilot)", () => {
     expect(again.checks.some((c) => /außerhalb der Laufzeit/.test(c.text))).toBe(false);
   });
 
+  it("Leistung: bisher gebuchte vor Nachname vor einziger; Berater darf selbst wählen", async () => {
+    const client = new FixtureMocoClient("./tests/fixtures/moco");
+    const tasks = [{ id: 11, name: "Koordination – Muster", billable: true }, { id: 12, name: "Koordination – Takt", billable: true }];
+    expect((await pickTask(client, tasks, { projectId: 424242, userId: 777001, personName: "Tina Takt (fiktiv)", title: "x", month: "2026-10" }))?.id).toBe(12);
+    FixtureMocoClient.addActivity({ date: "2026-08-03", hours: 8, description: "früher", billed: false, locked: false, projectId: 424242, taskId: 11, userId: 777001 });
+    expect((await pickTask(client, tasks, { projectId: 424242, userId: 777001, personName: "Tina Takt (fiktiv)", title: "x", month: "2026-10" }))?.id).toBe(11);
+    expect(await pickTask(client, tasks, { projectId: 424243, userId: 777002, personName: "Ohne Treffer", title: "x", month: "2026-10" })).toBeNull();
+    const p = await make();
+    FixtureMocoClient.taskRows.set(p.project, [{ id: 21, name: "A", active: true, billable: true }, { id: 22, name: "B", active: true, billable: true }]);
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id }, file("okt.txt", sheet(p.name, "task")));
+    const ts = await confirmTimesheet(p.consultant, { id: up.ts.id });
+    expect(ts.mocoTasks).toHaveLength(2);
+    expect((await chooseTask(p.consultant, ts.id, 22)).mocoState).toBe("GEBUCHT");
+  });
+
+  it("nie im Namen der Geschäftsführung – außer sie löst es selbst aus", async () => {
+    const p = await make();
+    await db.insert(schema.roleAssignments).values({ workspaceId: p.e.workspaceId, userId: p.consultant.userId, role: "CEO", scope: "WORKSPACE" });
+    const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, p.e.id) }))!;
+    expect((await mayActAs(p.backoffice, e)).ok).toBe(false);
+    expect((await mayActAs(p.consultant, e)).ok).toBe(true);
+    await db.delete(schema.roleAssignments).where(eq(schema.roleAssignments.userId, p.consultant.userId));
+  });
+
   it("falsch gebucht: Moco-Buchung entfernen, dann zurückziehen", async () => {
     const p = await make();
     const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id }, file("okt.txt", sheet(p.name, "w")));
@@ -170,7 +194,7 @@ describe("e93 Timesheets buchen Moco (Pilot)", () => {
     const ts = await confirmTimesheet(p.consultant, { id: up.ts.id });
     expect(ts.mocoState).toBe("FEHLER");
     expect(ts.mocoTasks).toHaveLength(2);
-    await expect(chooseTask(p.consultant, ts.id, 1)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(chooseTask(await actorFor("david"), ts.id, 1)).rejects.toBeInstanceOf(ForbiddenError);
     const t2 = await chooseTask(p.backoffice, ts.id, 1);
     expect(t2.mocoState).toBe("FEHLER");
     expect(t2.mocoActivities).toHaveLength(2);
