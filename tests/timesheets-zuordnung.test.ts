@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ValidationError } from "@/lib/errors";
 import { loadActor } from "@/modules/identity/actor";
@@ -115,5 +115,35 @@ describe("e95 Timesheet dem richtigen Einsatz zuordnen", () => {
     // schon zugeordnet, aber falsch: lösen und parken
     await parkTimesheet(x.me, { id: r.ts.id, note: "doch Fernbank" });
     expect((await listParked(x.bo)).some((p) => p.note === "doch Fernbank")).toBe(true);
+  });
+});
+
+describe("e95d Laufzeit passt nicht, Dubletten bestätigen", () => {
+  it("eigener Einsatz außerhalb der Laufzeit: sichtbar, hochladbar, erscheint in der Tafel", async () => {
+    const x = await setup();
+    await db.update(schema.engagements).set({ plannedStart: "2026-12-01" }).where(eq(schema.engagements.id, x.b));
+    const { myTimesheets, board } = await import("@/modules/timesheets/service");
+    const m = await myTimesheets(x.me, "2026-10");
+    expect(m.others.map((o) => o.id)).toContain(x.b);
+    const up = await uploadTimesheet(x.me, { engagementId: x.b, month: "2026-10" }, file("spaet.txt", sheet(x.name, "Start zu spät")));
+    expect(up.ts.checks.map((c) => c.text).join(" ")).toContain("außerhalb der Laufzeit");
+    expect((await myTimesheets(x.me, "2026-10")).items.some((i) => i.engagement.id === x.b)).toBe(true);
+    expect((await board(x.bo, "2026-10")).rows.some((r) => r.engagementId === x.b)).toBe(true);
+  });
+
+  it("zwei Einsätze derselben Person beim Kunden: verschiedene Moco-Projekte oder bestätigt → keine Dublette", async () => {
+    const x = await setup();
+    const { findEngagementDuplicates, confirmNotDuplicate } = await import("@/modules/cleanup/service");
+    const acc = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, x.a) }))!.accountId;
+    const has = async () => (await findEngagementDuplicates(await actorFor("clemens"), undefined, acc)).some((g) => [g.keep.id, ...g.drop.map((d) => d.id)].includes(x.a));
+    expect(await has()).toBe(true);
+    await db.update(schema.engagements).set({ mocoProjectId: 990001 }).where(eq(schema.engagements.id, x.a));
+    await db.update(schema.engagements).set({ mocoProjectId: 990002 }).where(eq(schema.engagements.id, x.b));
+    expect(await has()).toBe(false);
+    await db.update(schema.engagements).set({ mocoProjectId: null }).where(inArray(schema.engagements.id, [x.a, x.b]));
+    expect(await has()).toBe(true);
+    await expect(confirmNotDuplicate(x.me, [x.a, x.b])).rejects.toThrow();
+    await confirmNotDuplicate(await actorFor("clemens"), [x.a, x.b]);
+    expect(await has()).toBe(false);
   });
 });

@@ -136,6 +136,23 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           )}
         </section>
       ))}
+      {mine.others.length > 0 && (
+        <details className="card text-sm" open={mine.items.length === 0}>
+          <summary className="cursor-pointer font-semibold">Weitere Einsätze von dir ({mine.others.length}) – laufen laut Anwendung im {monthLabel(mine.month)} nicht</summary>
+          <p className="muted text-xs mt-1">Stimmt die Laufzeit nicht (z. B. Start zu spät eingetragen), kannst du das Timesheet trotzdem hier hochladen. Es wird dann nicht automatisch in Moco gebucht, bis das Backoffice die Laufzeit geprüft hat.</p>
+          <div className="space-y-2 mt-2">
+            {mine.others.map((o) => (
+              <form key={o.id} action={uploadTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="engagementId" value={o.id} /><input type="hidden" name="month" value={mine.month} /><input type="hidden" name="back" value={back} />
+                <span><strong>{o.accountName}</strong> · {o.title} <span className="muted">({o.start ? fmtDate(o.start) : "?"} – {o.end ? fmtDate(o.end) : "offen"})</span></span>
+                <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label={`Timesheet ${o.accountName}`} />
+                <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Für {monthLabel(mine.month)} hochladen</PendingButton>
+                <Link href={`/einsaetze/${o.id}?korrektur=1#korrektur`} className="link text-xs">Laufzeit korrigieren</Link>
+              </form>
+            ))}
+          </div>
+        </details>
+      )}
       <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>
       {pilot && (
         <details className="card text-sm">

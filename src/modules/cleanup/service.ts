@@ -134,6 +134,7 @@ export async function findEngagementDuplicates(actor: Actor, rows?: EngagementRo
   const candidates = [...byKey.values()].filter((g) => g.length > 1);
   if (!candidates.length) return [];
   const scores = await engagementScores(candidates.flat().map((e) => e.id));
+  const confirmed = await notDuplicateKeys(actor.workspaceId);
   const [accounts, fls, users] = await Promise.all([
     db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(candidates.flat().map((e) => e.accountId))]), columns: { id: true, name: true } }),
     db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(candidates.flat().map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }),
@@ -165,6 +166,10 @@ export async function findEngagementDuplicates(actor: Actor, rows?: EngagementRo
       const live = c.filter((e) => !isOverdueEngagement(e, t));
       const list = live.length > 1 ? live : c;
       if (list.length < 2) continue;
+      // e95d: verschiedene Moco-Projekte = verschiedene Bestellungen (z. B. zwei Abteilungen eines Kunden) – keine Dublette
+      if (list.every((e) => e.mocoProjectId) && new Set(list.map((e) => e.mocoProjectId)).size === list.length) continue;
+      // von Hand bestätigt: keine Dublette
+      if (confirmed.has(groupKey(list.map((e) => e.id)))) continue;
       const refs = list.map((e) => ({ id: e.id, title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, moco: e.mocoContractId, bdUserId: e.bdUserId, createdAt: e.createdAt, score: (scores.get(e.id) ?? 0) + (e.mocoContractId ? 2 : 0) }));
       refs.sort((a, b) => b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime());
       const sameContract = new Set(list.map((e) => e.mocoContractId).filter(Boolean)).size === 1 && list.every((e) => e.mocoContractId);
@@ -564,4 +569,24 @@ export async function cleanInternalAccount(actor: Actor, accountId: string) {
     await recordAudit(tx, actor, "account.internal_cleaned", "ACCOUNT", accountId, { einsaetze: engs.length, name: account.name });
   });
   return { removed: engs.length };
+}
+
+
+// ── e95d: „Keine Dublette“ bestätigen ─────────────────────────────────
+const groupKey = (ids: string[]) => [...ids].sort().join("|");
+async function notDuplicateKeys(workspaceId: string): Promise<Set<string>> {
+  const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
+  return new Set(((ws?.settings ?? {}) as { cleanup?: { notDuplicate?: string[] } }).cleanup?.notDuplicate ?? []);
+}
+
+/** Zwei (oder mehr) Einsätze sind gewollt nebeneinander – erscheinen nicht mehr unter „Aufräumen“. */
+export async function confirmNotDuplicate(actor: Actor, ids: string[]) {
+  const rows = ids.length >= 2 ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.id, ids)), columns: { id: true, accountId: true } }) : [];
+  if (rows.length < 2) throw new ValidationError("Bitte die Einsätze der Gruppe angeben.");
+  if (!canClean(actor) && !hasRole(actor, "PRINCIPAL", rows[0]!.accountId) && !hasRole(actor, "CEO")) throw new ForbiddenError("Das bestätigen Geschäftsführung, Sales Operations oder der Principal am Kunden.");
+  const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, actor.workspaceId) });
+  const settings = (ws?.settings ?? {}) as Record<string, unknown> & { cleanup?: { notDuplicate?: string[] } };
+  const list = [...new Set([...(settings.cleanup?.notDuplicate ?? []), groupKey(rows.map((r) => r.id))])].slice(-1000);
+  await db.update(schema.workspaces).set({ settings: { ...settings, cleanup: { ...(settings.cleanup ?? {}), notDuplicate: list } }, updatedAt: new Date() }).where(eq(schema.workspaces.id, actor.workspaceId));
+  await recordAudit(db, actor, "cleanup.not_duplicate", "ACCOUNT", rows[0]!.accountId, { einsaetze: rows.map((r) => r.id) });
 }

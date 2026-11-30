@@ -400,13 +400,17 @@ const activeIn = (e: EngRow, month: string) => {
 
 /** Berater: eigene Einsätze, die im Monat liefen, mit dem Timesheet-Stand. */
 export async function myTimesheets(actor: Actor, month = previousMonth()) {
-  const engs = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => activeIn(e, month));
+  const all = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => e.status !== "ABGEBROCHEN");
   const [accs, rows] = await Promise.all([
-    engs.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, engs.map((e) => e.accountId)), columns: { id: true, name: true } }) : [],
-    engs.length ? db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, engs.map((e) => e.id)), eq(schema.timesheets.month, month)) }) : [],
+    all.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, all.map((e) => e.accountId)), columns: { id: true, name: true } }) : [],
+    all.length ? db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, all.map((e) => e.id)), eq(schema.timesheets.month, month)) }) : [],
   ]);
+  // e95d: Einsätze mit Timesheet im Monat zählen immer mit – auch wenn ihre Laufzeit in der Anwendung nicht passt
+  const engs = all.filter((e) => activeIn(e, month) || rows.some((r) => r.engagementId === e.id));
+  const others = all.filter((e) => !engs.includes(e) && e.status !== "ABGESCHLOSSEN");
   const an = new Map(accs.map((a) => [a.id, a.name]));
-  return { month, due: workdayAfter(month, 3), items: engs.map((e) => ({ engagement: { id: e.id, title: e.title, accountName: an.get(e.accountId) ?? "?", orderReference: e.orderReference }, ts: rows.find((r) => r.engagementId === e.id) ?? null })) };
+  const view = (e: (typeof all)[number]) => ({ id: e.id, title: e.title, accountName: an.get(e.accountId) ?? "?", orderReference: e.orderReference, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, inMonth: activeIn(e, month) });
+  return { month, due: workdayAfter(month, 3), items: engs.map((e) => ({ engagement: view(e), ts: rows.find((r) => r.engagementId === e.id) ?? null })), others: others.map(view) };
 }
 
 export type BoardRow = {
@@ -421,7 +425,8 @@ export type BoardRow = {
 export async function board(actor: Actor, month = previousMonth()) {
   await requireBackoffice(actor);
   const today = todayIso();
-  const engs = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((e) => activeIn(e, month));
+  const withTs = new Set((await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, actor.workspaceId), eq(schema.timesheets.month, month)), columns: { engagementId: true } })).map((t) => t.engagementId));
+  const engs = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((e) => activeIn(e, month) || withTs.has(e.id));
   const ids = engs.map((e) => e.id);
   const userIds = [...new Set(engs.flatMap((e) => [e.bdUserId, e.internalUserId]).filter((x): x is string => !!x))];
   const [accs, fls, users, rows, settings, periods, members, mh] = await Promise.all([

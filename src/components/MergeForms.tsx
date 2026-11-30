@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cleanupMergeEngagementsAction, cleanupMergeSetupsAction } from "@/app/actions";
+import { cleanupMergeEngagementsAction, cleanupMergeSetupsAction, cleanupNotDuplicateAction } from "@/app/actions";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { engagementStatusLabel } from "@/modules/engagements/service";
@@ -18,7 +18,10 @@ export function EngagementMergeForm({ g, back, showAccount = true }: { g: Engage
           <span><Link href={`/einsaetze/${e.id}`}>{e.title}</Link> <span className="muted text-xs">{engagementStatusLabel[e.status] ?? e.status} · {e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}{e.moco ? ` · Moco ${e.moco}` : " · ohne Moco"}{i === 0 ? " · empfohlen (mehr Verlauf)" : ""}</span></span>
         </label>
       ))}
-      <PendingButton busy="Führe zusammen …" className="btn btn-small">Zusammenführen (gewählten behalten)</PendingButton>
+      <div className="flex flex-wrap gap-2">
+        <PendingButton busy="Führe zusammen …" className="btn btn-small">Zusammenführen (gewählten behalten)</PendingButton>
+        <button type="submit" formAction={cleanupNotDuplicateAction} className="btn btn-secondary btn-small" title="Beide Einsätze sind richtig (z. B. zwei Bestellungen in verschiedenen Abteilungen)">Keine Dublette – beide behalten</button>
+      </div>
     </form>
   );
 }

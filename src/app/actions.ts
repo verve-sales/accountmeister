@@ -2862,3 +2862,13 @@ export async function discardParkedAction(fd: FormData) {
     await discardParked(actor, data.pendingId ?? "");
   }, "Verworfen.");
 }
+
+/** e95d: Einsätze sind gewollt nebeneinander – keine Dublette. */
+export async function cleanupNotDuplicateAction(fd: FormData) {
+  const ids = fd.getAll("ids").filter((x): x is string => typeof x === "string");
+  const back = String(fd.get("back") ?? "") || "/bereinigung#einsaetze";
+  return run(back, async (actor) => {
+    const { confirmNotDuplicate } = await import("@/modules/cleanup/service");
+    await confirmNotDuplicate(actor, ids);
+  }, "Vermerkt: keine Dublette – die Einsätze bleiben beide und erscheinen hier nicht mehr.");
+}
