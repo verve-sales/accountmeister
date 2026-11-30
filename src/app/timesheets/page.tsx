@@ -9,7 +9,7 @@ import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pen
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
+import { parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
 
@@ -64,7 +64,12 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                 <span><strong>{c.label}</strong>{c.reasons.length ? <span className="muted"> · {c.reasons.join(", ")}</span> : <span className="muted"> · keine Übereinstimmung im Text</span>}</span>
               </label>
             ))}
-            <PendingButton className="btn btn-primary btn-small" busy="Lese …">Zuordnen und lesen</PendingButton>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="engagementId" value="__park" />
+              <span><strong>Keiner davon – der richtige Einsatz fehlt in der Anwendung</strong><span className="muted"> · das Timesheet wird geparkt, das Backoffice ordnet es zu, sobald der Einsatz angelegt ist</span></span>
+            </label>
+            <input name="note" className="input" placeholder="Welcher Kunde bzw. welches Projekt? (bei „Keiner davon“)" />
+            <PendingButton className="btn btn-primary btn-small" busy="Lese …">Weiter</PendingButton>
           </form>
         </section>
       )}
@@ -108,10 +113,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
             <details className="mt-2 text-sm">
               <summary className="cursor-pointer muted">Falscher Einsatz?</summary>
               <div className="flex flex-wrap items-center gap-3 mt-2">
-                {(targets.get(ts.id) ?? []).length > 0 && (
+                {(targets.get(ts.id) ?? []).length > 0 && ts.mocoActivities.length === 0 && (
                   <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
-                    <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz">{targets.get(ts.id)!.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                    <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz" required defaultValue=""><option value="" disabled>Richtigen Einsatz wählen …</option>{targets.get(ts.id)!.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
                     <button className="btn btn-secondary btn-small" type="submit">Diesem Einsatz zuordnen</button>
                   </form>
                 )}
@@ -119,6 +124,13 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
                   <><span className="muted text-xs">Schon in Moco gebucht – zuerst die Buchung entfernen, dann umhängen oder zurückziehen.</span>
                   <form action={unbookTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Moco-Buchung entfernen</button></form></>
                 ) : <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>}
+                {ts.mocoActivities.length === 0 && (
+                  <form action={parkTimesheetAction} className="flex flex-wrap items-center gap-2 w-full">
+                    <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={back} />
+                    <input name="note" className="input" style={{ flex: 1, minWidth: 200 }} placeholder="Richtiger Einsatz fehlt? Welcher Kunde / welches Projekt?" />
+                    <button className="btn btn-secondary btn-small" type="submit">Lösen und ans Backoffice geben</button>
+                  </form>
+                )}
               </div>
             </details>
           )}

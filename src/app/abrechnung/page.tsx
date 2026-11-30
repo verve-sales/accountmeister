@@ -4,10 +4,10 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, canUseBoard, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, canUseBoard, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { todayIso } from "@/modules/work/calendar";
-import { moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -42,6 +42,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const openRow = q.offen ? b.rows.find((r) => r.engagementId === q.offen) ?? null : null;
   const targets = openRow?.ts && !openRow.ts.billedAt && !openRow.ts.mocoActivities.length ? await moveTargets(actor, openRow.ts) : [];
   const strays = openRow ? await strayTimesheets(actor, openRow.engagementId, month) : [];
+  const parked = await listParked(actor);
   const accounts = [...new Map(b.rows.map((r) => [r.accountId, { id: r.accountId, name: r.accountName, rule: r.rule }])).values()];
   return (
     <div className="space-y-6">
@@ -69,6 +70,29 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         ))}
       </nav>
 
+      {parked.length > 0 && (
+        <section className="card" id="geparkt" style={{ borderLeft: "4px solid #b7791f" }}>
+          <h2 className="font-semibold">Timesheets ohne Einsatz ({parked.length})</h2>
+          <p className="muted text-sm">Der passende Einsatz fehlt bzw. fehlte in der Anwendung. Sobald er angelegt ist (Moco-Import oder Angebot &amp; Bestellung), hier zuordnen.</p>
+          <div className="space-y-2 mt-2 text-sm">
+            {parked.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-2">
+                <strong>{p.person}</strong>
+                <span className="muted">{monthLabel(p.month)} · <a href={`/api/timesheets/upload/${p.id}`} className="link" target="_blank" rel="noreferrer">{p.fileName}</a>{p.note ? ` · ${p.note}` : ""}</span>
+                <form action={assignPendingTimesheetAction} className="flex flex-wrap items-center gap-2 ml-auto">
+                  <input type="hidden" name="pendingId" value={p.id} /><input type="hidden" name="back" value={back} />
+                  <select name="engagementId" className="select" style={{ width: "auto", maxWidth: 420 }} aria-label="Einsatz" required defaultValue="">
+                    <option value="" disabled>Einsatz wählen …</option>
+                    {p.targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  </select>
+                  <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Zuordnen</PendingButton>
+                </form>
+                <form action={discardParkedAction}><input type="hidden" name="pendingId" value={p.id} /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Verwerfen</button></form>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {openRow && <Detail r={openRow} back={back} month={month} targets={targets} strays={strays} />}
 
       <section className="card">
@@ -212,11 +236,16 @@ function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string
               {targets.length > 0 && (
                 <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
-                  <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz">{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+                  <select name="engagementId" className="select" style={{ width: "auto", maxWidth: "100%" }} aria-label="Anderer Einsatz" required defaultValue=""><option value="" disabled>Richtigen Einsatz wählen …</option>{targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
                   <button className="btn btn-secondary btn-small" type="submit">Anderem Einsatz zuordnen</button>
                 </form>
               )}
               <form action={withdrawTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>
+              <form action={parkTimesheetAction} className="flex flex-wrap items-center gap-2 w-full">
+                <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={close} />
+                <input name="note" className="input" style={{ flex: 1, minWidth: 200 }} placeholder="Richtiger Einsatz fehlt? Kunde / Projekt" />
+                <button className="btn btn-secondary btn-small" type="submit">Lösen und parken</button>
+              </form>
             </div>
           )}
           {strays.length > 0 && (

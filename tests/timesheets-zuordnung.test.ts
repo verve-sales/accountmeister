@@ -7,7 +7,7 @@ import { ensureBackofficeTeam } from "@/modules/conversion/profile";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { parseTimesheetText } from "@/modules/timesheets/parse";
-import { assignPending, markTimesheet, confirmTimesheet, moveTargets, moveTimesheet, scoreEngagement, strayTimesheets, uploadAndMatch, uploadTimesheet, withdrawTimesheet } from "@/modules/timesheets/service";
+import { listParked, parkTimesheet, parkUpload, pendingUpload, assignPending, markTimesheet, confirmTimesheet, moveTargets, moveTimesheet, scoreEngagement, strayTimesheets, uploadAndMatch, uploadTimesheet, withdrawTimesheet } from "@/modules/timesheets/service";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten.
@@ -98,5 +98,22 @@ describe("e95 Timesheet dem richtigen Einsatz zuordnen", () => {
     const own = await uploadTimesheet(x.me, { engagementId: x.b }, file("x2.txt", sheet(x.name, "zweites")));
     const strays = await strayTimesheets(x.bo, x.a, "2026-10");
     expect(strays.map((s) => s.ts.id)).toContain(own.ts.id);
+  });
+
+  it("richtiger Einsatz fehlt: parken, Backoffice ordnet später zu", async () => {
+    const x = await setup();
+    const unsure = await uploadAndMatch(x.me, file("hsbc.txt", sheet(x.name, "Kunde Fernbank (fiktiv)")));
+    if (!("pendingId" in unsure)) throw new Error("erwartet: Nachfrage");
+    await parkUpload(x.me, unsure.pendingId, "Fernbank fehlt (fiktiv)");
+    expect(await listParked(x.me)).toEqual([]);
+    const parked = (await listParked(x.bo)).find((p) => p.id === unsure.pendingId)!;
+    expect(parked.note).toContain("Fernbank");
+    expect(parked.targets.slice(0, 2).map((t) => t.id).sort()).toEqual([x.a, x.b].sort());
+    const r = await assignPending(x.bo, parked.id, x.b);
+    expect(r.ts.engagementId).toBe(x.b);
+    expect(await pendingUpload(x.bo, parked.id)).toBeNull();
+    // schon zugeordnet, aber falsch: lösen und parken
+    await parkTimesheet(x.me, { id: r.ts.id, note: "doch Fernbank" });
+    expect((await listParked(x.bo)).some((p) => p.note === "doch Fernbank")).toBe(true);
   });
 });

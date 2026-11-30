@@ -548,19 +548,23 @@ export async function uploadAndMatch(actor: Actor, file: UploadFile | null, mont
   const read = parseTimesheetText(extract.text);
   if (read.granularity === "WOCHE") throw new ValidationError("Dieses Timesheet enthält nur Wochensummen. Gebucht wird je Tag – bitte den Export mit Tageswerten hochladen.");
   const month = read.month ?? (monthHint && /^\d{4}-\d{2}$/.test(monthHint) ? monthHint : previousMonth());
-  const own = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => activeIn(e, month));
-  if (!own.length) throw new ValidationError(`Für ${monthLabel(month)} ist dir kein Einsatz zugeordnet – bitte dem Backoffice Bescheid geben.`);
+  const allOwn = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => e.status !== "ABGEBROCHEN");
+  const own = allOwn.filter((e) => activeIn(e, month));
+  // e95c: auch eigene Einsätze, die laut Anwendung im Monat nicht liefen (z. B. Startdatum falsch) – nie automatisch, nur zur Auswahl
+  const other = allOwn.filter((e) => !activeIn(e, month) && !["ABGESCHLOSSEN"].includes(e.status));
+  if (!own.length && !other.length) throw new ValidationError(`Für ${monthLabel(month)} ist dir kein Einsatz zugeordnet – bitte dem Backoffice Bescheid geben.`);
   const [accs, cases] = await Promise.all([
-    db.query.accounts.findMany({ where: inArray(schema.accounts.id, own.map((e) => e.accountId)), columns: { id: true, name: true } }),
-    db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, own.map((e) => e.id)), isNotNull(schema.orderCases.orderNumber)), columns: { engagementId: true, orderNumber: true } }),
+    db.query.accounts.findMany({ where: inArray(schema.accounts.id, allOwn.map((e) => e.accountId).concat("-")), columns: { id: true, name: true } }),
+    db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, allOwn.map((e) => e.id).concat("-")), isNotNull(schema.orderCases.orderNumber)), columns: { engagementId: true, orderNumber: true } }),
   ]);
   const an = new Map(accs.map((a) => [a.id, a.name]));
+  const extra: Cand[] = other.map((e) => ({ engagementId: e.id, label: `${an.get(e.accountId) ?? "?"} · ${e.title}`, score: -10, reasons: [`läuft laut Anwendung im ${monthLabel(month)} nicht (${e.actualStart ?? e.plannedStart ?? "?"} – ${e.actualEnd ?? e.plannedEnd ?? "offen"}) – Laufzeit am Einsatz prüfen`] }));
   const cands: Cand[] = own.map((e) => {
     const s = scoreEngagement(extract.text, read, { title: e.title, accountName: an.get(e.accountId) ?? "", orderNumbers: [e.orderReference, ...cases.filter((c) => c.engagementId === e.id).map((c) => c.orderNumber)].filter((x): x is string => !!x), start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd });
     return { engagementId: e.id, label: `${an.get(e.accountId) ?? "?"} · ${e.title}`, ...s };
-  }).sort((a, b) => b.score - a.score);
+  }).sort((a, b) => b.score - a.score).concat(extra);
   const [best, second] = cands;
-  const clear = own.length === 1 || (!!best && best.score >= 3 && (!second || best.score - second.score >= 3));
+  const clear = (own.length === 1 && !other.length) || (!!best && best.score >= 3 && (!second || best.score - second.score >= 3));
   if (clear && best) {
     const r = await uploadTimesheetBuffer(actor, { engagementId: best.engagementId, month }, f);
     return { ...r, auto: best };
@@ -573,8 +577,11 @@ export async function uploadAndMatch(actor: Actor, file: UploadFile | null, mont
 }
 
 export async function pendingUpload(actor: Actor, id: string) {
-  const p = await db.query.timesheetUploads.findFirst({ where: and(eq(schema.timesheetUploads.id, id), eq(schema.timesheetUploads.userId, actor.userId)) });
-  return p && !p.usedAt ? p : null;
+  const p = await db.query.timesheetUploads.findFirst({ where: and(eq(schema.timesheetUploads.id, id), eq(schema.timesheetUploads.workspaceId, actor.workspaceId)) });
+  if (!p || p.usedAt) return null;
+  // die eigene Datei – oder geparkte Dateien für das Backoffice
+  if (p.userId !== actor.userId && !(p.parkedAt && (await isBackoffice(actor)))) return null;
+  return p;
 }
 
 /** Entwurf einem Einsatz zuordnen (Auswahl der Person). */
@@ -600,7 +607,6 @@ export async function moveTimesheet(actor: Actor, raw: { id?: string; engagement
   await ensureMovable(ts);
   const { e: to } = await requireEngagementForUpload(actor, raw.engagementId ?? "");
   if (to.id === from.id) throw new ValidationError("Das ist schon dieser Einsatz.");
-  if (!activeIn(to, ts.month)) throw new ValidationError(`Dieser Einsatz lief im ${monthLabel(ts.month)} nicht.`);
   if (await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.engagementId, to.id), eq(schema.timesheets.month, ts.month)), columns: { id: true } })) throw new ConflictError(`Für diesen Einsatz liegt für ${monthLabel(ts.month)} schon ein Timesheet vor – das bitte zuerst zurückziehen.`);
   // Prüfung gegen den neuen Einsatz wiederholen
   const buf = ts.storagePath ? await readStoredFile(ts.storagePath) : null;
@@ -625,27 +631,75 @@ export async function withdrawTimesheet(actor: Actor, id: string): Promise<{ mon
 }
 
 /**
- * Einsätze, auf die ein Timesheet umgehängt werden kann: zuerst die derselben Person; das Backoffice darf auf jeden
- * Einsatz des Monats umhängen (z. B. wenn es bei der falschen Person gelandet ist).
+ * Einsätze, auf die ein Timesheet umgehängt werden kann: zuerst alle Einsätze derselben Person (auch wenn sie laut
+ * Anwendung im Monat nicht liefen – dann mit Vermerk), danach für das Backoffice alle Einsätze des Monats.
  */
-export async function moveTargets(actor: Actor, ts: { engagementId: string; month: string }) {
-  const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) });
-  if (!e) return [];
+export async function moveTargets(actor: Actor, ts: { engagementId: string | null; month: string }, personUserId?: string) {
+  const e = ts.engagementId ? await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }) : null;
   const backoffice = await isBackoffice(actor);
-  const all = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((x) => x.id !== e.id && activeIn(x, ts.month));
-  const samePerson = (x: typeof e) => (e.internalUserId ? x.internalUserId === e.internalUserId : !!e.freelancerId && x.freelancerId === e.freelancerId);
-  const mine = (x: typeof e) => x.internalUserId === actor.userId;
-  const pool = all.filter((x) => backoffice || samePerson(x) || mine(x));
+  const personUser = e?.internalUserId ?? personUserId ?? null;
+  const all = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((x) => x.id !== e?.id && x.status !== "ABGEBROCHEN");
+  const samePerson = (x: typeof all[number]) => (personUser ? x.internalUserId === personUser : !!e?.freelancerId && x.freelancerId === e.freelancerId);
+  const mine = (x: typeof all[number]) => x.internalUserId === actor.userId;
+  const pool = all.filter((x) => samePerson(x) || (activeIn(x, ts.month) && (backoffice || mine(x))));
   const [accs, users, fls] = await Promise.all([
     pool.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(pool.map((x) => x.accountId))]), columns: { id: true, name: true } }) : [],
     pool.length ? db.query.users.findMany({ where: inArray(schema.users.id, [...new Set(pool.map((x) => x.internalUserId).filter((y): y is string => !!y)), "-"]), columns: { id: true, displayName: true } }) : [],
     pool.length ? db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(pool.map((x) => x.freelancerId).filter((y): y is string => !!y)), "-"]), columns: { id: true, displayName: true } }) : [],
   ]);
-  const who = (x: typeof e) => (x.internalUserId ? users.find((u) => u.id === x.internalUserId)?.displayName : fls.find((f) => f.id === x.freelancerId)?.displayName) ?? "?";
+  const who = (x: typeof all[number]) => (x.internalUserId ? users.find((u) => u.id === x.internalUserId)?.displayName : fls.find((f) => f.id === x.freelancerId)?.displayName) ?? "?";
   return pool
-    .map((x) => ({ id: x.id, label: `${who(x)} · ${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}`, rank: samePerson(x) ? 0 : mine(x) ? 1 : 2 }))
+    .map((x) => ({ id: x.id, label: `${who(x)} · ${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}${activeIn(x, ts.month) ? "" : ` (läuft laut Anwendung im ${monthLabel(ts.month)} nicht)`}`, rank: samePerson(x) ? (activeIn(x, ts.month) ? 0 : 1) : mine(x) ? 2 : 3 }))
     .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, "de"))
     .map(({ id, label }) => ({ id, label }));
+}
+
+// ── e95c: Einsatz fehlt – Timesheet parken, bis das Backoffice zuordnen kann ──
+async function notifyParked(actor: Actor, fileName: string, month: string, note: string) {
+  const { backofficeUserIds } = await import("@/modules/conversion/profile");
+  const { notify } = await import("@/modules/notifications/service");
+  const bo = (await backofficeUserIds(actor.workspaceId)).filter((u) => u !== actor.userId);
+  if (bo.length) await notify(db, { workspaceId: actor.workspaceId, userIds: bo, kind: "KOMMENTAR", title: `Timesheet ohne Einsatz von ${actor.displayName} (${monthLabel(month)}): ${fileName}${note ? ` – ${note}` : ""}`, link: `/abrechnung?monat=${month}#geparkt`, dedupeKey: `ts-park:${actor.userId}:${fileName}:${month}` });
+}
+
+/** Hochgeladene Datei ohne passenden Einsatz parken (aus der Auswahl „Keiner davon“). */
+export async function parkUpload(actor: Actor, id: string, note: string) {
+  const p = await pendingUpload(actor, id);
+  if (!p) throw new NotFoundError("Hochgeladene Datei");
+  await db.update(schema.timesheetUploads).set({ parkedAt: new Date(), note: note.trim().slice(0, 500) || null }).where(eq(schema.timesheetUploads.id, p.id));
+  await recordAudit(db, actor, "timesheet.parked", "WORKSPACE", actor.workspaceId, { datei: p.fileName, monat: p.month });
+  await notifyParked(actor, p.fileName, p.month, note.trim());
+}
+
+/** Ein schon zugeordnetes Timesheet vom (falschen) Einsatz lösen und parken – der richtige fehlt in der Anwendung. */
+export async function parkTimesheet(actor: Actor, raw: { id?: string; note?: string }) {
+  const { ts, e } = await requireTimesheet(actor, raw.id ?? "");
+  await ensureMovable(ts);
+  if (!ts.storagePath) throw new ValidationError("Zu diesem Timesheet liegt keine Datei vor.");
+  const person = e.internalUserId ?? ts.uploadedBy;
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.timesheetUploads).values({ workspaceId: actor.workspaceId, userId: person, fileName: ts.fileName, storagePath: ts.storagePath!, sha256: ts.sha256, month: ts.month, candidates: [], parkedAt: new Date(), note: (raw.note ?? "").trim().slice(0, 500) || "Einsatz fehlt in der Anwendung" });
+    await tx.delete(schema.timesheets).where(eq(schema.timesheets.id, ts.id));
+    await recordAudit(tx, actor, "timesheet.parked", "ENGAGEMENT", e.id, { monat: ts.month, datei: ts.fileName, sharepoint: ts.spFileName });
+  });
+  await notifyParked(actor, ts.fileName, ts.month, (raw.note ?? "").trim());
+}
+
+/** Backoffice: geparkte Timesheets (ohne Einsatz). */
+export async function listParked(actor: Actor) {
+  if (!(await isBackoffice(actor))) return [];
+  const rows = await db.query.timesheetUploads.findMany({ where: and(eq(schema.timesheetUploads.workspaceId, actor.workspaceId), isNotNull(schema.timesheetUploads.parkedAt)), orderBy: (t, { desc }) => desc(t.parkedAt) });
+  const open = rows.filter((r) => !r.usedAt);
+  const users = open.length ? await db.query.users.findMany({ where: inArray(schema.users.id, [...new Set(open.map((r) => r.userId))]), columns: { id: true, displayName: true } }) : [];
+  return Promise.all(open.map(async (r) => ({ ...r, person: users.find((u) => u.id === r.userId)?.displayName ?? "?", targets: await moveTargets(actor, { engagementId: null, month: r.month }, r.userId) })));
+}
+
+/** Geparkte Datei verwerfen (z. B. doppelt hochgeladen). */
+export async function discardParked(actor: Actor, id: string) {
+  const p = await pendingUpload(actor, id);
+  if (!p) throw new NotFoundError("Hochgeladene Datei");
+  await db.update(schema.timesheetUploads).set({ usedAt: new Date(), note: `${p.note ?? ""} · verworfen von ${actor.displayName}`.slice(0, 500) }).where(eq(schema.timesheetUploads.id, p.id));
+  await recordAudit(db, actor, "timesheet.parked_discarded", "WORKSPACE", actor.workspaceId, { datei: p.fileName, monat: p.month });
 }
 
 /**

@@ -170,6 +170,10 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
         continue;
       }
       const contract = p.contracts.find((c) => c.id === e.mocoContractId);
+      // e95c: Zuweisung in Moco ganz entfernt (z. B. Fehler bei der Anlage) – wie „inaktiv“ melden
+      if (!contract && e.mocoContractId && p.contracts.length && ["AKTIV", "PAUSIERT", "GEPLANT", "VORBEREITUNG"].includes(e.status)) {
+        counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "CONTRACT_INAKTIV", title: `${await engagementLabel(db, e)}: Person ist in Moco nicht mehr im Projekt – Einsatz beenden?`, payload: { mocoProjectId: p.id, mocoContractId: e.mocoContractId, finishDate: p.finish_date }, dedupeKey: `contract-removed:${e.mocoContractId}`, notifyUserIds: who, link });
+      }
       if (contract && !contract.active && ["AKTIV", "PAUSIERT", "GEPLANT", "VORBEREITUNG"].includes(e.status)) {
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "CONTRACT_INAKTIV", title: `${await engagementLabel(db, e)}: Zuweisung in Moco inaktiv – Einsatz beenden?`, payload: { mocoProjectId: p.id, mocoContractId: contract.id, finishDate: p.finish_date }, dedupeKey: `contract-inactive:${contract.id}`, notifyUserIds: who, link });
       }

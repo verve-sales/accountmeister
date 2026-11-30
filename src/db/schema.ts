@@ -2895,6 +2895,9 @@ export const timesheetUploads = pgTable(
     candidates: jsonb("candidates").$type<{ engagementId: string; label: string; score: number; reasons: string[] }[]>().notNull().default([]),
     createdAt: createdAt(),
     usedAt: timestamp("used_at", { withTimezone: true }),
+    /** e95c: geparkt – der passende Einsatz fehlt in der Anwendung; das Backoffice ordnet zu, sobald er angelegt ist */
+    parkedAt: timestamp("parked_at", { withTimezone: true }),
+    note: text("note"),
   },
   (t) => [index("timesheet_uploads_user_idx").on(t.userId, t.createdAt)],
 );

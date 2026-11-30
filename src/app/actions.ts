@@ -2805,7 +2805,13 @@ export async function assignPendingTimesheetAction(fd: FormData) {
   const data = formToObject(fd);
   const back = backOf(data, "/timesheets");
   return run(back, async (actor) => {
-    const { assignPending, monthLabel } = await import("@/modules/timesheets/service");
+    const { assignPending, monthLabel, parkUpload } = await import("@/modules/timesheets/service");
+    if (data.engagementId === "__park") {
+      await parkUpload(actor, data.pendingId ?? "", data.note ?? "");
+      const u0 = new URL(back, "http://local");
+      u0.searchParams.delete("zuordnen");
+      throw new PendingInfo("Geparkt – das Backoffice ist benachrichtigt und ordnet es zu, sobald der Einsatz angelegt ist.", u0.pathname + u0.search);
+    }
     const r = await assignPending(actor, data.pendingId ?? "", data.engagementId ?? "");
     const u = new URL(back, "http://local");
     u.searchParams.delete("zuordnen");
@@ -2839,4 +2845,20 @@ export async function unbookTimesheetAction(fd: FormData) {
     const ts = await unbookTimesheet(actor, data.id ?? "");
     throw new PendingInfo(ts.mocoActivities.length ? `Nicht alles entfernt: ${ts.mocoError ?? ""}` : "Moco-Buchung entfernt. Jetzt lässt sich das Timesheet umhängen oder zurückziehen.");
   }, "");
+}
+
+export async function parkTimesheetAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/timesheets"), async (actor) => {
+    const { parkTimesheet } = await import("@/modules/timesheets/service");
+    await parkTimesheet(actor, data);
+  }, "Vom Einsatz gelöst und geparkt – das Backoffice ordnet es zu, sobald der richtige Einsatz angelegt ist.");
+}
+
+export async function discardParkedAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { discardParked } = await import("@/modules/timesheets/service");
+    await discardParked(actor, data.pendingId ?? "");
+  }, "Verworfen.");
 }
