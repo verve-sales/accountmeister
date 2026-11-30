@@ -642,3 +642,26 @@ describe("e101 keine doppelten Einsätze aus Bestellungen", () => {
     expect(g!.crossAccount).toBeUndefined();
   });
 });
+
+describe("e102 Verlängerung mit Folgeeinsatz ist erledigt", () => {
+  it("Bestellung als eigener Folgeeinsatz schließt die offene Verlängerung des Vorgängers; keine Aufgabe mehr", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Fritz Folge ${uniq().replace(/\d/g, "x")}`;
+    const a = await uploadForCase(ops, file(`po-f1-${uniq()}.txt`, `Bestellung Nr. FA-${uniq()}\nBerater: ${name}\nZeitraum: 01.07.2026 bis 31.12.2026\nTagessatz: 900 €`));
+    const first = await confirmCase(ops, a.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(a.freelancerId ? { freelancerId: a.freelancerId } : { personNewName: name }), role: "Berater", startDate: "2026-07-01", endDate: "2026-12-31", dailyRate: "900", orderNumber: `FA-${uniq()}` });
+    const eng = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, first.engagementId!) }))!;
+    const [dec] = await db.insert(schema.renewalDecisions).values({ workspaceId: s.workspaceId, engagementId: eng.id, triggerDate: "2026-10-02", status: "ZU_KLAEREN", commercialOwnerUserId: eng.bdUserId, createdBy: eng.bdUserId }).returning();
+    const { listRenewalCards } = await import("@/modules/engagements/care");
+    expect((await listRenewalCards(await actorFor("clemens"))).some((c) => c.engagementId === eng.id)).toBe(true);
+    // Folgebestellung als eigener Einsatz (bewusst parallel bestätigt, wie vor e101 üblich)
+    const b = await uploadForCase(ops, file(`po-f2-${uniq()}.txt`, `Bestellung Nr. FB-${uniq()}\nBerater: ${name}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 900 €`));
+    await confirmCase(ops, b.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", freelancerId: eng.freelancerId!, role: "Berater", startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "900", orderNumber: `FB-${uniq()}`, parallelOk: "on" });
+    expect((await db.query.renewalDecisions.findFirst({ where: eq(schema.renewalDecisions.id, dec!.id) }))?.status).toBe("ERLEDIGT");
+    expect((await listRenewalCards(await actorFor("clemens"))).some((c) => c.engagementId === eng.id)).toBe(false);
+    const { asgOverview } = await import("@/modules/assignments/service");
+    const o = await asgOverview(ops);
+    expect(o.engagements.find((x) => x.id === eng.id)?.state).toBe("LAEUFT");
+    expect(o.tasks.some((t) => t.key === `ren:${eng.id}`)).toBe(false);
+  });
+});

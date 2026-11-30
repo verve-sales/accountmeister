@@ -96,6 +96,9 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   const un = new Map(users.map((u) => [u.id, u.displayName]));
   const rank: Record<string, number> = { UNTERSCHRIEBEN: 3, VERSENDET: 2, ENTWURF: 1 };
 
+  // e102: Einsätze mit Folgeeinsatz derselben Person gelten als verlängert – keine Aufgabe „Verlängerung klären“
+  const { successorsFor } = await import("@/modules/engagements/care");
+  const succ = await successorsFor(engs.filter((e) => RUNNING.includes(e.status)));
   const engagements: AsgEngagement[] = engs.map((e) => {
     const fl = e.freelancerId ? fn.get(e.freelancerId) : null;
     const p = currentPeriod(periods.filter((x) => x.engagementId === e.id));
@@ -112,6 +115,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     if (["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status)) state = "BEENDET";
     else if (["VORBEREITUNG", "GEPLANT"].includes(e.status)) state = "GEPLANT";
     else if (daysToEnd !== null && daysToEnd < 0) state = "UEBERSCHRITTEN";
+    else if (succ.has(e.id)) state = "LAEUFT";
     else if (openRen && openRen.proposedTo && openRen.status !== "MOEGLICH") state = "VERLAENGERUNG";
     else if (daysToEnd !== null && daysToEnd <= EXPIRY_URGENT_DAYS && e.status !== "ENDET") state = "DRINGEND";
     else if (daysToEnd !== null && daysToEnd <= EXPIRY_WINDOW_DAYS && e.status !== "ENDET") state = "ENDET_BALD";

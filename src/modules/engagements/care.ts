@@ -759,10 +759,12 @@ export async function listRenewalCards(actor: Actor): Promise<RenewalCard[]> {
   const un = new Map(users.map((u) => [u.id, u.displayName]));
   const { loadRenewalContacts } = await import("./contacts");
   const contacts = await loadRenewalContacts(engs);
+  const succ = await successorsFor(engs);
   const out: RenewalCard[] = [];
   for (const d of open) {
     const e = en.get(d.engagementId);
     if (!e || !["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) continue;
+    if (succ.has(e.id)) continue; // e102: Folgeeinsatz vorhanden
     const a = await engagementAccess(actor, e);
     if (!a) continue;
     const inDecision = !["ZU_KLAEREN", "MOEGLICH"].includes(d.status) && !!d.proposedTo;
@@ -814,22 +816,85 @@ export async function listRenewalCards(actor: Actor): Promise<RenewalCard[]> {
   return out.sort((x, y) => (x.mode === y.mode ? (x.daysToEnd ?? 9999) - (y.daysToEnd ?? 9999) : x.mode === "ENTSCHEIDEN" ? -1 : 1));
 }
 
+type SuccRow = { id: string; status: string; freelancerId: string | null; internalUserId: string | null; actualStart: string | null; plannedStart: string | null; actualEnd: string | null; plannedEnd: string | null; title: string; workspaceId: string };
+const SUCC_LIVE = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"];
+
+/**
+ * e102: Folgeeinsatz derselben Person (bei jedem Kunden): beginnt nach dem Einsatz und spätestens einen Monat nach
+ * dessen Ende, endet später. Dann ist die Verlängerung erledigt – die Bestellung kam als eigener Einsatz.
+ */
+export async function successorsFor(rows: SuccRow[]): Promise<Map<string, SuccRow>> {
+  const out = new Map<string, SuccRow>();
+  if (!rows.length) return out;
+  const fl = [...new Set(rows.map((r) => r.freelancerId).filter((x): x is string => !!x))];
+  const us = [...new Set(rows.map((r) => r.internalUserId).filter((x): x is string => !!x))];
+  const conds = [fl.length ? inArray(schema.engagements.freelancerId, fl) : undefined, us.length ? inArray(schema.engagements.internalUserId, us) : undefined].filter((c): c is NonNullable<typeof c> => !!c);
+  if (!conds.length) return out;
+  const { or } = await import("drizzle-orm");
+  const pool = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, rows[0]!.workspaceId), inArray(schema.engagements.status, SUCC_LIVE), conds.length === 1 ? conds[0] : or(...conds)) });
+  const plus = (iso: string, d: number) => { const x = new Date(`${iso}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+  for (const e of rows) {
+    const end = e.actualEnd ?? e.plannedEnd;
+    if (!end) continue;
+    const start = e.actualStart ?? e.plannedStart ?? "0000-01-01";
+    const next = pool.find((x) => x.id !== e.id && ((e.freelancerId && x.freelancerId === e.freelancerId) || (e.internalUserId && x.internalUserId === e.internalUserId)) && (x.actualStart ?? x.plannedStart ?? "0000-01-01") > start && (x.actualStart ?? x.plannedStart ?? "9999-12-31") <= plus(end, 31) && (x.actualEnd ?? x.plannedEnd ?? "9999-12-31") > end);
+    if (next) out.set(e.id, next);
+  }
+  return out;
+}
+
+/** e102: Offene Verlängerungen mit Folgeeinsatz als erledigt schließen (täglich und nach jeder Bestellung). */
+export async function settleRenewalsBySuccessor(workspaceId?: string): Promise<number> {
+  const open = await db.query.renewalDecisions.findMany({ where: and(workspaceId ? eq(schema.renewalDecisions.workspaceId, workspaceId) : undefined, inArray(schema.renewalDecisions.status, [...RENEWAL_OPEN])) });
+  if (!open.length) return 0;
+  const engs = await db.query.engagements.findMany({ where: inArray(schema.engagements.id, open.map((o) => o.engagementId)) });
+  let n = 0;
+  const { renewalPingDate } = await import("@/modules/health/service");
+  const t = todayIso();
+  // Ende inzwischen verschoben (z. B. in Moco verlängert oder Bestellung zugeordnet): „zu klären“ ist erledigt
+  for (const d of open.filter((x) => x.status === "ZU_KLAEREN")) {
+    const e = engs.find((x) => x.id === d.engagementId);
+    const ping = e ? renewalPingDate(e) : null;
+    if (!e || !ping || ping <= t) continue;
+    await db.update(schema.renewalDecisions).set({ status: "ERLEDIGT", availabilityNote: `Ende inzwischen ${e.actualEnd ?? e.plannedEnd ?? "?"} – nichts mehr zu klären.`, version: d.version + 1, updatedAt: new Date() }).where(and(eq(schema.renewalDecisions.id, d.id), eq(schema.renewalDecisions.version, d.version)));
+    await db.insert(schema.auditEvents).values({ workspaceId: d.workspaceId, actorUserId: null, action: "renewal.settled_by_end", objectType: "ENGAGEMENT", objectId: d.engagementId, changes: { ende: e.actualEnd ?? e.plannedEnd } });
+    d.status = "ERLEDIGT";
+    n++;
+  }
+  for (const ws of [...new Set(engs.map((e) => e.workspaceId))]) {
+    const succ = await successorsFor(engs.filter((e) => e.workspaceId === ws));
+    for (const d of open) {
+      const next = succ.get(d.engagementId);
+      if (!next || d.status === "ERLEDIGT") continue;
+      await db.update(schema.renewalDecisions).set({ status: "ERLEDIGT", availabilityNote: `Folgeeinsatz „${next.title}“ ab ${next.actualStart ?? next.plannedStart ?? "?"} angelegt.`, version: d.version + 1, updatedAt: new Date() }).where(and(eq(schema.renewalDecisions.id, d.id), eq(schema.renewalDecisions.version, d.version)));
+      await db.insert(schema.auditEvents).values({ workspaceId: d.workspaceId, actorUserId: null, action: "renewal.settled_by_successor", objectType: "ENGAGEMENT", objectId: d.engagementId, changes: { folgeeinsatz: next.id } });
+      n++;
+    }
+  }
+  return n;
+}
+
 /** Regel: 90 Tage vor Ende (bzw. 30 vor Frist) eine Verlängerungsentscheidung „zu klären“ anlegen und Ping an BD/Betreuung – einmal je Einsatz. */
 export async function ensureRenewalDecisions(workspaceId?: string): Promise<number> {
   const { renewalPingDate } = await import("@/modules/health/service");
   const t = todayIso();
   const rows = await db.query.engagements.findMany({ where: and(workspaceId ? eq(schema.engagements.workspaceId, workspaceId) : undefined, inArray(schema.engagements.status, ["AKTIV", "PAUSIERT"])) });
   let n = 0;
+  const succ = new Map<string, unknown>();
+  for (const ws of [...new Set(rows.map((r) => r.workspaceId))]) for (const [k, v] of await successorsFor(rows.filter((r) => r.workspaceId === ws))) succ.set(k, v);
   for (const e of rows) {
+    if (succ.has(e.id)) continue; // e102: Folgeeinsatz vorhanden – nichts zu klären
     const ping = renewalPingDate(e);
     if (!ping || ping > t) continue;
     if ((e.plannedEnd ?? e.renewalDeadline ?? "9999") < t) continue;
-    const any = await db.query.renewalDecisions.findFirst({ where: eq(schema.renewalDecisions.engagementId, e.id) });
-    if (any) continue;
+    // je Ende einmal: offene Entscheidung oder eine für diesen (oder einen späteren) Auslösetag gibt es schon → nichts tun.
+    // e102: nach verschobenem Ende (Moco, Bestellung) entsteht zum neuen Auslösetag wieder eine.
+    const prev = await db.query.renewalDecisions.findMany({ where: eq(schema.renewalDecisions.engagementId, e.id), columns: { status: true, triggerDate: true } });
+    if (prev.some((p) => (RENEWAL_OPEN as readonly string[]).includes(p.status) || !p.triggerDate || p.triggerDate >= ping || p.status !== "ERLEDIGT")) continue;
     await db.transaction(async (tx) => {
       await tx.insert(schema.renewalDecisions).values({ workspaceId: e.workspaceId, engagementId: e.id, triggerDate: ping, status: "ZU_KLAEREN", commercialOwnerUserId: e.bdUserId, createdBy: e.bdUserId });
       const cares = await tx.query.careAssignments.findMany({ where: and(eq(schema.careAssignments.engagementId, e.id), isNull(schema.careAssignments.toDate)) });
-      await notify(tx, { workspaceId: e.workspaceId, userIds: [e.bdUserId, ...cares.map((c) => c.userId)], kind: "ZUGEWIESEN", title: `Verlängerung klären: ${await engagementLabel(db, e)} endet am ${e.plannedEnd ?? e.renewalDeadline}`, link: `/einsaetze/${e.id}#verlaengerung`, dedupeKey: `renewal:engagement:${e.id}` });
+      await notify(tx, { workspaceId: e.workspaceId, userIds: [e.bdUserId, ...cares.map((c) => c.userId)], kind: "ZUGEWIESEN", title: `Verlängerung klären: ${await engagementLabel(db, e)} endet am ${e.plannedEnd ?? e.renewalDeadline}`, link: `/einsaetze/${e.id}#verlaengerung`, dedupeKey: `renewal:engagement:${e.id}:${ping}` });
     });
     n++;
   }

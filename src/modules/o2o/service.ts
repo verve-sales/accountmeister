@@ -617,7 +617,10 @@ export async function confirmCase(actor: Actor, caseId: string, raw: unknown): P
   };
   try {
     if (i.kind === "ANGEBOT") return await confirmOffer(actor, draft, common, i);
-    return await confirmOrder(actor, draft, common, i);
+    const row = await confirmOrder(actor, draft, common, i);
+    // e102: Bestellung als Folgeeinsatz → offene Verlängerung des Vorgängers ist erledigt
+    await (await import("@/modules/engagements/care")).settleRenewalsBySuccessor(actor.workspaceId).catch((e) => console.error("Verlängerung erledigen", (e as Error).message));
+    return row;
   } catch (err) {
     // R7: gleichzeitiger zweiter Upload derselben Bestellung (eindeutiger Schlüssel) – verständlich statt „unerwarteter Fehler“
     if ((err as { code?: string }).code === "23505" || /order_cases_order_uq/.test(String((err as Error).message))) {

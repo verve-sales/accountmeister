@@ -60,7 +60,7 @@ export function startNotificationWorker(): void {
           const { db } = await import("@/db/client");
           let beendet = 0;
           for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) beendet += await ensureOrdersEnded(ws.id);
-          return { catchups: await ensureCatchups(), checkinHinweise: await notifyDueCheckins(), verlaengerungen: await ensureRenewalDecisions(), wiedervorlagen: await remindPossibleRenewals(), auftraegeBeendet: beendet };
+          return { catchups: await ensureCatchups(), checkinHinweise: await notifyDueCheckins(), verlaengerungen: await ensureRenewalDecisions(), verlaengerungenErledigt: await (await import("@/modules/engagements/care")).settleRenewalsBySuccessor(), wiedervorlagen: await remindPossibleRenewals(), auftraegeBeendet: beendet };
         });
         // Vermittler-Anfragen (e57): ohne verschicktes Profil nach 14 Tagen beenden
         await runJob("vermittler-ablauf", async () => {
