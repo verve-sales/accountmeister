@@ -563,7 +563,7 @@ export async function decideRenewal(actor: Actor, engagementId: string, raw: unk
   let mocoError: string | null = null;
   if (e.mocoProjectId && (client || mocoEnabled())) {
     try {
-      await (client ?? getMocoClient()).updateProjectFinishDate(e.mocoProjectId, current.proposedTo);
+      await (client ?? getMocoClient()).updateProjectFinishDate(e.mocoProjectId, current.proposedTo, { orderNumber: orderReference || null });
       mocoWritten = true;
       await recordAudit(db, actor, "engagement.moco_finish_date", "ENGAGEMENT", engagementId, { mocoProjectId: e.mocoProjectId, finishDate: current.proposedTo });
     } catch (err) {

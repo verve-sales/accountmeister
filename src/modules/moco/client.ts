@@ -117,7 +117,8 @@ export interface MocoClient {
   /** Schreibend: Lead anlegen (Etappe 32, Lead-Push AM → Moco). */
   createDeal(payload: MocoDealCreate): Promise<MocoDeal>;
   /** Schreibend: Projektende nach bestätigter Verlängerung (Etappe 33, Use Case 1). Einziges Projektfeld, das der AM schreibt. */
-  updateProjectFinishDate(projectId: number, finishDate: string): Promise<MocoProject>;
+  /** e108: optional die neue Bestellnummer (Projektfeld „Bestellnummer“) mitschreiben */
+  updateProjectFinishDate(projectId: number, finishDate: string, extra?: { orderNumber?: string | null }): Promise<MocoProject>;
 }
 
 /**
@@ -440,8 +441,8 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     const res = await this.asUser(`activities/${id}`, "DELETE", asUserId);
     if (!res.ok && res.status !== 404) throw new Error(`Moco Zeit löschen ${id}: HTTP ${res.status} ${await HttpMocoClient.detail(res)}`.trim());
   }
-  async updateProjectFinishDate(projectId: number, finishDate: string) {
-    const res = await this.post(`projects/${projectId}`, { finish_date: finishDate }, "PUT");
+  async updateProjectFinishDate(projectId: number, finishDate: string, extra: { orderNumber?: string | null } = {}) {
+    const res = await this.post(`projects/${projectId}`, { finish_date: finishDate, ...(extra.orderNumber ? { custom_properties: { Bestellnummer: extra.orderNumber } } : {}) }, "PUT");
     if (!res.ok) {
       let detail = "";
       try {
@@ -500,10 +501,11 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
   async project(id: number) {
     return this.withOverrides((await this.load("projects")).map(pickProject)).find((p) => p.id === id) ?? null;
   }
-  async updateProjectFinishDate(projectId: number, finishDate: string) {
+  async updateProjectFinishDate(projectId: number, finishDate: string, extra: { orderNumber?: string | null } = {}) {
     const p = await this.project(projectId);
     if (!p) throw new Error(`Moco projects/${projectId} (Ende setzen): HTTP 404`);
     FixtureMocoClient.finishDates.set(projectId, finishDate);
+    if (extra.orderNumber) FixtureMocoClient.written.push({ what: "project.order_number", payload: { projectId, orderNumber: extra.orderNumber } });
     return { ...p, finish_date: finishDate };
   }
   // e70: Schreibzugriffe im Speicher (Tests, Entwicklung); `written` protokolliert jede Anlage

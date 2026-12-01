@@ -248,7 +248,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               {dev.length > 0 && <label className="text-sm flex items-center gap-2"><input type="checkbox" name="deviationsOk" value="on" /> Abweichungen zum Angebot geprüft und bestätigt</label>}
               <label className="text-sm flex items-center gap-2" title="Nur, wenn die Person wirklich zwei Einsätze gleichzeitig hat – sonst „Als Verlängerung übernehmen“ wählen"><input type="checkbox" name="parallelOk" value="on" /> weiterer paralleler Einsatz (Person läuft schon woanders)</label>
               <button className="btn" type="submit">Bestätigen und anlegen</button>
-              <span className="muted text-xs">Geldfelder und Zeitraum bitte einzeln prüfen. Moco wird im Probelauf nur geplant.</span>
+              <span className="muted text-xs">Geldfelder und Zeitraum bitte einzeln prüfen. {mocoOn ? "Nach dem Bestätigen trägt der Accountmeister es in Moco ein." : "Nach Moco wird nicht geschrieben (ausgeschaltet) – der Plan zeigt, was von Hand zu tun ist."}</span>
             </div>
           </form>
           <form action={cancelOrderCaseAction} className="mt-3">
@@ -292,9 +292,9 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <ul className="text-sm space-y-1 mb-3">
                 {systemStates(c).map((x) => <li key={x.key}><span className="sys-dot" data-tone={x.tone}>{x.key === "am" ? "AM" : x.key === "sp" ? "SP" : "Moco"}</span> {x.label}: {x.text}{x.key === "sp" && sys.sharepoint?.note ? <span className="muted"> – {sys.sharepoint.note}</span> : null}</li>)}
               </ul>
-              {sys.moco?.steps?.length ? (
+              {sys.moco?.steps?.length && !mocoState?.results?.length ? (
                 <details>
-                  <summary className="font-medium text-sm">Moco-Plan ({sys.moco.steps.length} Schritte, Probelauf)</summary>
+                  <summary className="font-medium text-sm">Moco-Plan ({sys.moco.steps.length} {sys.moco.steps.length === 1 ? "Schritt" : "Schritte"}{mocoOn ? "" : ", wird nicht geschrieben"})</summary>
                   <ol className="text-sm mt-2 space-y-1 list-decimal pl-5">
                     {sys.moco.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.state === "WARTET" && <span className="chip" data-tone="warn" style={{ marginLeft: 6 }}>wartet</span>}<div className="muted text-xs">{s.detail}</div></li>)}
                   </ol>

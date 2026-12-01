@@ -585,6 +585,20 @@ async function refreshSystems(c: CaseRow, sharepoint?: Systems["sharepoint"]): P
   return row!;
 }
 
+/**
+ * e108: Ergebnis einer Verlängerung in Moco am Vorgang festhalten. Ohne Moco-Projekt am Einsatz oder ohne Schreibzugriff
+ * steht dort klar, was von Hand zu tun ist – nicht mehr „Plan (Probelauf)“.
+ */
+async function markRenewalMoco(c: CaseRow, projectId: number | null, written: boolean, error: string | null, what: string): Promise<CaseRow> {
+  const { mocoProjectUrl } = await import("@/modules/moco/client");
+  const { mocoWriteOn } = await import("./moco");
+  const prev = (c.systems ?? {}) as Record<string, unknown>;
+  const detail = written ? `${what} – in Moco gesetzt` : !projectId ? "Der Einsatz ist mit keinem Moco-Projekt verknüpft – Projektende und Bestellnummer bitte in Moco von Hand setzen (oder das Projekt beim nächsten Moco-Abgleich verknüpfen)." : error ? `Moco hat abgelehnt: ${error.slice(0, 200)} – bitte in Moco von Hand setzen.` : !mocoWriteOn() ? "Das Schreiben nach Moco ist ausgeschaltet – bitte in Moco von Hand setzen." : `${what} – nichts zu ändern`;
+  const moco = { ...((prev.moco ?? {}) as object), mode: written ? "GESCHRIEBEN" : "TEILWEISE", results: [{ key: "projekt", title: "Projekt fortschreiben", state: written ? "ERLEDIGT" : "OFFEN", detail }], writtenAt: new Date().toISOString(), projectUrl: projectId ? mocoProjectUrl(projectId) : null };
+  const [row] = await db.update(schema.orderCases).set({ systems: { ...prev, moco }, updatedAt: new Date() }).where(eq(schema.orderCases.id, c.id)).returning();
+  return row!;
+}
+
 /** Feld-für-Feld-Vergleich Bestellung ↔ Angebot (B7). */
 export function deviations(offer: Pick<CaseRow, "dailyRate" | "startDate" | "endDate" | "days" | "freelancerId" | "internalUserId" | "personName">, order: { dailyRate: string | null; startDate: string | null; endDate: string | null; days: number | null; freelancerId: string | null; internalUserId: string | null; personName: string | null }): string[] {
   const out: string[] = [];
@@ -806,16 +820,31 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
       let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
       const file = await attachFile(actor, row!, "BESTELLUNG", cur.accountId, cur.setupId, cur.id, `Bestellung ${row!.orderNumber ?? row!.number}`);
       row = await refreshSystems(row!, file?.sharepoint);
+      // e108: Ende steht in Moco schon – nur die neue Bestellnummer am Moco-Projekt nachtragen
+      let written = false;
+      let err: string | null = null;
+      const { mocoWriteOn } = await import("./moco");
+      if (cur.mocoProjectId && common.orderNumber && mocoWriteOn()) {
+        try {
+          await (await import("@/modules/moco/client")).getMocoClient().updateProjectFinishDate(cur.mocoProjectId, curEnd, { orderNumber: common.orderNumber });
+          written = true;
+        } catch (e2) {
+          err = (e2 as Error).message;
+        }
+      }
+      row = await markRenewalMoco(row, cur.mocoProjectId, written, err, `Ende bleibt ${curEnd}${common.orderNumber ? `, Bestellnummer ${common.orderNumber}` : ""}`);
       await recordAudit(db, actor, "order_case.order_confirmed", "ORDER_CASE", row.id, { zugeordnet: cur.id, bestellnummer: common.orderNumber ?? null, endeSchonBis: curEnd });
       return row;
     }
     const { startRenewal, decideRenewal } = await import("@/modules/engagements/care");
     await startRenewal(actor, i.renewalEngagementId, { newEnd: common.endDate, vk: common.dailyRate ?? "", rateUnit: "TAG", orderReference: common.orderNumber ?? "", offerNumber: common.offerNumber ?? "", note: `Bestellung ${draft.number}` }, { direct: true });
-    await decideRenewal(actor, i.renewalEngagementId, { decision: "BESTAETIGEN", orderReference: common.orderNumber ?? "" });
+    const dec = await decideRenewal(actor, i.renewalEngagementId, { decision: "BESTAETIGEN", orderReference: common.orderNumber ?? "" });
     const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, i.renewalEngagementId) }))!;
     let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: e.id, opportunityId: e.opportunityId, orderId: e.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? e.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
     const file = await attachFile(actor, row!, "BESTELLUNG", e.accountId, e.setupId, e.id, `Bestellung Verlängerung ${row!.orderNumber ?? row!.number}`);
     row = await refreshSystems(row!, file?.sharepoint);
+    // e108: was die Verlängerung in Moco tatsächlich geschrieben hat, steht am Vorgang (statt „Plan/Probelauf“)
+    row = await markRenewalMoco(row, e.mocoProjectId, dec.mocoWritten, dec.mocoError, `Projektende ${common.endDate}${common.orderNumber ? `, Bestellnummer ${common.orderNumber}` : ""}`);
     await recordAudit(db, actor, "order_case.order_confirmed", "ORDER_CASE", row.id, { verlaengerung: e.id, bestellnummer: common.orderNumber ?? null });
     return row;
   }

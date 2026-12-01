@@ -176,8 +176,9 @@ describe("Etappe 31: Moco-Anbindung", () => {
     const base = await client.projects({ includeArchived: true });
     const p1001 = base.find((p) => p.id === 1001)!;
     const p1003 = base.find((p) => p.id === 1003)!;
+    const soonEnd = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
     client.projectsOverride = [
-      { ...p1001, finish_date: "2026-11-30" }, // früher als im AM → Hinweis zur Prüfung
+      { ...p1001, finish_date: soonEnd }, // früher als im AM → Hinweis zur Prüfung (relativ zu heute, damit der Test nicht altert)
       { ...p1003, contracts: p1003.contracts.map((c) => (c.id === 9004 ? { ...c, active: false } : c)) },
       { ...p1001, id: 1999, name: "Neues Vorhaben", contracts: [{ ...p1001.contracts[0]!, id: 9999 }] },
       ...base.filter((p) => ![1001, 1003].includes(p.id)),
@@ -195,7 +196,7 @@ describe("Etappe 31: Moco-Anbindung", () => {
     // Übernehmen: Ende nachgezogen; Einsatz beendet mit abgesagten Check-ins; Kontaktpate darf nicht
     await expect(resolveHint(await actorFor("nina"), ende.id, "UEBERNEHMEN")).rejects.toThrow();
     await resolveHint(petra, ende.id, "UEBERNEHMEN");
-    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ende.subjectId!) }))?.plannedEnd).toBe("2026-11-30");
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ende.subjectId!) }))?.plannedEnd).toBe(soonEnd);
     await resolveHint(petra, inaktiv.id, "UEBERNEHMEN");
     const ended = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, inaktiv.subjectId!) });
     expect(ended?.status).toBe("ABGESCHLOSSEN");

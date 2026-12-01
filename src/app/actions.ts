@@ -2590,8 +2590,12 @@ export async function confirmOrderCaseAction(fd: FormData) {
   return run(`/auftragseingang/${id}`, async (actor) => {
     const { confirmCase } = await import("@/modules/o2o/service");
     const c = await confirmCase(actor, id, formFields(fd));
-    return `/auftragseingang/${c.id}`;
-  }, "Bestätigt – Accountmeister ist fortgeschrieben, Moco steht als Plan bereit.");
+    // e108: sagen, was in Moco wirklich passiert ist
+    const moco = ((c.systems ?? {}) as { moco?: { mode?: string; results?: { state: string; title: string; detail: string }[] } }).moco;
+    const open = (moco?.results ?? []).filter((r) => r.state !== "ERLEDIGT");
+    const msg = moco?.mode === "GESCHRIEBEN" || moco?.mode === "LEAD" ? "Bestätigt – Accountmeister fortgeschrieben, in Moco eingetragen." : open.length ? `Bestätigt – Accountmeister fortgeschrieben. In Moco noch offen: ${open.map((r) => `${r.title}: ${r.detail}`).join(" · ")}` : "Bestätigt – Accountmeister fortgeschrieben. Nach Moco wird nicht geschrieben (ausgeschaltet).";
+    throw new PendingInfo(msg, `/auftragseingang/${c.id}`);
+  }, "Bestätigt.");
 }
 
 export async function offerWithoutDocumentAction(fd: FormData) {
