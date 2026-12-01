@@ -32,7 +32,7 @@ export type ParsedDoc = {
   travelBudget?: Field<number>;
 };
 
-export type OrderPosition = { no: number; start: string | null; end: string | null; days: number; rate: number; total: number | null; evidence: string };
+export type OrderPosition = { no: number; start: string | null; end: string | null; days: number; rate: number; total: number | null; evidence: string; /** e111: Bezeichnung der Zeile (Text vor dem Zeitraum) */ label?: string };
 
 export type ParseContext = { knownPersons?: string[]; ownNames?: string[] };
 
@@ -332,7 +332,8 @@ export function detectPositions(text: string): OrderPosition[] {
     const total = m[5] ? posNum(m[5]) : null;
     if (!(days > 0 && days <= 2000 && rate >= 50 && rate <= 5000)) continue;
     if (total != null && Math.abs(days * rate - total) > Math.max(1, total * 0.005)) continue;
-    out.push({ no: out.length + 1, start: posIso(m[1]!), end: posIso(m[2]!), days, rate, total, evidence: m[0].slice(0, 160) });
+    const label = before.replace(/^.*?\b\d{1,3}\s+(?=\D)/, "").replace(/\s+/g, " ").trim().slice(-100) || undefined;
+    out.push({ no: out.length + 1, start: posIso(m[1]!), end: posIso(m[2]!), days, rate, total, evidence: m[0].slice(0, 160), label });
   }
   return out;
 }

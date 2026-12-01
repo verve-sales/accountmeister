@@ -114,3 +114,45 @@ describe("e111 Reisekosten-Budget", () => {
     expect(typeof writeOrderToMoco).toBe("function");
   });
 });
+
+describe("e111 Sammelbestellung: zwei Angebote derselben Person", () => {
+  it("Positionen werden über die Bezeichnung zugeordnet, beide Einsätze ohne Rückfrage angelegt, Reisekosten je Position", async () => {
+    const { loadActor } = await import("@/modules/identity/actor");
+    const { assignRole } = await import("@/modules/governance/service");
+    const { createAccount } = await import("@/modules/accounts/service");
+    const { confirmCase, confirmCollection, uploadForCase } = await import("@/modules/o2o/service");
+    const file = (name: string, text: string) => {
+      const buf = Buffer.from(text, "utf8");
+      return { name, type: "text/plain", size: buf.length, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
+    };
+    const s = await ensureSeed();
+    const [u] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `ops-sam-${uniq()}@verve.example`, displayName: "Sina Sammel (Sales Operations, fiktiv)" }).returning();
+    await assignRole(await actorFor("admin"), { userId: u!.id, role: "SALES_OPS" });
+    const ops = (await loadActor(u!.id))!;
+    const david = await actorFor("david");
+    const acc = await createAccount(david, { name: `Versicherung Sammel ${uniq()} (fiktiv)`, orgType: "SONSTIGE", responsibleBdUserId: david.userId });
+    const name = `Bea Doppel ${uniq().replace(/\d/g, "x")}`;
+    const offers: string[] = [];
+    const [f0] = await db.insert(schema.freelancers).values({ workspaceId: s.workspaceId, createdBy: david.userId, displayName: name }).returning();
+    const fl = f0!.id;
+    for (const sys of ["Fiktiva", "Beispiel"]) {
+      const d = await uploadForCase(ops, file(`ang-${uniq()}.txt`, `Angebot Nr. DO-${uniq()}\nBeraterin: ${name}\nZeitraum: 01.01.2027 bis 31.12.2027`));
+      const c = await confirmCase(ops, d.id, { kind: "ANGEBOT", channel: "DIREKT", partnerAccountId: acc.id, personKind: "FREELANCER", freelancerId: fl, role: `Business Analyst (System ${sys})`, startDate: "2027-01-01", endDate: "2027-12-31", dailyRate: "1260", days: "120", offerNumber: `DO-${uniq()}` });
+      offers.push(c.id);
+    }
+    expect(fl).toBeTruthy();
+    // Positionen in umgekehrter Reihenfolge – die Bezeichnung entscheidet
+    const po = `49${Date.now().toString().slice(-8)}`;
+    const text = PO.replace("System Fiktiva", "System TMP").replace("System Beispiel", "System Fiktiva").replace("System TMP", "System Beispiel");
+    const d = await uploadForCase(ops, file(`po-${po}.txt`, `Bestellung\nPO ${po}\n${text}`));
+    await db.update(schema.orderCases).set({ partnerAccountId: acc.id, orderNumber: po }).where(eq(schema.orderCases.id, d.id));
+    const sug = (await db.query.orderCases.findFirst({ where: eq(schema.orderCases.id, d.id) }))!;
+    expect(sug.travelBudget).toBe(2000);
+    const pos = (sug.parsed as { positions: { matchCaseId: string | null }[] }).positions;
+    expect(pos.map((p) => p.matchCaseId)).toEqual([offers[1], offers[0]]);
+    const rows = await confirmCollection(ops, d.id, { orderNumber: po, pos_1: offers[1], pos_2: offers[0] });
+    expect(rows.map((r) => r.status)).toEqual(["BEAUFTRAGT", "BEAUFTRAGT"]);
+    expect(rows.map((r) => r.travelBudget)).toEqual([1000, 1000]);
+    expect(new Set(rows.map((r) => r.engagementId)).size).toBe(2);
+  });
+});

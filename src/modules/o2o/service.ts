@@ -194,6 +194,12 @@ export async function matchPositions(actor: Actor, partnerAccountId: string | nu
       if (p.start && p.end && c.startDate === p.start && c.endDate === p.end) { score += 2; why.push("gleicher Zeitraum"); }
       else if (p.start && p.end && c.startDate && c.endDate && c.startDate <= p.end && p.start <= c.endDate) { score += 1; why.push("Zeitraum überschneidet sich"); }
       if (c.days != null && Number(c.days) === p.days) { score += 1; why.push(`${p.days} Tage`); }
+      // e111: Bezeichnung der Position (z. B. „Business Analyst (System X)“) gegen die Rolle des Angebots
+      const words = (t: string | null | undefined) => new Set((t ?? "").toLowerCase().split(/[^a-zäöüß0-9]+/).filter((w) => w.length >= 5));
+      const pw = words(p.label);
+      const common = [...words(c.role)].filter((w) => pw.has(w));
+      const distinct = common.filter((w) => positions.filter((q) => words(q.label).has(w)).length < positions.length);
+      if (distinct.length) { score += 3; why.push(`Bezeichnung „${distinct.slice(0, 2).join(" ")}“`); }
       pairs.push({ pi, c, score, why });
     }
   });
@@ -204,7 +210,11 @@ export async function matchPositions(actor: Actor, partnerAccountId: string | nu
   for (const pr of pairs) {
     if (usedCase.has(pr.c.id) || donePos.has(pr.pi)) continue;
     // eindeutig? gleich gute Alternative für dieselbe Position oder dasselbe Angebot → offen lassen
-    const rival = pairs.find((x) => x !== pr && x.score === pr.score && !usedCase.has(x.c.id) && !donePos.has(x.pi) && (x.pi === pr.pi || x.c.id === pr.c.id));
+    // e111: Gleichwertig heißt hier austauschbar – gleiche Positionen bzw. gleiche Angebote derselben Person: dann ist die
+    // Reihenfolge egal und es wird trotzdem zugeordnet
+    const samePos = (a: number, b: number) => { const x = positions[a]!, y = positions[b]!; return x.rate === y.rate && x.days === y.days && x.start === y.start && x.end === y.end && (x.label ?? "") === (y.label ?? ""); };
+    const sameOffer = (a: CaseRow, b: CaseRow) => a.dailyRate === b.dailyRate && a.startDate === b.startDate && a.endDate === b.endDate && a.days === b.days && (a.freelancerId ?? a.internalUserId ?? a.personName) === (b.freelancerId ?? b.internalUserId ?? b.personName) && !!(a.freelancerId ?? a.internalUserId ?? a.personName);
+    const rival = pairs.find((x) => x !== pr && x.score === pr.score && !usedCase.has(x.c.id) && !donePos.has(x.pi) && ((x.pi === pr.pi && !sameOffer(x.c, pr.c)) || (x.c.id === pr.c.id && !samePos(x.pi, pr.pi))));
     if (rival) continue;
     out[pr.pi] = { ...out[pr.pi]!, matchCaseId: pr.c.id, matchReason: pr.why.join(", ") };
     usedCase.add(pr.c.id);
@@ -754,7 +764,8 @@ export async function confirmCollection(actor: Actor, caseId: string, raw: Recor
       orderPosition: String(l.p.no),
       matchCaseId: o.id,
       deviationsOk: "on",
-      parallelOk: raw.parallelOk === "on" || raw.parallelOk === "true" ? "on" : "",
+      // e111: dieselbe Person in mehreren Positionen derselben Bestellung ist gewollt (z. B. zwei Leistungen)
+      parallelOk: raw.parallelOk === "on" || raw.parallelOk === "true" || offers.slice(0, k).some((x) => (x.freelancerId && x.freelancerId === o.freelancerId) || (x.internalUserId && x.internalUserId === o.internalUserId)) ? "on" : "",
       note: `Sammelbestellung ${orderNumber}, Position ${l.p.no} von ${positions.length}`,
     }));
   }
