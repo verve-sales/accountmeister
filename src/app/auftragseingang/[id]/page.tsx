@@ -9,7 +9,8 @@ import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviatio
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
 import { isoDe } from "@/lib/labels";
-import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { PendingButton } from "@/components/PendingButton";
 import { systemStates } from "../SystemDots";
 
 const Ev = ({ f }: { f: { evidence: string; by?: string } | null | undefined }) => (f ? <span className="field-ev" title={f.evidence}>{f.by === "KI" ? <span className="ev-by">KI</span> : null}„{f.evidence.length > 90 ? `${f.evidence.slice(0, 90)} …` : f.evidence}“</span> : <span className="field-ev field-ev-missing">nicht im Dokument gefunden</span>);
@@ -230,7 +231,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               </select>
             </div>
             <div>
-              <label className="label" htmlFor="f-ren">Als Verlängerung übernehmen</label>
+              <label className="label" htmlFor="f-ren" title="Gleiche Bestellnummer: das Moco-Projekt wird verlängert. Neue Bestellnummer: eigener Folgeeinsatz mit neuem Moco-Projekt im selben Strang.">Folgt auf laufenden Einsatz (Verlängerung bzw. Folgeabschnitt)</label>
               <select id="f-ren" name="renewalEngagementId" className="input" defaultValue={sug.renewalEngagementId ?? ""}>
                 <option value="">– neuer Einsatz –</option>
                 {choices!.running.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
@@ -307,6 +308,13 @@ export default async function CasePage({ params, searchParams }: { params: Promi
                   {mocoState.projectUrl && <li><a href={mocoState.projectUrl} target="_blank" rel="noreferrer">Projekt in Moco öffnen</a></li>}
                 </ol>
               ) : null}
+              {c.isRenewal && c.status === "BEAUFTRAGT" && c.engagementId && c.orderNumber && (
+                <form action={splitRenewalCaseAction} className="mt-3 space-y-1" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                  <input type="hidden" name="caseId" value={c.id} />
+                  <p className="text-sm">Diese Bestellung wurde als Verlängerung gebucht. Neue Bestellnummer = eigenes Projekt? Dann wird die Verlängerung zurückgenommen (Ende wieder wie vorher, auch in Moco) und die Bestellung als Folgeeinsatz mit eigenem Moco-Projekt angelegt.</p>
+                  <PendingButton busy="Lege an …" className="btn btn-secondary btn-small">Als eigenen Abschnitt anlegen (neues Moco-Projekt)</PendingButton>
+                </form>
+              )}
               {mocoOn && mayWriteMoco && !c.isRenewal && ((c.status === "BEAUFTRAGT" && mocoState?.mode !== "GESCHRIEBEN") || (c.status === "ANGEBOT_VERSENDET" && mocoState?.mode !== "LEAD")) && (
                 <form action={writeCaseToMocoAction} className="mt-3 space-y-2">
                   <input type="hidden" name="caseId" value={c.id} />

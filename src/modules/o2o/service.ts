@@ -317,7 +317,7 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
       if (!accIds.includes(fit.accountId)) sug.parallelNote = `${parsed.person?.value ?? "Die Person"} läuft schon in einem Einsatz bei einem anderen Kunden („${fit.title}“) – die Bestellung wird ihm als Verlängerung zugeordnet. Ist es wirklich ein zweiter, paralleler Einsatz, unten „– neuer Einsatz –“ wählen und das bestätigen.`;
     } else if (running.some((e) => accIds.includes(e.accountId))) {
       const n = running.filter((e) => accIds.includes(e.accountId)).length;
-      sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${n === 1 ? "einen laufenden Einsatz" : `${n} laufende Einsätze`} im selben Zeitraum. Soll ein laufender verlängert werden, unten „Als Verlängerung übernehmen“ wählen; ein weiterer, eigener Einsatz muss bestätigt werden.`;
+      sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${n === 1 ? "einen laufenden Einsatz" : `${n} laufende Einsätze`} im selben Zeitraum. Soll ein laufender verlängert werden, unten „Folgt auf laufenden Einsatz“ wählen; ein weiterer, eigener Einsatz muss bestätigt werden.`;
     }
   }
   // e74: Sammelbestellung – mehrere Positionen: je Position das passende Angebot vorschlagen; Einzelwerte bleiben leer,
@@ -815,6 +815,14 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     const cur = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, i.renewalEngagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
     if (!cur) throw new ValidationError("Der gewählte Einsatz wurde nicht gefunden.");
     const curEnd = cur.actualEnd ?? cur.plannedEnd;
+    // e109: neue Bestellnummer für den Zeitraum danach = neuer Abschnitt mit eigenem Moco-Projekt (nicht verlängern).
+    // Dieselbe Nummer (Nachtrag) verlängert weiter das bestehende Projekt.
+    const normNo = (x: string | null | undefined) => (x ?? "").replace(/\s+/g, "").toLowerCase();
+    const newSection = !!common.orderNumber && !!cur.orderReference && normNo(common.orderNumber) !== normNo(cur.orderReference) && !!curEnd && !!common.startDate && common.startDate > curEnd;
+    if (newSection) {
+      if (common.channel === "VERMITTLER" && !common.endCustomerAccountId) common.endCustomerAccountId = cur.accountId;
+      return confirmOrder(actor, draft, common, { ...i, renewalEngagementId: "", parallelOk: "on" });
+    }
     if (curEnd && common.endDate <= curEnd) {
       await db.update(schema.engagements).set({ ...(common.orderNumber ? { orderReference: common.orderNumber } : {}), updatedAt: new Date() }).where(eq(schema.engagements.id, cur.id));
       let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
@@ -863,7 +871,7 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     });
     if (clash.length) {
       const names = await db.query.accounts.findMany({ where: inArray(schema.accounts.id, clash.map((c) => c.accountId)), columns: { id: true, name: true } });
-      throw new ValidationError(`Diese Person hat schon ${clash.length === 1 ? "einen Einsatz" : `${clash.length} Einsätze`} im selben Zeitraum: ${clash.map((c) => `„${c.title}“ bei ${names.find((n) => n.id === c.accountId)?.name ?? "?"} bis ${c.actualEnd ?? c.plannedEnd ?? "offen"}`).join("; ")}. Gehört die Bestellung dazu, bitte „Als Verlängerung übernehmen“ wählen; ist es wirklich ein zusätzlicher Einsatz, „weiterer paralleler Einsatz“ anhaken.`);
+      throw new ValidationError(`Diese Person hat schon ${clash.length === 1 ? "einen Einsatz" : `${clash.length} Einsätze`} im selben Zeitraum: ${clash.map((c) => `„${c.title}“ bei ${names.find((n) => n.id === c.accountId)?.name ?? "?"} bis ${c.actualEnd ?? c.plannedEnd ?? "offen"}`).join("; ")}. Gehört die Bestellung dazu, bitte „Folgt auf laufenden Einsatz“ wählen; ist es wirklich ein zusätzlicher Einsatz, „weiterer paralleler Einsatz“ anhaken.`);
     }
   }
   if (!common.personName && !base?.personName) throw new ValidationError("Bitte die Person angeben (oder „Person offen“ als Name eintragen, wenn die Bestellung keine nennt).");
@@ -1167,4 +1175,49 @@ export async function reconcile(actor: Actor) {
     notInMoco: visible.filter((c) => c.status === "BEAUFTRAGT" && !c.isRenewal && ((c.systems as { moco?: { mode?: string } } | null)?.moco?.mode ?? "") !== "GESCHRIEBEN").map((c) => ({ id: c.id, number: c.number, label: `${c.role ?? ""}${c.personName ? ` – ${c.personName}` : ""}` })),
     followUp: visible.filter((c) => c.status === "ANGEBOT_VERSENDET" && age(c) >= dl.offerFollowUpDays).map((c) => ({ id: c.id, number: c.number, label: `${c.role ?? ""}${c.personName ? ` – ${c.personName}` : ""}`, days: age(c), expired: age(c) >= dl.offerExpiryDays })),
   };
+}
+
+
+/**
+ * e109: Eine als Verlängerung gebuchte Bestellung mit NEUER Bestellnummer nachträglich zum eigenen Abschnitt machen:
+ * Verlängerung zurücknehmen (Ende im Accountmeister und in Moco wieder wie vorher), dann die Bestellung als
+ * Folgeeinsatz im selben Strang anlegen – mit eigenem Moco-Projekt.
+ */
+export async function splitRenewalCase(actor: Actor, caseId: string): Promise<CaseRow> {
+  await requireIntake(actor);
+  const c = await requireCase(actor, caseId);
+  if (c.status !== "BEAUFTRAGT" || !c.isRenewal || !c.engagementId) throw new TransitionError("Nur eine bestätigte Verlängerungsbestellung lässt sich als eigener Abschnitt anlegen.");
+  const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId) });
+  if (!e) throw new NotFoundError("Einsatz");
+  const { revertRenewal } = await import("@/modules/engagements/care");
+  const decisions = await db.query.renewalDecisions.findMany({ where: and(eq(schema.renewalDecisions.engagementId, e.id), eq(schema.renewalDecisions.status, "BESTAETIGT")), orderBy: desc(schema.renewalDecisions.createdAt) });
+  const r = decisions.find((d) => c.orderNumber && d.orderReference === c.orderNumber) ?? decisions[0];
+  if (r && r.proposedTo && c.endDate && r.proposedTo === c.endDate) await revertRenewal(actor, e.id, r.id);
+  // die bisherige Bestellnummer gilt wieder am Einsatz (aus dem Auftrag), die neue gehört zum neuen Abschnitt
+  const order = e.orderId ? await db.query.orders.findFirst({ where: eq(schema.orders.id, e.orderId), columns: { orderReference: true } }) : null;
+  const prevRef = order?.orderReference && order.orderReference !== c.orderNumber ? order.orderReference : null;
+  await db.update(schema.engagements).set({ orderReference: prevRef, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
+  await db.update(schema.orderCases).set({ status: "ENTWURF", isRenewal: false, engagementId: null, opportunityId: null, orderId: null, systems: {}, updatedAt: new Date() }).where(eq(schema.orderCases.id, c.id));
+  await recordAudit(db, actor, "order_case.split_from_renewal", "ORDER_CASE", c.id, { einsatz: e.id, bestellnummer: c.orderNumber });
+  return confirmCase(actor, c.id, {
+    kind: "BESTELLUNG",
+    channel: c.channel,
+    partnerAccountId: c.partnerAccountId ?? "",
+    endCustomerAccountId: c.channel === "VERMITTLER" ? c.endCustomerAccountId ?? e.accountId : "",
+    personKind: c.internalUserId ? "INTERN" : "FREELANCER",
+    freelancerId: c.freelancerId ?? "",
+    internalUserId: c.internalUserId ?? "",
+    personNewName: !c.freelancerId && !c.internalUserId ? c.personName ?? "" : "",
+    role: c.role ?? e.title,
+    startDate: c.startDate ?? "",
+    endDate: c.endDate ?? "",
+    dailyRate: c.dailyRate ? String(c.dailyRate).replace(/\.00$/, "") : "",
+    days: c.days != null ? String(c.days).replace(".", ",") : "",
+    offerNumber: c.offerNumber ?? "",
+    brokerRef: c.brokerRef ?? "",
+    orderNumber: c.orderNumber ?? "",
+    orderPosition: c.orderPosition ? String(c.orderPosition) : "",
+    parallelOk: "on",
+    note: "Aus Verlängerung gelöst: neue Bestellnummer, eigener Abschnitt mit eigenem Moco-Projekt",
+  });
 }

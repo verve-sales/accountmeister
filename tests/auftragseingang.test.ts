@@ -683,3 +683,36 @@ describe("e103 Wird nicht verlängert", () => {
     expect((await listRenewalCards(await actorFor("clemens"))).some((c) => c.engagementId === r.engagementId)).toBe(false);
   });
 });
+
+describe("e109 neue Bestellnummer = eigener Abschnitt", () => {
+  it("Folgebestellung mit neuer Nummer legt einen Folgeeinsatz an statt zu verlängern; eine schon gebuchte Verlängerung lässt sich lösen", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Nico Neu ${uniq().replace(/\d/g, "x")}`;
+    const a = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. NA-${uniq()}\nBerater: ${name}\nZeitraum: 01.07.2026 bis 31.12.2026\nTagessatz: 900 €`));
+    const first = await confirmCase(ops, a.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(a.freelancerId ? { freelancerId: a.freelancerId } : { personNewName: name }), role: "Berater", startDate: "2026-07-01", endDate: "2026-12-31", dailyRate: "900", orderNumber: `NA-${uniq()}` });
+    const eng = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, first.engagementId!) }))!;
+    const b = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. NB-${uniq()}\nBerater: ${name}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 950 €`));
+    const second = await confirmCase(ops, b.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", freelancerId: eng.freelancerId!, role: "Berater", startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "950", orderNumber: `NB-${uniq()}`, renewalEngagementId: eng.id });
+    expect(second.isRenewal).toBe(false);
+    expect(second.engagementId).not.toBe(eng.id);
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, eng.id) }))?.plannedEnd).toBe("2026-12-31");
+
+    // Altfall: als Verlängerung gebucht (Einsatz ohne Bestellnummer) → lösen
+    const name2 = `Lea Loesen ${uniq().replace(/\d/g, "x")}`;
+    const c = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. LA-${uniq()}\nBeraterin: ${name2}\nZeitraum: 01.07.2026 bis 31.12.2026\nTagessatz: 900 €`));
+    const c1 = await confirmCase(ops, c.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", ...(c.freelancerId ? { freelancerId: c.freelancerId } : { personNewName: name2 }), role: "Beraterin", startDate: "2026-07-01", endDate: "2026-12-31", dailyRate: "900", orderNumber: `LA-${uniq()}` });
+    const e2 = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c1.engagementId!) }))!;
+    await db.update(schema.engagements).set({ orderReference: null }).where(eq(schema.engagements.id, e2.id));
+    const d = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. LB-${uniq()}\nBeraterin: ${name2}\nZeitraum: 01.01.2027 bis 30.06.2027\nTagessatz: 950 €`));
+    const ren = await confirmCase(ops, d.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", freelancerId: e2.freelancerId!, role: "Beraterin", startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "950", orderNumber: `LB-${uniq()}`, renewalEngagementId: e2.id });
+    expect(ren.isRenewal).toBe(true);
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, e2.id) }))?.plannedEnd).toBe("2027-06-30");
+    const { splitRenewalCase } = await import("@/modules/o2o/service");
+    const split = await splitRenewalCase(ops, ren.id);
+    expect(split.isRenewal).toBe(false);
+    expect(split.engagementId).not.toBe(e2.id);
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, e2.id) }))?.plannedEnd).toBe("2026-12-31");
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, split.engagementId!) }))?.plannedEnd).toBe("2027-06-30");
+  });
+});

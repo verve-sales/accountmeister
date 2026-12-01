@@ -2693,6 +2693,17 @@ export async function moveOpportunityProjectAction(fd: FormData) {
 
 // --- e70: Auftragseingang schreibt nach Moco ---------------------------------------------------------------------
 
+export async function splitRenewalCaseAction(fd: FormData) {
+  const id = String(fd.get("caseId") ?? "");
+  return run(`/auftragseingang/${id}`, async (actor) => {
+    const { splitRenewalCase } = await import("@/modules/o2o/service");
+    const c = await splitRenewalCase(actor, id);
+    const moco = ((c.systems ?? {}) as { moco?: { mode?: string; results?: { state: string; title: string; detail: string }[] } }).moco;
+    const open = (moco?.results ?? []).filter((r) => r.state !== "ERLEDIGT");
+    throw new PendingInfo(`Eigener Abschnitt angelegt – der bisherige Einsatz endet wieder zum alten Datum (auch in Moco).${moco?.mode === "GESCHRIEBEN" ? " Neues Moco-Projekt angelegt." : open.length ? ` In Moco noch offen: ${open.map((r) => `${r.title}: ${r.detail}`).join(" · ")}` : ""}`, `/auftragseingang/${c.id}`);
+  }, "");
+}
+
 export async function writeCaseToMocoAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
   return run(`/auftragseingang/${id}#moco`, async (actor) => {
