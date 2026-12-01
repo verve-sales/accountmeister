@@ -165,7 +165,15 @@ export interface MocoWriteClient {
  */
 export type MocoActivity = { id: number; date: string; hours: number; description: string; billed: boolean; locked: boolean; projectId: number | null; taskId: number | null; userId: number | null };
 export type MocoTask = { id: number; name: string; active: boolean; billable: boolean };
+/** e113: Rechnung in Moco (nur gelesen) – Projekt und Leistungszeitraum für den Abgleich mit den Timesheets */
+export type MocoInvoice = { id: number; identifier: string; title: string; date: string; status: string; projectId: number | null; servicePeriodFrom: string | null; servicePeriodTo: string | null; netTotal: number | null };
+export function pickInvoice(raw: Record<string, unknown>): MocoInvoice {
+  const s = (k: string) => (raw[k] ? String(raw[k]) : null);
+  return { id: Number(raw.id), identifier: String(raw.identifier ?? raw.id), title: String(raw.title ?? ""), date: String(raw.date ?? ""), status: String(raw.status ?? ""), projectId: raw.project_id != null ? Number(raw.project_id) : null, servicePeriodFrom: s("service_period_from"), servicePeriodTo: s("service_period_to"), netTotal: raw.net_total != null ? Number(raw.net_total) : null };
+}
 export interface MocoTimeClient {
+  /** e113: Rechnungen im Zeitraum (Rechnungsdatum); braucht in Moco das Leserecht für Rechnungen */
+  invoices?(p: { from: string; to: string }): Promise<MocoInvoice[]>;
   activities(p: { from: string; to: string; projectId?: number; userId?: number }): Promise<MocoActivity[]>;
   projectTasks(projectId: number): Promise<MocoTask[]>;
   createActivity(p: { date: string; project_id: number; task_id: number; hours: number; description: string }, asUserId: number): Promise<MocoActivity>;
@@ -409,6 +417,9 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     const r = await this.write(`projects/${projectId}/contracts`, p, "Person eintragen");
     return { id: Number(r.id) };
   }
+  async invoices(p: { from: string; to: string }) {
+    return (await this.getAll("invoices", { date_from: p.from, date_to: p.to })).map(pickInvoice);
+  }
   // e93: Zeiterfassung
   async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
     return (await this.getAll("activities", { from: p.from, to: p.to, project_id: p.projectId ? String(p.projectId) : undefined, user_id: p.userId ? String(p.userId) : undefined })).map(pickActivity);
@@ -570,7 +581,11 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
   static taskRows = new Map<number, MocoTask[]>();
   static failDates = new Set<string>();
   static addActivity(a: Omit<MocoActivity, "id"> & { userId: number }) { const row = { ...a, id: ++FixtureMocoClient.seq }; FixtureMocoClient.activityRows.push(row); return row; }
-  static resetActivities() { FixtureMocoClient.activityRows = []; FixtureMocoClient.taskRows.clear(); FixtureMocoClient.failDates.clear(); }
+  static resetActivities() { FixtureMocoClient.activityRows = []; FixtureMocoClient.taskRows.clear(); FixtureMocoClient.failDates.clear(); FixtureMocoClient.invoiceRows = []; }
+  static invoiceRows: MocoInvoice[] = [];
+  async invoices(p: { from: string; to: string }) {
+    return FixtureMocoClient.invoiceRows.filter((i) => i.date >= p.from && i.date <= p.to).map((i) => ({ ...i }));
+  }
   async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
     return FixtureMocoClient.activityRows.filter((a) => a.date >= p.from && a.date <= p.to && (!p.projectId || a.projectId === p.projectId) && (!p.userId || a.userId === p.userId)).map((a) => ({ ...a }));
   }
@@ -663,6 +678,11 @@ export function getMocoClient(): MocoFullClient {
 export function mocoDealUrl(dealId: number): string | null {
   const c = getConfig();
   return c.MOCO_SUBDOMAIN ? `https://${c.MOCO_SUBDOMAIN}.mocoapp.com/deals/${dealId}` : null;
+}
+
+export function mocoInvoiceUrl(invoiceId: number): string | null {
+  const c = getConfig();
+  return c.MOCO_SUBDOMAIN ? `https://${c.MOCO_SUBDOMAIN}.mocoapp.com/invoices/${invoiceId}` : null;
 }
 
 export function mocoProjectUrl(projectId: number): string | null {

@@ -390,6 +390,7 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
     const { syncMocoHours } = await import("@/modules/timesheets/moco");
     const h = await syncMocoHours(ws.id, { client: opts.client });
     out.stundenEinsaetze = (out.stundenEinsaetze ?? 0) + h.einsaetze;
+    out.abgerechnet = (out.abgerechnet ?? 0) + h.abgerechnet;
   }
   return out;
 }

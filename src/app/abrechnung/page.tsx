@@ -4,10 +4,11 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, filterBoardRows, canUseBoard, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, filterBoardRows, canUseBoard, loadTsSettings, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
+import { mocoEnabled, mocoInvoiceUrl } from "@/modules/moco/client";
 import { todayIso } from "@/modules/work/calendar";
-import { assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, mocoBillingCheckAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -48,6 +49,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const targets = openRow?.ts && !openRow.ts.billedAt && !openRow.ts.mocoActivities.length ? await moveTargets(actor, openRow.ts) : [];
   const strays = openRow ? await strayTimesheets(actor, openRow.engagementId, month) : [];
   const parked = await listParked(actor);
+  const invCheck = (await loadTsSettings(actor.workspaceId)).invoices ?? null;
   const accountIdByName = new Map(b.rows.map((r) => [r.accountName, r.accountId]));
   const accounts = [...new Map(b.rows.map((r) => [r.accountId, { id: r.accountId, name: r.accountName, rule: r.rule }])).values()];
   return (
@@ -62,6 +64,14 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       </div>
       <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), abgerechnet wird bis zum 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Spalte „Moco“: Stunden laut Moco-Zeiterfassung (Tagesabgleich) – im Pilot bucht die Anwendung selbst. <Link href="/abrechnung/pilot" className="link">Pilot &amp; Rückmeldungen</Link></p>
       <Feedback params={sp} />
+      {mocoEnabled() && (
+        <form action={mocoBillingCheckAction} className="flex flex-wrap items-center gap-2 text-xs" data-inline>
+          <input type="hidden" name="back" value={back} />
+          <span className="muted">Abgerechnet wird täglich aus Moco übernommen (Rechnung zum Projekt bzw. abgerechnete Zeiteinträge){invCheck ? `, zuletzt ${new Date(invCheck.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })}` : ""}.</span>
+          {invCheck?.note && <span style={{ color: "#8a5a00" }}>{invCheck.note}</span>}
+          <PendingButton className="btn btn-secondary btn-small" busy="Gleiche ab …">Jetzt mit Moco abgleichen</PendingButton>
+        </form>
+      )}
 
       <section className="kpi-row" aria-label="Stand des Monats">
         <div className="kpi"><div className="kpi-value" style={b.counts.missing && b.overdueConsultant ? { color: "var(--danger)" } : undefined}>{b.counts.missing}</div><div className="kpi-label">Timesheets fehlen von {b.counts.expected} Einsätzen</div></div>
@@ -160,6 +170,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
       <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{short(r.accountName)}</Link><div className="muted text-xs" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</div></td>
       <td style={{ whiteSpace: "nowrap" }}>
         <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"} title={r.status === "ERWARTET" ? "Das Timesheet (Stundenzettel für den Kunden) ist noch nicht hochgeladen. Die Moco-Spalte zeigt davon unabhängig die dort gebuchten Stunden." : undefined}>{r.billed ? "abgerechnet" : r.status === "ERWARTET" ? "Timesheet fehlt" : statusLabel[r.status]}</span>
+        {r.billed && ts?.billedRef && ts.billedRef !== "-" && <div className="muted text-xs" title={ts.billedBy ? "von Hand gesetzt, in Moco bestätigt" : "aus Moco übernommen"}>{ts.billedMocoInvoiceId && mocoInvoiceUrl(ts.billedMocoInvoiceId) ? <a href={mocoInvoiceUrl(ts.billedMocoInvoiceId)!} className="link" target="_blank" rel="noreferrer">{ts.billedRef}</a> : ts.billedRef}</div>}
         {ts?.storagePath && <a href={`/api/timesheets/${ts.id}`} className="link text-xs" style={{ marginLeft: 6 }} title={`Timesheet herunterladen: ${ts.fileName}`} aria-label={`Timesheet ${short(r.person)} herunterladen`} download>⬇</a>}
         {r.warnings > 0 && !r.billed && <span className="text-xs" style={{ color: "#8a5a00", marginLeft: 6 }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>⚠ {r.warnings}</span>}
       </td>
@@ -198,7 +209,7 @@ function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string
       <p className="text-sm muted">{r.kind === "FREELANCER" ? "Freelancer" : "intern"} · BD {r.bdName}{r.teamLeads.length ? ` · Leitung ${r.teamLeads.join(", ")}` : ""} · Freigabe: {approvalLabel[r.rule]}</p>
       <div className="grid md:grid-cols-2 gap-4 text-sm">
         <div className="space-y-2">
-          <div><span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>{r.hours !== null && <strong> {fmtHours(r.hours)} h</strong>}{r.hours !== null && <span className="muted"> · {fmtHours(daysOf(r.hours))} Tage{r.revenue ? ` · ${eur(r.revenue)} nach VK` : ""}</span>}</div>
+          <div><span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"}>{r.billed ? "abgerechnet" : statusLabel[r.status]}</span>{r.billed && ts?.billedRef && ts.billedRef !== "-" ? <span className="muted"> · {ts.billedMocoInvoiceId && mocoInvoiceUrl(ts.billedMocoInvoiceId) ? <a href={mocoInvoiceUrl(ts.billedMocoInvoiceId)!} className="link" target="_blank" rel="noreferrer">{ts.billedRef} in Moco</a> : ts.billedRef}{ts.billedBy ? "" : " (aus Moco übernommen)"}</span> : null}{r.hours !== null && <strong> {fmtHours(r.hours)} h</strong>}{r.hours !== null && <span className="muted"> · {fmtHours(daysOf(r.hours))} Tage{r.revenue ? ` · ${eur(r.revenue)} nach VK` : ""}</span>}</div>
           {ts && <div><a href={`/api/timesheets/${ts.id}?ansehen=1`} className="link" target="_blank" rel="noreferrer">Original: {ts.fileName}</a>{ts.versionNo > 1 ? <span className="muted"> · Fassung {ts.versionNo}</span> : null}{ts.spWebUrl ? <> · <a href={ts.spWebUrl} className="link" target="_blank" rel="noreferrer">SharePoint</a></> : ts.status === "BESTAETIGT" ? <form action={refileTimesheetAction} className="inline" data-inline><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /> · <button type="submit" className="link" title={ts.spError ?? undefined}>{ts.spError ? "Ablage fehlgeschlagen – erneut" : "in SharePoint ablegen"}</button></form> : null}</div>}
           {r.status === "KLAERUNG" && ts?.clarifyNote && <p className="callout" data-tone="warn">In Klärung: {ts.clarifyNote}</p>}
           {warns.length > 0 && <div className="callout" data-tone="warn"><ul className="list-disc pl-5">{warns.map((c) => <li key={c.text}>{c.text}</li>)}</ul></div>}

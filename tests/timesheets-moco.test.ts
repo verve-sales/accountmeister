@@ -293,3 +293,47 @@ describe("e112 Timesheets aus der Übersicht herunterladen", () => {
     await expect(timesheetZip(p.backoffice, "2026-10", { accountId: p.e.accountId, filter: "fehlt" })).rejects.toThrow(/Timesheets/);
   });
 });
+
+describe("e113 Abgerechnet aus Moco übernehmen", () => {
+  it("Rechnung zum Projekt mit Leistungszeitraum → abgerechnet mit Rechnungsnummer; von Hand zurückgenommen bleibt zurückgenommen", async () => {
+    const p = await make({ pilot: false });
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id, month: "2026-10" }, file("okt-re.txt", sheet(p.name, "re")));
+    await confirmTimesheet(p.consultant, { id: up.ts.id });
+    FixtureMocoClient.invoiceRows.push({ id: 7001, identifier: `RE-${u()}`, title: "Beratung Oktober", date: "2026-11-04", status: "sent", projectId: p.project, servicePeriodFrom: "2026-10-01", servicePeriodTo: "2026-10-31", netTotal: 3000 });
+    FixtureMocoClient.invoiceRows.push({ id: 7002, identifier: "RE-ANDERES", title: "anderes Projekt", date: "2026-11-04", status: "sent", projectId: p.project + 1, servicePeriodFrom: "2026-10-01", servicePeriodTo: "2026-10-31", netTotal: 1 });
+    const r = await syncMocoHours(p.e.workspaceId, { client: new FixtureMocoClient("tests/fixtures/moco") }, "2026-11-20");
+    expect(r.abgerechnet).toBeGreaterThanOrEqual(1);
+    let ts = (await db.query.timesheets.findFirst({ where: eq(schema.timesheets.id, up.ts.id) }))!;
+    expect(ts.billedAt?.toISOString().slice(0, 10)).toBe("2026-11-04");
+    expect(ts.billedRef).toMatch(/^Rechnung RE-/);
+    expect(ts.billedMocoInvoiceId).toBe(7001);
+    const { markTimesheet } = await import("@/modules/timesheets/service");
+    await markTimesheet(p.backoffice, { id: ts.id, what: "BILLED", undo: "1" });
+    await syncMocoHours(p.e.workspaceId, { client: new FixtureMocoClient("tests/fixtures/moco") }, "2026-11-20");
+    ts = (await db.query.timesheets.findFirst({ where: eq(schema.timesheets.id, up.ts.id) }))!;
+    expect(ts.billedAt).toBeNull();
+  });
+
+  it("ohne Leserecht für Rechnungen: alle Zeiteinträge in Moco abgerechnet → abgerechnet; Hinweis zum Recht", async () => {
+    const p = await make({ pilot: false });
+    const up = await uploadTimesheet(p.consultant, { engagementId: p.e.id, month: "2026-10" }, file("okt-bill.txt", sheet(p.name, "bill")));
+    await confirmTimesheet(p.consultant, { id: up.ts.id });
+    for (const d of ["2026-10-01", "2026-10-02"]) FixtureMocoClient.addActivity({ date: d, hours: 8, description: "Beratung", billed: true, locked: true, projectId: p.project, taskId: 1, userId: p.mocoUser });
+    const fx = new FixtureMocoClient("tests/fixtures/moco");
+    const client = Object.assign(Object.create(fx) as FixtureMocoClient, { invoices: async () => { throw new Error("Moco invoices: HTTP 403"); } });
+    await syncMocoHours(p.e.workspaceId, { client }, "2026-11-20");
+    const ts = (await db.query.timesheets.findFirst({ where: eq(schema.timesheets.id, up.ts.id) }))!;
+    expect(ts.billedRef).toBe("Stunden in Moco abgerechnet");
+    expect(ts.billedAt).not.toBeNull();
+    const { loadTsSettings } = await import("@/modules/timesheets/service");
+    expect((await loadTsSettings(p.e.workspaceId)).invoices?.note).toMatch(/keine Rechnungen lesen/);
+    // teilweise abgerechnet zählt nicht
+    const q = await make({ pilot: false });
+    const up2 = await uploadTimesheet(q.consultant, { engagementId: q.e.id, month: "2026-10" }, file("okt-teil.txt", sheet(q.name, "teil")));
+    await confirmTimesheet(q.consultant, { id: up2.ts.id });
+    FixtureMocoClient.addActivity({ date: "2026-10-01", hours: 8, description: "x", billed: true, locked: true, projectId: q.project, taskId: 1, userId: q.mocoUser });
+    FixtureMocoClient.addActivity({ date: "2026-10-02", hours: 8, description: "y", billed: false, locked: false, projectId: q.project, taskId: 1, userId: q.mocoUser });
+    await syncMocoHours(q.e.workspaceId, { client }, "2026-11-20");
+    expect((await db.query.timesheets.findFirst({ where: eq(schema.timesheets.id, up2.ts.id) }))!.billedAt).toBeNull();
+  });
+});

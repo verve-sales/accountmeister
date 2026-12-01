@@ -2726,6 +2726,15 @@ export async function setCaseTravelBudgetAction(fd: FormData) {
   }, "");
 }
 
+export async function mocoBillingCheckAction(fd: FormData) {
+  const back = String(fd.get("back") ?? "/abrechnung");
+  return run(back.startsWith("/abrechnung") ? back : "/abrechnung", async (actor) => {
+    const { runBillingCheck } = await import("@/modules/timesheets/moco");
+    const r = await runBillingCheck(actor);
+    throw new PendingInfo(`Mit Moco abgeglichen: ${r.abgerechnet ? `${r.abgerechnet} ${r.abgerechnet === 1 ? "Timesheet" : "Timesheets"} als abgerechnet übernommen` : "nichts Neues abgerechnet"}.${r.note ? ` ${r.note}` : ""}`, back);
+  }, "");
+}
+
 export async function mocoProbeRunAction() {
   return run("/verwaltung#moco-probelauf", async (actor) => {
     const { mocoProbeRun } = await import("@/modules/o2o/moco");

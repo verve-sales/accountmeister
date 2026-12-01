@@ -61,11 +61,13 @@ export type TsSettings = {
   moco: { mode: BookingMode; pilot: string[] };
   /** e93: gewählte Moco-Leistung je Einsatz (wenn das Projekt mehrere hat) */
   tasks: Record<string, number>;
+  /** e113: letzter Rechnungsabgleich mit Moco (Leserecht vorhanden?) */
+  invoices?: { at: string; ok: boolean; note: string | null };
 };
 export async function loadTsSettings(workspaceId: string): Promise<TsSettings> {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
   const t = ((ws?.settings ?? {}) as { timesheets?: Partial<TsSettings> }).timesheets ?? {};
-  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {} };
+  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}) };
 }
 export async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId) });
@@ -374,7 +376,8 @@ export async function markTimesheet(actor: Actor, raw: { id?: string; what?: str
   if (!backoffice) throw new ForbiddenError("Das macht das Backoffice.");
   const undo = raw.undo === "1";
   if (!undo && ts.status !== "BESTAETIGT") throw new ValidationError("Abgehakt wird erst, wenn das Timesheet bestätigt ist.");
-  if (raw.what === "BILLED") await db.update(schema.timesheets).set(undo ? { billedAt: null, billedBy: null } : { billedAt: new Date(), billedBy: actor.userId }).where(eq(schema.timesheets.id, ts.id));
+  // e113: von Hand zurückgenommen → der Moco-Abgleich setzt es nicht wieder („-“ merkt die Entscheidung)
+  if (raw.what === "BILLED") await db.update(schema.timesheets).set(undo ? { billedAt: null, billedBy: null, billedRef: "-", billedMocoInvoiceId: null } : { billedAt: new Date(), billedBy: actor.userId }).where(eq(schema.timesheets.id, ts.id));
   else if (raw.what === "PAYOUT") {
     if (!e.freelancerId) throw new ValidationError("Zahlungsanweisung gibt es nur bei Freelancern.");
     await db.update(schema.timesheets).set(undo ? { payoutAt: null, payoutBy: null } : { payoutAt: new Date(), payoutBy: actor.userId }).where(eq(schema.timesheets.id, ts.id));

@@ -187,10 +187,11 @@ export async function chooseTask(actor: Actor, timesheetId: string, taskId: numb
 
 // ── Tagesabgleich: Stunden je Einsatz und Monat laut Moco ──────────────
 /** Liest die Zeiteinträge des Vormonats und des laufenden Monats und schreibt die Summe je Einsatz (moco_hours). */
-export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today = todayIso()): Promise<{ einsaetze: number; stunden: number }> {
-  if (!deps.client && !mocoEnabled()) return { einsaetze: 0, stunden: 0 };
+export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today = todayIso()): Promise<{ einsaetze: number; stunden: number; abgerechnet: number }> {
+  if (!deps.client && !mocoEnabled()) return { einsaetze: 0, stunden: 0, abgerechnet: 0 };
   const client = deps.client ?? getMocoClient();
-  const months = [previousMonth(today), today.slice(0, 7)];
+  // e113: drei Monate – auch der Vor-Vormonat wird oft erst später abgerechnet
+  const months = [previousMonth(previousMonth(today)), previousMonth(today), today.slice(0, 7)];
   const from = monthBounds(months[0]!).from;
   const to = monthBounds(months[1]!).to;
   const engs = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), isNotNull(schema.engagements.mocoProjectId)) })).filter((e) => {
@@ -198,7 +199,7 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
     const end = e.actualEnd ?? e.plannedEnd;
     return !["ABGEBROCHEN", "VORBEREITUNG"].includes(e.status) && (!start || start <= to) && (!end || end >= from);
   });
-  if (!engs.length) return { einsaetze: 0, stunden: 0 };
+  if (!engs.length) return { einsaetze: 0, stunden: 0, abgerechnet: 0 };
   const userIds = [...new Set(engs.map((e) => e.internalUserId).filter((x): x is string => !!x))];
   const flIds = [...new Set(engs.map((e) => e.freelancerId).filter((x): x is string => !!x))];
   const [users, fls] = await Promise.all([
@@ -215,12 +216,67 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
     for (const m of months) {
       const rows = acts.filter((a) => a.projectId === e.mocoProjectId && a.userId === uid && a.date.startsWith(m));
       const hours = sumHours(rows);
-      await db.insert(schema.mocoHours).values({ workspaceId, engagementId: e.id, month: m, hours: String(hours), entries: rows.length, syncedAt: new Date() }).onConflictDoUpdate({ target: [schema.mocoHours.engagementId, schema.mocoHours.month], set: { hours: String(hours), entries: rows.length, syncedAt: new Date() } });
+      const billedEntries = rows.filter((a) => a.billed).length;
+      await db.insert(schema.mocoHours).values({ workspaceId, engagementId: e.id, month: m, hours: String(hours), entries: rows.length, billedEntries, syncedAt: new Date() }).onConflictDoUpdate({ target: [schema.mocoHours.engagementId, schema.mocoHours.month], set: { hours: String(hours), entries: rows.length, billedEntries, syncedAt: new Date() } });
       total += hours;
     }
     n++;
   }
-  return { einsaetze: n, stunden: Math.round(total) };
+  const abgerechnet = await syncMocoBilling(workspaceId, client, engs, months, today);
+  return { einsaetze: n, stunden: Math.round(total), abgerechnet };
+}
+
+const INVOICE_IGNORED = new Set(["draft", "ignored", "cancelled", "canceled"]);
+
+/**
+ * e113: Abgerechnet aus Moco übernehmen. Ein Timesheet gilt als abgerechnet, wenn es in Moco eine Rechnung zum Projekt des
+ * Einsatzes gibt, deren Leistungszeitraum den Monat berührt (ohne Leistungszeitraum: Rechnungsdatum im Folgemonat, nur bei
+ * genau einer Rechnung), oder wenn alle Zeiteinträge der Person im Monat in Moco als abgerechnet markiert sind. Gesetzt
+ * wird nur – ein von Hand gesetztes „abgerechnet“ bleibt, zurückgenommen wird nichts.
+ */
+export async function syncMocoBilling(workspaceId: string, client: MocoTimeClient, engs: Eng[], months: string[], today = todayIso()): Promise<number> {
+  const ids = engs.map((e) => e.id);
+  if (!ids.length) return 0;
+  const tss = (await db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, ids), inArray(schema.timesheets.month, months)) })).filter((t) => (!t.billedAt && t.billedRef !== "-") || (t.billedAt && !t.billedRef));
+  if (!tss.length) return 0;
+  const hours = await db.query.mocoHours.findMany({ where: and(inArray(schema.mocoHours.engagementId, ids), inArray(schema.mocoHours.month, months)) });
+  let invoices: Awaited<ReturnType<NonNullable<MocoTimeClient["invoices"]>>> | null = null;
+  let note: string | null = null;
+  if (client.invoices) {
+    try {
+      invoices = (await client.invoices({ from: monthBounds(months[0]!).from, to: today })).filter((i) => !INVOICE_IGNORED.has(i.status.toLowerCase()));
+    } catch (e) {
+      const msg = (e as Error).message;
+      note = /HTTP 40[13]/.test(msg) ? "Der Moco-Schlüssel darf keine Rechnungen lesen – erkannt wird nur über abgerechnete Zeiteinträge." : `Rechnungen nicht lesbar (${msg.slice(0, 120)})`;
+    }
+  }
+  await saveTsSettings(workspaceId, (s) => ({ ...s, invoices: { at: new Date().toISOString(), ok: invoices !== null, note } }));
+  const next = (m: string) => { const [y, mm] = m.split("-").map(Number); return mm === 12 ? `${y! + 1}-01` : `${y}-${String(mm! + 1).padStart(2, "0")}`; };
+  let n = 0;
+  for (const ts of tss) {
+    const e = engs.find((x) => x.id === ts.engagementId)!;
+    const { from, to } = monthBounds(ts.month);
+    let inv: NonNullable<typeof invoices>[number] | null = null;
+    if (invoices && e.mocoProjectId) {
+      const mine = invoices.filter((i) => i.projectId === e.mocoProjectId);
+      inv = mine.find((i) => i.servicePeriodFrom && i.servicePeriodTo && i.servicePeriodFrom <= to && i.servicePeriodTo >= from) ?? null;
+      if (!inv) {
+        const loose = mine.filter((i) => !i.servicePeriodFrom && i.date.startsWith(next(ts.month)));
+        if (loose.length === 1) inv = loose[0]!;
+      }
+    }
+    const h = hours.find((x) => x.engagementId === ts.engagementId && x.month === ts.month);
+    const allBilled = !!h && h.entries > 0 && h.billedEntries === h.entries;
+    if (!inv && !allBilled) continue;
+    const ref = inv ? `Rechnung ${inv.identifier}` : "Stunden in Moco abgerechnet";
+    if (ts.billedAt && ts.billedRef) continue;
+    await db.update(schema.timesheets).set(ts.billedAt ? { billedRef: ref, billedMocoInvoiceId: inv?.id ?? null } : { billedAt: inv?.date ? new Date(`${inv.date}T12:00:00Z`) : new Date(), billedBy: null, billedRef: ref, billedMocoInvoiceId: inv?.id ?? null }).where(eq(schema.timesheets.id, ts.id));
+    if (!ts.billedAt) {
+      await db.insert(schema.auditEvents).values({ workspaceId, actorUserId: null, action: "timesheet.billed", objectType: "TIMESHEET", objectId: ts.id, changes: { quelle: "Moco-Abgleich", bezug: ref } });
+      n++;
+    }
+  }
+  return n;
 }
 
 // ── Rückmeldungen aus dem Pilot ────────────────────────────────────────
@@ -364,4 +420,12 @@ export async function mocoWriteLog(workspaceId: string, days = 14) {
     const c = (r.changes ?? {}) as Record<string, unknown>;
     return { at: r.at, who: users.find((u) => u.id === r.actorUserId)?.displayName ?? "System", what: writeLabel[r.action] ?? r.action, engagementId: r.objectId, title: engs.find((e) => e.id === r.objectId)?.title ?? "?", month: String(c.monat ?? ""), detail: [c.tage != null ? `${c.tage} Tage` : null, c.stunden != null ? `${c.stunden} h` : null, c.entfernt != null ? `${c.entfernt} entfernt` : null].filter(Boolean).join(" · ") };
   });
+}
+
+/** e113: Abgleich von Hand (Backoffice) – derselbe Lauf wie täglich. */
+export async function runBillingCheck(actor: Actor, deps: Deps = {}): Promise<{ abgerechnet: number; note: string | null }> {
+  if (!(await isBackoffice(actor)) && !hasRole(actor, "CEO")) throw new ForbiddenError("Den Abgleich startet das Backoffice.");
+  if (!deps.client && !mocoEnabled()) throw new ValidationError("Die Moco-Anbindung ist nicht eingeschaltet.");
+  const r = await syncMocoHours(actor.workspaceId, deps);
+  return { abgerechnet: r.abgerechnet, note: (await loadTsSettings(actor.workspaceId)).invoices?.note ?? null };
 }

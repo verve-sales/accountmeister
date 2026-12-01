@@ -2837,6 +2837,9 @@ export const timesheets = pgTable(
     /** Rechnung geschrieben bzw. ins Hays-Portal hochgeladen */
     billedAt: timestamp("billed_at", { withTimezone: true }),
     billedBy: text("billed_by").references(() => users.id),
+    /** e113: aus Moco erkannt – Rechnung (ID und Nummer) bzw. „Stunden in Moco abgerechnet“ */
+    billedMocoInvoiceId: integer("billed_moco_invoice_id"),
+    billedRef: text("billed_ref"),
     /** Freelancer-Rechnung gegen das Timesheet geprüft und zur Zahlung angewiesen */
     payoutAt: timestamp("payout_at", { withTimezone: true }),
     payoutBy: text("payout_by").references(() => users.id),
@@ -2868,6 +2871,8 @@ export const mocoHours = pgTable(
     month: text("month").notNull(),
     hours: numeric("hours", { precision: 8, scale: 2 }).notNull(),
     entries: integer("entries").notNull().default(0),
+    /** e113: davon in Moco schon abgerechnet (Zeiteintrag „billed“) */
+    billedEntries: integer("billed_entries").notNull().default(0),
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("moco_hours_eng_month_uq").on(t.engagementId, t.month)],
