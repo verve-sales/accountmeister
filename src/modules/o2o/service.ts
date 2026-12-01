@@ -832,7 +832,8 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
       let written = false;
       let err: string | null = null;
       const { mocoWriteOn } = await import("./moco");
-      if (cur.mocoProjectId && common.orderNumber && mocoWriteOn()) {
+      // e109: nur nachtragen, wenn der Einsatz noch keine Bestellnummer hatte – eine bestehende bleibt in Moco erhalten
+      if (cur.mocoProjectId && common.orderNumber && !cur.orderReference && mocoWriteOn()) {
         try {
           await (await import("@/modules/moco/client")).getMocoClient().updateProjectFinishDate(cur.mocoProjectId, curEnd, { orderNumber: common.orderNumber });
           written = true;
