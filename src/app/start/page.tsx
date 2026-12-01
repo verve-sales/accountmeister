@@ -298,7 +298,6 @@ async function TeamLeadArea({ actor }: { actor: Actor }) {
           {f.summary.withoutEngagement > 0 && <span className="chip">{f.summary.withoutEngagement} ohne Einsatz</span>}
           {f.summary.endingSoon > 0 && <span className="chip">{f.summary.endingSoon} Einsatz endet in 8 Wochen</span>}
           {f.summary.timesheetsMissing > 0 && <span className="chip">{f.summary.timesheetsMissing} Timesheets fehlen</span>}
-          {f.summary.tasksOverdue > 0 && <span className="chip">{f.summary.tasksOverdue} Aufgaben überfällig</span>}
         </div>
       ))}
     </section>

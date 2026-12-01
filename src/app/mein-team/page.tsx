@@ -6,6 +6,11 @@ import { fmtDate } from "@/lib/labels";
 import { KpiRow, KpiTile } from "@/components/Kpi";
 import { ledTeams, teamFacts } from "@/modules/teamlead/service";
 import { monthLabel } from "@/modules/timesheets/service";
+import { listRateCard } from "@/modules/ratecard/service";
+import { PendingButton } from "@/components/PendingButton";
+import { setUserRateLevelAction } from "../actions";
+
+const eur = (n: number) => `${n.toLocaleString("de-DE", { maximumFractionDigits: 0 })} €`;
 
 export const metadata = { title: "Mein Team" };
 
@@ -13,7 +18,8 @@ const statusLabel: Record<string, string> = { GEPLANT: "geplant", AKTIV: "läuft
 
 /**
  * e94: Bereich für Teamleitungen – Fakten zu den Teammitgliedern, keine Bewertungen. Sortiert nach Name.
- * Umsätze je Person sind bewusst (noch) nicht enthalten.
+ * Umsätze je Person sind bewusst (noch) nicht enthalten. e114: Ratecard-Level und VK-Tagessatz nebeneinander;
+ * Aufgaben, Wochenfragen und Aktivität sind aus Datenschutzgründen entfernt.
  */
 export default async function MeinTeamPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -30,6 +36,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
     if (e instanceof DomainError) notFound();
     throw e;
   }
+  const card = await listRateCard(actor).catch(() => null);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -40,7 +47,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           </nav>
         )}
       </div>
-      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Aufgaben, Wochenfragen und Aktivität. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard und VK-Satz. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
 
       <KpiRow>
         <KpiTile value={f.summary.members} label="Teammitglieder" />
@@ -48,7 +55,6 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
         <KpiTile value={f.summary.withoutEngagement} label="ohne laufenden Einsatz" />
         <KpiTile value={f.summary.endingSoon} label="Einsatz endet in 8 Wochen" />
         <KpiTile value={f.summary.timesheetsMissing} label={`Timesheets ${monthLabel(f.month)} fehlen`} />
-        <KpiTile value={f.summary.tasksOverdue} label="überfällige Aufgaben" />
       </KpiRow>
 
       <section className="card">
@@ -58,9 +64,8 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
               <th>Person</th>
               <th>Einsätze</th>
               <th title={`Abrechnungsmonat ${monthLabel(f.month)}`}>Timesheets {monthLabel(f.month)}</th>
-              <th>Aufgaben</th>
-              <th title="Wochenfragen der letzten vier Wochen">Wochenfragen</th>
-              <th title={`Dokumentierte Ereignisse der letzten ${f.days} Tage (Beobachtungen, Aktionen, Vorschläge, Weeklys, Kontakte, Check-ins)`}>Aktivität {f.days} Tage</th>
+              <th title="Ratecard-Level und Ratecard-Tagessatz. Die eigene Ratecard und die anderer Teamleitungen pflegt die Geschäftsführung.">Ratecard</th>
+              <th title="Verkaufs-Tagessatz der laufenden Einsätze (aktuelle Konditionen)">VK-Satz</th>
             </tr>
           </thead>
           <tbody>
@@ -73,14 +78,31 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                   )}
                 </td>
                 <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}</>}</td>
-                <td>{r.tasks.open} offen{r.tasks.overdue ? ` · ${r.tasks.overdue} überfällig` : ""}<div className="muted text-xs">{r.tasks.doneLast28} erledigt in 28 Tagen</div></td>
-                <td>{r.asks.asked ? `${r.asks.answered} von ${r.asks.asked} beantwortet` : <span className="muted">nicht gefragt</span>}</td>
-                <td>{r.activity ? <>{r.activity.total} <span className="muted text-xs">(davor {r.activity.previous}) · {r.activity.checkins} Check-ins · {r.activity.lastDays === null ? "noch nie aktiv" : r.activity.lastDays === 0 ? "heute aktiv" : `zuletzt vor ${r.activity.lastDays} Tagen`}</span></> : <span className="muted">–</span>}</td>
+                <td style={{ whiteSpace: "nowrap" }}>
+                  {!r.rate.visible ? <span className="muted text-xs">{r.lead ? "pflegt die GF" : "–"}</span> : (
+                    <>
+                      {r.rate.level ? <><strong>{r.rate.level.code}</strong> {r.rate.level.title}{r.rate.level.dayRate != null && <div className="muted text-xs">{eur(r.rate.level.dayRate)} / Tag</div>}</> : <span className="muted">kein Level</span>}
+                      {card && card.levels.length > 0 && (
+                        <form action={setUserRateLevelAction} className="flex items-center gap-1 mt-1" data-inline>
+                          <input type="hidden" name="userId" value={r.userId} /><input type="hidden" name="back" value={`/mein-team?team=${teamId}`} />
+                          <select name="level" className="input" style={{ width: "auto", padding: "2px 4px" }} defaultValue={r.rate.level?.code ?? ""} aria-label={`Ratecard-Level ${r.name}`}>
+                            <option value="">– kein –</option>
+                            {card.levels.map((l) => <option key={l.code} value={l.code}>{l.code} · {l.title}</option>)}
+                          </select>
+                          <PendingButton className="btn btn-secondary btn-small" busy="…">Setzen</PendingButton>
+                        </form>
+                      )}
+                    </>
+                  )}
+                </td>
+                <td style={{ whiteSpace: "nowrap" }}>{r.engagements.length === 0 ? <span className="muted">–</span> : (
+                  <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}>{e.vkDay != null ? eur(e.vkDay) : <span className="muted">offen</span>}{r.engagements.length > 1 ? <span className="muted text-xs"> · {e.accountName}</span> : null}</li>)}</ul>
+                )}</td>
               </tr>
             ))}
           </tbody>
         </table></div>
-        <p className="muted text-xs mt-2">Stand {fmtDate(f.today)}. Sortiert nach Name. Aktivität zählt dokumentierte Ereignisse, keine Inhalte. Einkäufe, Notizen und Einschätzungen bleiben bei den Rechten je Kunde.</p>
+        <p className="muted text-xs mt-2">Stand {fmtDate(f.today)}. Sortiert nach Name. Ratecard und VK stehen nebeneinander, ohne Wertung. {card ? <Link href="/ratecard" className="link">Zur Ratecard</Link> : null} Einkäufe, Notizen und Einschätzungen bleiben bei den Rechten je Kunde.</p>
       </section>
     </div>
   );

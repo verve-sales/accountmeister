@@ -2735,6 +2735,23 @@ export async function mocoBillingCheckAction(fd: FormData) {
   }, "");
 }
 
+export async function setUserRateLevelAction(fd: FormData) {
+  const back = String(fd.get("back") ?? "/mein-team");
+  const safeBack = back.startsWith("/mein-team") || back.startsWith("/ratecard") ? back : "/mein-team";
+  return run(safeBack, async (actor) => {
+    const { setUserLevel } = await import("@/modules/ratecard/service");
+    await setUserLevel(actor, String(fd.get("userId") ?? ""), String(fd.get("level") ?? "") || null);
+  }, "Ratecard-Level gespeichert.");
+}
+
+export async function importRateCardAction(fd: FormData) {
+  return run("/ratecard", async (actor) => {
+    const { importRateCard } = await import("@/modules/ratecard/service");
+    const n = await importRateCard(actor, String(fd.get("table") ?? ""));
+    throw new PendingInfo(`Ratecard übernommen: ${n} Level.`, "/ratecard");
+  }, "");
+}
+
 export async function mocoProbeRunAction() {
   return run("/verwaltung#moco-probelauf", async (actor) => {
     const { mocoProbeRun } = await import("@/modules/o2o/moco");

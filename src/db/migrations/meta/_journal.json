@@ -505,6 +505,13 @@
       "when": 1796134561074,
       "tag": "0071_moco_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796137982726,
+      "tag": "0072_ratecard",
+      "breakpoints": true
     }
   ]
 }

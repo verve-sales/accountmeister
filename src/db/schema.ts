@@ -2938,3 +2938,34 @@ export const strands = pgTable(
   },
   (t) => [index("strands_person_idx").on(t.workspaceId, t.groupAccountId, t.freelancerId, t.internalUserId)],
 );
+
+/**
+ * e114: Ratecard – Level, Stufe und Sätze. Sichtbar für Sales Operations, Backoffice, Geschäftsführung und
+ * Teamleitungen; „Satz/h“ und „max. Zielgehalt“ nur Geschäftsführung und Teamleitungen. Pflege der Tabelle: GF.
+ */
+export const rateCardLevels = pgTable(
+  "rate_card_levels",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    code: text("code").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    title: text("title").notNull(),
+    baseHourly: numeric("base_hourly", { precision: 10, scale: 2, mode: "number" }),
+    dayRate: numeric("day_rate", { precision: 10, scale: 2, mode: "number" }),
+    hourlyRate: numeric("hourly_rate", { precision: 10, scale: 2, mode: "number" }),
+    maxSalary: numeric("max_salary", { precision: 12, scale: 2, mode: "number" }),
+    updatedBy: text("updated_by").references(() => users.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("rate_card_levels_ws_code_uq").on(t.workspaceId, t.code)],
+);
+
+/** e114: Ratecard-Level je interner Person – gepflegt von der Teamleitung (Teammitglieder) bzw. der GF; nie von der Person selbst. */
+export const userRateLevels = pgTable("user_rate_levels", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  levelCode: text("level_code").notNull(),
+  setBy: text("set_by").references(() => users.id),
+  setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -31,7 +31,8 @@ describe("e94 Mein Team (Teamleitung)", () => {
     expect(f.rows.map((r) => r.name)).toEqual([...f.rows.map((r) => r.name)].sort((a, b) => a.localeCompare(b, "de")));
     expect(f.rows).toHaveLength(3);
     expect(f.summary.withoutEngagement).toBe(3);
-    expect(JSON.stringify(f)).not.toMatch(/revenue|umsatz|vk|ekRate/i);
+    // e114: VK-Tagessatz und Ratecard gehören dazu; Umsätze, Einkauf, Aufgaben, Wochenfragen und Aktivität nicht
+    expect(JSON.stringify(f)).not.toMatch(/revenue|umsatz|ekRate|"ek"|tasks|asks|activity/i);
     // die Geschäftsführung sieht jedes Team
     expect(await canLeadTeam(await actorFor("clemens"), x.t.id)).toBe(true);
   });
@@ -61,5 +62,69 @@ describe("e94 Rechte je Person", () => {
     const ek = r.capabilities.find((c) => c.area === "Einkaufssätze (EK)")!;
     const has = (await db.query.engagements.findFirst({ where: eq(schema.engagements.bdUserId, david.userId) })) != null;
     expect(ek.level).toBe(has ? "eigene" : "keine");
+  });
+});
+
+describe("e114 Ratecard", () => {
+  const TABLE = ["Berater-Level\tSatz / h\tStufe\tRatecard\tRatecard/h\tmax Zielgehalt", "1\t11\tStufe Eins (fiktiv)\t 111,00 € \t 13,88 € \t 11.111,11 € ", "2\t22\tStufe Zwei (fiktiv)\t 222,00 € \t 27,75 € \t 22.222,22 € ", "2b\t25\tStufe Zwei B (fiktiv)\t 1.250,00 € \t 156,25 € \t 25.000,00 € "].join("\n");
+
+  it("Tabelle: GF pflegt; Sales Ops sieht sie ohne Satz/h und Zielgehalt; Teamleitung mit; Mitglieder gar nicht", async () => {
+    const { importRateCard, listRateCard, parseRateCard, canSeeRateCard } = await import("@/modules/ratecard/service");
+    const x = await team();
+    const gf = await actorFor("clemens");
+    expect(parseRateCard(TABLE).map((l) => [l.code, l.baseHourly, l.dayRate, l.hourlyRate, l.maxSalary])).toEqual([["1", 11, 111, 13.88, 11111.11], ["2", 22, 222, 27.75, 22222.22], ["2b", 25, 1250, 156.25, 25000]]);
+    await expect(importRateCard(x.lead, TABLE)).rejects.toBeInstanceOf(ForbiddenError);
+    // vorhandene Zuordnungen aus anderen Tests stören den Import nicht: nur Level 1/2/2b werden hier vergeben
+    await db.delete(schema.userRateLevels).where(eq(schema.userRateLevels.workspaceId, x.s.workspaceId));
+    expect(await importRateCard(gf, TABLE)).toBe(3);
+    const lead = await listRateCard(x.lead);
+    expect(lead.details).toBe(true);
+    expect(lead.levels.find((l) => l.code === "2b")?.maxSalary).toBe(25000);
+    expect(lead.editable).toBe(false);
+    const [ou] = await db.insert(schema.users).values({ workspaceId: x.s.workspaceId, email: `ops-rc-${u()}@verve.example`, displayName: "Rita Rate (Sales Operations, fiktiv)" }).returning();
+    await (await import("@/modules/governance/service")).assignRole(await actorFor("admin"), { userId: ou!.id, role: "SALES_OPS" });
+    const ops = await listRateCard((await loadActor(ou!.id))!);
+    expect(ops.details).toBe(false);
+    expect(ops.levels.every((l) => l.baseHourly === null && l.maxSalary === null)).toBe(true);
+    expect(ops.levels.find((l) => l.code === "2")?.dayRate).toBe(222);
+    expect(await canSeeRateCard(x.zora)).toBe(false);
+    await expect(listRateCard(x.zora)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("Level je Person: Teamleitung nur eigenes Team, nie sich selbst, nie andere Teamleitungen; GF alle außer sich", async () => {
+    const { importRateCard, levelsFor, setUserLevel, levelRoster } = await import("@/modules/ratecard/service");
+    const a = await team();
+    const b = await team();
+    const gf = await actorFor("clemens");
+    await db.delete(schema.userRateLevels).where(eq(schema.userRateLevels.workspaceId, a.s.workspaceId));
+    await importRateCard(gf, TABLE);
+    await setUserLevel(a.lead, a.zora.userId, "2");
+    await expect(setUserLevel(a.lead, a.lead.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserLevel(a.lead, b.zora.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserLevel(a.lead, b.lead.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserLevel(a.zora, a.anton.userId, "1")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserLevel(gf, gf.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setUserLevel(a.lead, a.anton.userId, "99")).rejects.toThrow(/gibt es in der Ratecard nicht/);
+    await setUserLevel(gf, a.lead.userId, "2b");
+    await setUserLevel(gf, b.zora.userId, "1");
+    // Sicht: Teamleitung A sieht Zora (A), nicht sich, nicht Team B
+    const seen = await levelsFor(a.lead, [a.zora.userId, a.anton.userId, a.lead.userId, b.zora.userId, b.lead.userId]);
+    expect([...seen.keys()].sort()).toEqual([a.zora.userId, a.anton.userId].sort());
+    expect(seen.get(a.zora.userId)).toEqual({ code: "2", title: "Stufe Zwei (fiktiv)", dayRate: 222 });
+    expect(seen.get(a.anton.userId)).toBeNull();
+    expect((await levelsFor(a.zora, [a.zora.userId, a.anton.userId])).size).toBe(0);
+    expect((await levelsFor(b.lead, [a.zora.userId])).size).toBe(0);
+    // Mein Team: Ratecard neben VK; eigene Zeile der Leitung ohne Level; fremdes Team gesperrt
+    const f = await teamFacts(a.lead, a.t.id);
+    expect(f.rows.find((r) => r.userId === a.zora.userId)?.rate).toEqual({ visible: true, level: { code: "2", title: "Stufe Zwei (fiktiv)", dayRate: 222 } });
+    expect(f.rows.find((r) => r.userId === a.lead.userId)?.rate).toEqual({ visible: false, level: null });
+    await expect(teamFacts(a.lead, b.t.id)).rejects.toBeInstanceOf(ForbiddenError);
+    // GF: sieht Leitung A, sich selbst nicht
+    const roster = await levelRoster(gf);
+    expect(roster.find((r) => r.userId === a.lead.userId)?.level?.code).toBe("2b");
+    expect(roster.some((r) => r.userId === gf.userId)).toBe(false);
+    await expect(levelRoster(a.lead)).rejects.toBeInstanceOf(ForbiddenError);
+    // vergebenes Level darf beim Neu-Import nicht verschwinden
+    await expect(importRateCard(gf, TABLE.split("\n").slice(0, 2).join("\n"))).rejects.toThrow(/zugeordnet/);
   });
 });
