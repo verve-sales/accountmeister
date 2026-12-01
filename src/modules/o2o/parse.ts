@@ -28,6 +28,8 @@ export type ParsedDoc = {
   sender: Field;
   /** e74: Positionen einer (Sammel-)Bestellung – je Zeile Zeitraum, Menge in Tagen und Tagessatz */
   positions?: OrderPosition[];
+  /** e111: Reisekosten-Budget in Euro (Summe der Reisekosten-Zeilen bzw. genannte Pauschale) */
+  travelBudget?: Field<number>;
 };
 
 export type OrderPosition = { no: number; start: string | null; end: string | null; days: number; rate: number; total: number | null; evidence: string };
@@ -286,6 +288,7 @@ export function parseDocument(text: string, fileName: string, ctx: ParseContext 
     endCustomer: detectEndCustomer(text),
     sender: detectSender(text, c.ownNames ?? []),
     positions: detectPositions(text),
+    travelBudget: detectTravelBudget(text),
   };
 }
 
@@ -304,14 +307,26 @@ const posIso = (d: string) => (/^\d{4}-/.test(d) ? d : (() => { const [dd, mm, y
  * Gesamtpreis; passt Menge × Preis nicht zum Gesamtpreis, wird die Zeile verworfen. Zeilenumbrüche mitten im Datum
  * (PDF-Tabellen) werden vorher zusammengefügt.
  */
+const flatPositions = (text: string) => text.replace(/(\d{4})-\s+(\d{2})-\s*(\d{2})/g, "$1-$2-$3").replace(/(\d{4}-\d{2})-\s+(\d{2})/g, "$1-$2").replace(/(\d{4})-\s+(\d{2}-\d{2})/g, "$1-$2").replace(/[ \t]*\n[ \t]*/g, " ").replace(/\s+/g, " ");
+const unitPattern = String.raw`(?:["„“']?\s*(?:day\s*rate|days?|tage?s?(?:satz)?|pt|personentage?|manntage?|md|power\s*units?|units?)\b)`;
+const TRAVEL_KW = String.raw`(?:reise\s*kosten\w*|reise\s*spesen|reiseaufwendungen|travel(?:\s*(?:and|&)\s*accommodation)?\s*(?:expenses?|costs?)|spesen)`;
+/** Menge: „1,000“ bzw. „1.000“ als Tausend lesen, „32,5“ als Dezimalzahl */
+const qtyNum = (s: string) => (/^\d{1,3}(?:[.,]\d{3})+$/.test(s.trim()) ? Number(s.replace(/[.,]/g, "")) : posNum(s));
+
 export function detectPositions(text: string): OrderPosition[] {
-  const flat = text.replace(/(\d{4})-\s+(\d{2})-\s*(\d{2})/g, "$1-$2-$3").replace(/(\d{4}-\d{2})-\s+(\d{2})/g, "$1-$2").replace(/(\d{4})-\s+(\d{2}-\d{2})/g, "$1-$2").replace(/[ \t]*\n[ \t]*/g, " ").replace(/\s+/g, " ");
-  const unit = String.raw`["„“']?\s*(?:day\s*rate|days?|tage?s?(?:satz)?|pt|personentage?|manntage?|md|power\s*units?|units?)\b`;
+  const flat = flatPositions(text);
+  const unit = unitPattern;
   const money = String.raw`(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}|\d{3,5})(?!\d)`; // e110: „1,260.00“ nicht als „1,26“ lesen
   const re = new RegExp(String.raw`${dateTok}\s*(?:-|–|bis)\s*${dateTok}\s+(\d{1,4}(?:[.,]\d{1,2})?)\s*${unit}[^\d]{0,20}?${money}(?:\s*(?:€|eur)?\s+${money})?`, "gi");
   const out: OrderPosition[] = [];
+  const travel = new RegExp(TRAVEL_KW, "i");
   let m: RegExpExecArray | null;
+  let prevEnd = 0;
   while ((m = re.exec(flat))) {
+    // e111: Reisekosten-Zeilen sind keine Leistungspositionen (auch wenn Menge × Preis passt)
+    const before = flat.slice(Math.max(prevEnd, m.index - 120), m.index);
+    prevEnd = m.index + m[0].length;
+    if (travel.test(before)) continue;
     const days = posNum(m[3]!);
     const rate = posNum(m[4]!);
     const total = m[5] ? posNum(m[5]) : null;
@@ -320,4 +335,35 @@ export function detectPositions(text: string): OrderPosition[] {
     out.push({ no: out.length + 1, start: posIso(m[1]!), end: posIso(m[2]!), days, rate, total, evidence: m[0].slice(0, 160) });
   }
   return out;
+}
+
+/**
+ * e111: Reisekosten-Budget. Zwei Formen: Positionszeilen („Travel Expenses … 1,000 Unit 1.00 1,000.00“ – Menge × Preis =
+ * Gesamt, alle Reisekosten-Zeilen werden summiert) oder eine genannte Summe („Reisekosten pauschal bis zu 2.000 €“).
+ */
+export function detectTravelBudget(text: string): Field<number> {
+  const flat = flatPositions(text);
+  const kw = TRAVEL_KW;
+  const money = String.raw`(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}|\d{1,3}(?:[.,]\d{3})+|\d{1,7})(?!\d)`;
+  const line = new RegExp(String.raw`${kw}[^\n]{0,160}?\s(\d{1,3}(?:[.,]\d{3})+|\d{1,6}(?:[.,]\d{1,2})?)(?![.\d-])\s*${unitPattern}?[^\d]{0,20}?${money}\s+${money}`, "gi");
+  let sum = 0;
+  const ev: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = line.exec(flat))) {
+    const q = qtyNum(m[1]!);
+    const p = posNum(m[2]!);
+    const t = posNum(m[3]!);
+    if (!(q > 0 && t > 0) || Math.abs(q * p - t) > Math.max(1, t * 0.005)) {
+      line.lastIndex = m.index + 1; // kein passender Treffer – ab dem nächsten Zeichen weitersuchen
+      continue;
+    }
+    sum += t;
+    ev.push(m[0].slice(0, 120));
+  }
+  if (sum > 0) return { value: Math.round(sum * 100) / 100, evidence: ev.join(" | ").slice(0, 300), by: "REGEL" };
+  const named = new RegExp(String.raw`${kw}[^\n€]{0,60}?(?:pauschal|budget|bis zu|max(?:imal|\.)?|in höhe von|von|:)\s*(?:bis zu\s*)?(?:€|eur)?\s*${money}\s*(?:€|eur)`, "i");
+  return hit(text, named, (m) => {
+    const v = posNum(m[1]!.match(/^\d{1,3}(?:[.,]\d{3})+$/) ? m[1]!.replace(/[.,]/g, "") : m[1]!);
+    return v >= 50 && v <= 500000 ? v : null;
+  });
 }

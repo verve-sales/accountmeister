@@ -2714,6 +2714,18 @@ export async function writeCaseToMocoAction(fd: FormData) {
   }, "In Moco angelegt.");
 }
 
+export async function setCaseTravelBudgetAction(fd: FormData) {
+  const id = String(fd.get("caseId") ?? "");
+  return run(`/auftragseingang/${id}#moco`, async (actor) => {
+    const { setCaseTravelBudget } = await import("@/modules/o2o/moco");
+    const { parseEuro } = await import("@/modules/o2o/service");
+    const raw = String(fd.get("travelBudget") ?? "").trim();
+    const amount = parseEuro(raw);
+    if (raw && amount == null) throw new ValidationError("Reisekosten bitte als Betrag, z. B. 2000 oder 2.000,00.");
+    throw new PendingInfo(await setCaseTravelBudget(actor, id, amount), `/auftragseingang/${id}`);
+  }, "");
+}
+
 export async function mocoProbeRunAction() {
   return run("/verwaltung#moco-probelauf", async (actor) => {
     const { mocoProbeRun } = await import("@/modules/o2o/moco");

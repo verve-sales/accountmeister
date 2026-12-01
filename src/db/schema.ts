@@ -2687,6 +2687,8 @@ export const orderCases = pgTable(
     dailyRate: numeric("daily_rate", { precision: 10, scale: 2 }),
     /** e95e: Personentage, auch halbe (z. B. 260 Stunden = 32,5 Tage) */
     days: numeric("days", { precision: 8, scale: 2, mode: "number" }),
+    /** e111: Reisekosten-Budget der Bestellung in Euro (Pauschale, nicht Tage × Satz) */
+    travelBudget: numeric("travel_budget", { precision: 12, scale: 2, mode: "number" }),
     offerNumber: text("offer_number"),
     brokerRef: text("broker_ref"),
     orderNumber: text("order_number"),

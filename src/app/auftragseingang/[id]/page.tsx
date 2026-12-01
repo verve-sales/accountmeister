@@ -9,7 +9,7 @@ import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviatio
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
 import { isoDe } from "@/lib/labels";
-import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
 import { PendingButton } from "@/components/PendingButton";
 import { systemStates } from "../SystemDots";
 
@@ -209,6 +209,11 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <Ev f={p?.days} />
             </div>
             <div>
+              <label className="label" htmlFor="f-travel" title="Pauschales Budget laut Bestellung, z. B. „Travel Expenses 1.000 × 1,00 €“. Wird in Moco eine eigene Leistung „Reisekosten“.">Reisekosten-Budget (€)</label>
+              <input id="f-travel" name="travelBudget" className="input" inputMode="decimal" defaultValue={c.travelBudget != null ? String(c.travelBudget).replace(".", ",") : ""} />
+              {p?.travelBudget ? <Ev f={p.travelBudget} /> : null}
+            </div>
+            <div>
               <label className="label" htmlFor="f-offer">Angebotsnummer (Moco)</label>
               <input id="f-offer" name="offerNumber" className="input" defaultValue={c.offerNumber ?? ""} />
               <Ev f={p?.offerNumber} />
@@ -308,6 +313,14 @@ export default async function CasePage({ params, searchParams }: { params: Promi
                   {mocoState.projectUrl && <li><a href={mocoState.projectUrl} target="_blank" rel="noreferrer">Projekt in Moco öffnen</a></li>}
                 </ol>
               ) : null}
+              {c.status === "BEAUFTRAGT" && mayWriteMoco && (
+                <form action={setCaseTravelBudgetAction} className="mt-3 flex flex-wrap gap-2 items-end" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                  <input type="hidden" name="caseId" value={c.id} />
+                  <div><label className="label" htmlFor="tb-amount">Reisekosten-Budget (€)</label><input id="tb-amount" name="travelBudget" className="input" inputMode="decimal" style={{ width: 140 }} defaultValue={c.travelBudget != null ? String(c.travelBudget).replace(".", ",") : ""} placeholder="keins" /></div>
+                  <PendingButton busy="Speichere …" className="btn btn-secondary btn-small">{c.travelBudget != null ? "Ändern" : "Eintragen"}</PendingButton>
+                  <span className="muted text-xs">Mit Moco-Projekt: legt dort die Leistung „Reisekosten“ an (eine vorhandene bleibt unverändert).</span>
+                </form>
+              )}
               {c.isRenewal && c.status === "BEAUFTRAGT" && c.engagementId && c.orderNumber && (
                 <form action={splitRenewalCaseAction} className="mt-3 space-y-1" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
                   <input type="hidden" name="caseId" value={c.id} />

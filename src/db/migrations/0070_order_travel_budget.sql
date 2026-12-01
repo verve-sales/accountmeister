@@ -1,0 +1,1 @@
+ALTER TABLE "order_cases" ADD COLUMN "travel_budget" numeric(12, 2);

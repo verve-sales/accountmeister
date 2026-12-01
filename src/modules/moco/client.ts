@@ -70,6 +70,8 @@ export type MocoProject = {
   updated_at?: string;
   /** e74: Zusatzfelder (z. B. Bestellnummer) – nur gelesen für den Abgleich */
   custom_properties?: Record<string, string>;
+  /** e111: Leistungen des Projekts (nur gelesen, z. B. um eine vorhandene Reisekosten-Leistung zu erkennen) */
+  tasks?: { id: number; name: string; budget: number | null }[];
 };
 
 /** Lead-Phase in Moco (Akquise → Phasen), mit Wahrscheinlichkeit in Prozent. */
@@ -234,6 +236,7 @@ export function pickProject(raw: Record<string, unknown>): MocoProject {
     })),
     updated_at: raw.updated_at ? String(raw.updated_at) : undefined,
     custom_properties: raw.custom_properties && typeof raw.custom_properties === "object" ? Object.fromEntries(Object.entries(raw.custom_properties as Record<string, unknown>).map(([k, v]) => [k, v == null ? "" : String(v)])) : undefined,
+    tasks: Array.isArray(raw.tasks) ? (raw.tasks as Record<string, unknown>[]).map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), budget: t.budget == null ? null : Number(t.budget) })) : undefined,
   };
 }
 

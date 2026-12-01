@@ -95,6 +95,8 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const firstMissing = e.procurement.required.find((r) => !r.ok) ?? null;
   // e105: ohne Beschaffungsprofil, aber mit Bestellung ist die Vertragslage klar genug – kein Warnhinweis
   const orderBacked = !!e.orderReference || !!(await db.query.orderCases.findFirst({ where: and(eq(schema.orderCases.engagementId, e.id), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { id: true } }));
+  // e111: Reisekosten-Budget aus der (letzten) Bestellung zum Einsatz
+  const travelCase = (await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.engagementId, e.id), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { id: true, travelBudget: true, number: true, createdAt: true } })).filter((x) => x.travelBudget != null).sort((x, y) => +y.createdAt - +x.createdAt)[0] ?? null;
   const procOk = e.procurement.complete === true || (!e.procurement.profile && orderBacked);
   const vertrag = e.procurement.complete === true ? "vollständig" : e.procurementException ? `Ausnahme: ${e.procurementException}` : e.procurement.complete === false ? `unvollständig (${e.procurement.required.filter((r) => r.ok).length}/${e.procurement.required.length})` : orderBacked ? "Bestellung liegt vor" : "kein freigegebenes Beschaffungsprofil – Stand unbestimmt";
   // e105 (Etappe B): offene Punkte aus der einen Ableitung des Strangs
@@ -156,6 +158,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           {e.mocoProjectId && <span className="muted text-xs">aus Moco (Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}) – Laufzeit und Zuweisung führt Moco</span>}
           <span>Laufzeit: {fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? `${fmtDate(e.plannedEnd)}${e.daysToEnd !== null ? ` · ${e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}` : ""}` : "offen"}</span>
           {e.orderReference && <span>Bestellnummer: <strong>{e.orderReference}</strong></span>}
+          {travelCase && <span>Reisekosten-Budget: <Link href={`/auftragseingang/${travelCase.id}`}>{travelCase.travelBudget!.toLocaleString("de-DE", { maximumFractionDigits: 2 })} €</Link></span>}
           {!final && (a.manage || a.care) && (
             <details className="inline-block">
               <summary className="text-xs" style={{ cursor: "pointer" }}>{e.orderReference ? "ändern" : "Bestellnummer nachtragen"}</summary>

@@ -360,6 +360,7 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
     endDate: parsed.end?.value ?? null,
     dailyRate: parsed.dailyRate ? String(parsed.dailyRate.value) : base?.dailyRate ?? null,
     days: parsed.days?.value ?? null,
+    travelBudget: parsed.travelBudget?.value ?? null,
     offerNumber: parsed.offerNumber?.value ?? base?.offerNumber ?? null,
     brokerRef: parsed.brokerRef?.value ?? base?.brokerRef ?? null,
     orderNumber: parsed.orderNumber?.value ?? null,
@@ -451,6 +452,8 @@ export const confirmInput = z.object({
   endDate: dateOpt,
   dailyRate: z.string().trim().regex(/^(\d{1,5}([.,]\d{1,2})?)?$/, "Tagessatz bitte als Zahl, z. B. 960 oder 960,50").optional().default(""),
   days: z.string().trim().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/, "Tage bitte als Zahl, z. B. 32 oder 32,5").optional().default(""),
+  /** e111: Reisekosten-Budget in Euro */
+  travelBudget: z.string().trim().regex(/^(\d{1,3}(\.\d{3})*([,]\d{1,2})?|\d{1,7}([.,]\d{1,2})?)?$/, "Reisekosten bitte als Betrag, z. B. 2000 oder 2.000,00").optional().default(""),
   offerNumber: opt(100),
   brokerRef: opt(100),
   orderNumber: opt(100),
@@ -648,6 +651,7 @@ export async function confirmCase(actor: Actor, caseId: string, raw: unknown): P
     endDate: i.endDate || null,
     dailyRate: rate,
     days: i.days ? Number(i.days.replace(",", ".")) : null,
+    travelBudget: parseEuro(i.travelBudget),
     offerNumber: i.offerNumber || null,
     brokerRef: i.brokerRef || null,
     orderNumber: i.orderNumber || null,
@@ -742,6 +746,8 @@ export async function confirmCollection(actor: Actor, caseId: string, raw: Recor
       endDate: l.p.end ?? "",
       dailyRate: String(l.p.rate),
       days: l.p.days != null && Number.isFinite(l.p.days) ? String(l.p.days).replace(".", ",") : "",
+      // e111: Reisekosten der Sammelbestellung gleichmäßig auf die übernommenen Positionen
+      travelBudget: draft.travelBudget ? String(Math.round((draft.travelBudget / lines.length) * 100) / 100).replace(".", ",") : "",
       offerNumber: o.offerNumber ?? "",
       brokerRef: o.brokerRef ?? "",
       orderNumber,
@@ -755,6 +761,14 @@ export async function confirmCollection(actor: Actor, caseId: string, raw: Recor
   // nicht übernommene Positionen: der erste Entwurf ist bestätigt; nichts bleibt halb liegen
   await recordAudit(db, actor, "order_case.collection_confirmed", "ORDER_CASE", out[0]!.id, { bestellnummer: orderNumber, positionen: lines.map((l) => l.p.no) });
   return out;
+}
+
+/** e111: „2.000,00“, „2000“, „1000.5“ → Zahl; leer → null */
+export function parseEuro(v: string | null | undefined): number | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  const n = /,\d{1,2}$/.test(t) ? Number(t.replace(/\./g, "").replace(",", ".")) : /^\d{1,3}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, "")) : Number(t.replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
 
 async function confirmOffer(actor: Actor, draft: CaseRow, common: Common, i: ConfirmInput): Promise<CaseRow> {
@@ -1215,6 +1229,7 @@ export async function splitRenewalCase(actor: Actor, caseId: string): Promise<Ca
     endDate: c.endDate ?? "",
     dailyRate: c.dailyRate ? String(c.dailyRate).replace(/\.00$/, "") : "",
     days: c.days != null ? String(c.days).replace(".", ",") : "",
+    travelBudget: c.travelBudget != null ? String(c.travelBudget).replace(".", ",") : "",
     offerNumber: c.offerNumber ?? "",
     brokerRef: c.brokerRef ?? "",
     orderNumber: c.orderNumber ?? "",

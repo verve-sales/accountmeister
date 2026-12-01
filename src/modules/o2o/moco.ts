@@ -18,7 +18,7 @@ import { normName } from "@/modules/moco/import";
  * was schon angelegt ist (gemerkte Moco-IDs), wird nicht noch einmal angelegt. Nichts wird gelöscht.
  */
 
-export type MocoIds = { customerCompanyId?: number; brokerCompanyId?: number; contactId?: number; dealId?: number; projectId?: number; taskId?: number; contractId?: number };
+export type MocoIds = { customerCompanyId?: number; brokerCompanyId?: number; contactId?: number; dealId?: number; projectId?: number; taskId?: number; contractId?: number; travelTaskId?: number };
 export type StepResult = { key: string; title: string; state: "ERLEDIGT" | "FEHLER" | "OFFEN" | "ENTFAELLT"; detail: string };
 export type MocoInput = {
   broker: boolean;
@@ -32,6 +32,8 @@ export type MocoInput = {
   endDate: string | null;
   dailyRate: number | null;
   days: number | null;
+  /** e111: Reisekosten-Budget in Euro → eigene Leistung „Reisekosten“ mit Budget */
+  travelBudget?: number | null;
   orderNumber: string | null;
   note: string;
   /** Firma in Moco neu anlegen, wenn es keine gleichnamige gibt (R3: nur ausdrücklich) */
@@ -129,7 +131,7 @@ export async function writeOrderToMoco(client: MocoFullClient, input: MocoInput,
     const want = cfg.MOCO_OFFER_PHASE.toLowerCase();
     const cat = cats.find((c) => c.name.toLowerCase() === want) ?? cats.find((c) => c.name.toLowerCase().includes(want.replace(/^\d+\s*%\s*-\s*/, ""))) ?? [...cats].sort((a, b) => b.probability - a.probability)[0];
     const name = [input.customerName, input.projectName, input.personName].filter(Boolean).join(" – ");
-    const money = input.dailyRate && input.days ? Math.round(input.dailyRate * input.days) : 0;
+    const money = (input.dailyRate && input.days ? Math.round(input.dailyRate * input.days) : 0) + Math.round(input.travelBudget ?? 0);
     if (ids.dealId) {
       await client.updateDeal(ids.dealId, { status: "won", company_id: ids.customerCompanyId!, name, ...(money ? { money } : {}) });
       return `vorhandener Lead auf „gewonnen“ gesetzt${input.broker ? " und zum Endkunden umgezogen" : ""}`;
@@ -153,7 +155,7 @@ export async function writeOrderToMoco(client: MocoFullClient, input: MocoInput,
       customer_id: ids.customerCompanyId!,
       deal_id: ids.dealId,
       billing_variant: "task" as const,
-      ...(budgetHours && hourly ? { budget: Math.round(budgetHours * hourly) } : {}),
+      ...(budgetHours && hourly ? { budget: Math.round(budgetHours * hourly) + Math.round(input.travelBudget ?? 0) } : {}),
       info: input.note,
       tags: ["Accountmeister"],
     };
@@ -195,6 +197,13 @@ export async function writeOrderToMoco(client: MocoFullClient, input: MocoInput,
     return `${hourly.toFixed(2).replace(".", ",")} €/Std. (Tagessatz ÷ 8)${budgetHours ? `, ${budgetHours} Stunden` : ""}`;
   });
 
+  if (input.travelBudget && ids.projectId) {
+    await run("travel", "Leistung Reisekosten", async () => {
+      if (ids.travelTaskId) return "bereits angelegt";
+      return ensureTravelTask(client, ids, input.travelBudget!);
+    });
+  }
+
   if (!blocked) {
     if (ids.contractId) push("person", "Person im Projekt", "ERLEDIGT", "bereits eingetragen");
     else if (!input.personMocoUserId) push("person", "Person im Projekt", "OFFEN", `${input.personName ?? "Die Person"} ist kein Moco-Nutzer – bitte vom Backoffice im Projekt eintragen`);
@@ -208,7 +217,25 @@ export async function writeOrderToMoco(client: MocoFullClient, input: MocoInput,
       }
     }
   }
-  return { ids, steps, done: !!ids.projectId && !!ids.taskId };
+  return { ids, steps, done: !!ids.projectId && !!ids.taskId && (!input.travelBudget || !!ids.travelTaskId) };
+}
+
+const euro = (n: number) => `${n.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
+
+/**
+ * e111: Leistung „Reisekosten“ mit Budget am Projekt. Gibt es dort schon eine Reisekosten-Leistung (z. B. von Hand
+ * angelegt), wird sie nur gemerkt – nichts doppelt, nichts überschrieben.
+ */
+export async function ensureTravelTask(client: MocoFullClient, ids: MocoIds, budget: number): Promise<string> {
+  const p = await client.project(ids.projectId!);
+  const found = p?.tasks?.find((t) => /reise|travel|spesen/i.test(t.name));
+  if (found) {
+    ids.travelTaskId = found.id;
+    return `in Moco schon vorhanden: „${found.name}“${found.budget != null ? ` (Budget ${euro(found.budget)})` : ""} – nicht verändert`;
+  }
+  const t = await client.createProjectTask(ids.projectId!, { name: "Reisekosten", billable: true, budget: Math.round(budget) });
+  ids.travelTaskId = t.id;
+  return `angelegt mit Budget ${euro(budget)}`;
 }
 
 export function canWriteMoco(actor: Actor): boolean {
@@ -320,6 +347,7 @@ export async function writeCaseToMoco(actor: Actor, caseId: string, opts: { allo
     endDate: c.endDate,
     dailyRate: c.dailyRate != null ? Number(c.dailyRate) : null,
     days: c.days,
+    travelBudget: c.travelBudget,
     orderNumber: c.orderNumber,
     note: `Accountmeister ${c.number}${c.brokerRef ? ` · Referenz ${c.brokerRef}` : ""}`,
     allowCreateCustomer: !!opts.allowCreateCustomer,
@@ -334,6 +362,37 @@ export async function writeCaseToMoco(actor: Actor, caseId: string, opts: { allo
   await db.update(schema.orderCases).set({ systems: { ...((c.systems ?? {}) as Record<string, unknown>), moco }, updatedAt: new Date() }).where(and(eq(schema.orderCases.id, c.id), eq(schema.orderCases.workspaceId, actor.workspaceId)));
   await recordAudit(db, actor, "order_case.moco_written", "ORDER_CASE", c.id, { fertig: r.done, ids: r.ids, schritte: r.steps.map((s) => `${s.key}:${s.state}`) });
   return r;
+}
+
+/**
+ * e111: Reisekosten-Budget an einem Vorgang nachtragen oder korrigieren (Sales Ops, Backoffice-Verwaltung, GF). Hat der
+ * Vorgang schon ein Moco-Projekt, wird dort die Leistung „Reisekosten“ angelegt – eine vorhandene wird nur erkannt.
+ * Bei einer Verlängerung (Projekt des Vorgängers) schreibt der Accountmeister nichts; der Hinweis sagt, was zu tun ist.
+ */
+export async function setCaseTravelBudget(actor: Actor, caseId: string, amount: number | null, client?: MocoFullClient): Promise<string> {
+  if (!canWriteMoco(actor)) throw new ForbiddenError("Reisekosten tragen Sales Operations, Backoffice-Verwaltung und Geschäftsführung ein.");
+  const c = await requireCase(actor, caseId);
+  if (amount != null && !(amount > 0 && amount <= 10_000_000)) throw new ValidationError("Bitte einen Betrag über 0 € angeben.");
+  await db.update(schema.orderCases).set({ travelBudget: amount, updatedAt: new Date() }).where(and(eq(schema.orderCases.id, c.id), eq(schema.orderCases.workspaceId, actor.workspaceId)));
+  await recordAudit(db, actor, "order_case.travel_budget", "ORDER_CASE", c.id, { reisekosten: amount, vorher: c.travelBudget });
+  if (amount == null) return "Reisekosten-Budget entfernt. In Moco wurde nichts geändert.";
+  const prev = ((c.systems ?? {}) as { moco?: MocoState }).moco;
+  const eng = c.engagementId ? await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId), columns: { mocoProjectId: true } }) : null;
+  const projectId = prev?.ids?.projectId ?? eng?.mocoProjectId ?? null;
+  const label = `Reisekosten-Budget ${euro(amount)} gespeichert.`;
+  if (c.status !== "BEAUFTRAGT" || !projectId) return `${label} Es geht mit dem Moco-Projekt nach Moco.`;
+  if (c.isRenewal) return `${label} Die Bestellung verlängert ein bestehendes Moco-Projekt – das Budget der Leistung „Reisekosten“ bitte dort anpassen.`;
+  if (!client && !mocoWriteOn()) return `${label} Moco-Schreiben ist ausgeschaltet – bitte in Moco als Leistung „Reisekosten“ anlegen.`;
+  const ids: MocoIds = { ...(prev?.ids ?? {}), projectId };
+  try {
+    const detail = await ensureTravelTask(client ?? getMocoClient(), ids, amount);
+    const results = [...(prev?.results ?? []).filter((r) => r.key !== "travel"), { key: "travel", title: "Leistung Reisekosten", state: "ERLEDIGT" as const, detail }];
+    const moco: MocoState = { ...(prev ?? { mode: "TEILWEISE" }), ids, results };
+    await db.update(schema.orderCases).set({ systems: { ...((c.systems ?? {}) as Record<string, unknown>), moco } }).where(eq(schema.orderCases.id, c.id));
+    return `${label} Moco: Reisekosten ${detail}.`;
+  } catch (e) {
+    return `${label} Moco hat abgelehnt (${errText(e)}) – bitte dort von Hand anlegen.`;
+  }
 }
 
 /**
