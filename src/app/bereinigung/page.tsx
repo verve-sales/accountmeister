@@ -8,7 +8,7 @@ import { Feedback } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { EngagementMergeForm, SetupMergeForm } from "@/components/MergeForms";
 import { fmtDate } from "@/lib/labels";
-import { cleanupCloseOverdueAction, cleanupInternalAction, cleanupMergeFreelancersAction, cleanupMergePersonsAction } from "@/app/actions";
+import { mergeInternalTwinAction, cleanupCloseOverdueAction, cleanupInternalAction, cleanupMergeFreelancersAction, cleanupMergePersonsAction } from "@/app/actions";
 
 export const metadata = { title: "Bereinigung" };
 
@@ -75,6 +75,21 @@ export default async function BereinigungPage({ searchParams }: { searchParams: 
           </ul>
         )}
       </section>
+
+      {r.internalTwins.length > 0 && (
+        <section className="card space-y-2" id="doppelt-gefuehrt" style={{ borderLeft: "3px solid var(--danger)" }}>
+          <h2 className="font-semibold">Interne Person zusätzlich als Freelancer geführt ({r.internalTwins.length})</h2>
+          <p className="muted text-sm">Diese Personen haben einen Zugang (intern) und daneben einen Freelancer-Datensatz – in der Einsatz-Übersicht stehen sie deshalb zweimal. Zusammenführen hängt Einsätze, Vorgänge und Kandidaturen an die interne Person; der Freelancer-Datensatz wird stillgelegt. Eindeutige Fälle (gleiche Moco-ID oder E-Mail) erledigt der tägliche Abgleich von selbst.</p>
+          {r.internalTwins.map((t) => (
+            <form key={t.freelancerId} action={mergeInternalTwinAction} className="text-sm flex flex-wrap items-center gap-2" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+              <input type="hidden" name="freelancerId" value={t.freelancerId} />
+              <strong>{t.name}</strong>
+              <span className="muted">{t.reason === "MOCO_ID" ? "gleiche Moco-ID" : t.reason === "EMAIL" ? "gleiche E-Mail" : "gleicher Name wie ein Zugang"}</span>
+              <PendingButton className="btn btn-small ml-auto" busy="Führe zusammen …">Als interne Person zusammenführen</PendingButton>
+            </form>
+          ))}
+        </section>
+      )}
 
       <section className="card space-y-2" id="freelancer">
         <h2 className="font-semibold">Doppelte Freelancer ({r.freelancerDuplicates.length})</h2>

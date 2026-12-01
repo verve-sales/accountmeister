@@ -440,8 +440,10 @@ export async function cleanupReport(actor: Actor) {
     findFreelancerDuplicates(actor),
     findPlausibility(actor),
   ]);
-  const total = overdue.length + engagementDuplicates.length + setupDuplicates.length + personDuplicates.length + internal.length + freelancerDuplicates.length + plausibility.length;
-  return { overdue, engagementDuplicates, setupDuplicates, personDuplicates, internal, freelancerDuplicates, plausibility, total };
+  // e116: interne Personen, die zusätzlich als Freelancer geführt werden
+  const internalTwins = await (await import("./internal-person")).findInternalTwins(actor.workspaceId);
+  const total = overdue.length + engagementDuplicates.length + setupDuplicates.length + personDuplicates.length + internal.length + freelancerDuplicates.length + plausibility.length + internalTwins.length;
+  return { overdue, engagementDuplicates, setupDuplicates, personDuplicates, internal, freelancerDuplicates, plausibility, internalTwins, total };
 }
 
 /** Nur die Anzahl (für Hinweise in Navigation und Sales-Ops-Sicht). */
@@ -625,6 +627,17 @@ export async function mergeFreelancers(actor: Actor, keepId: string, dropIds: st
 export async function mergePersonDuplicates(actor: Actor, keepId: string, dropIds: string[]) {
   requireCleaner(actor);
   return mergePersons(actor, keepId, dropIds);
+}
+
+/** e116: Freelancer-Datensatz einer internen Person überführen (Einsätze, Vorgänge und Kandidaturen hängen danach an der Person). */
+export async function mergeInternalTwin(actor: Actor, freelancerId: string) {
+  requireCleaner(actor);
+  const { findInternalTwins, convertFreelancerToInternal } = await import("./internal-person");
+  const t = (await findInternalTwins(actor.workspaceId)).find((x) => x.freelancerId === freelancerId);
+  if (!t) throw new NotFoundError("Person");
+  const r = await convertFreelancerToInternal(actor.workspaceId, t.freelancerId, t.userId, actor.userId, "von Hand in der Bereinigung bestätigt");
+  const dups = (await findEngagementDuplicates(actor)).filter((g) => g.personName === t.name).length;
+  return { ...r, name: t.name, engagementDuplicates: dups };
 }
 
 /** Interne Moco-Firma: Einsätze entfernen und Kunde archivieren. */

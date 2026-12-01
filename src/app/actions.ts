@@ -2752,6 +2752,14 @@ export async function importRateCardAction(fd: FormData) {
   }, "");
 }
 
+export async function mergeInternalTwinAction(fd: FormData) {
+  return run("/bereinigung#doppelt-gefuehrt", async (actor) => {
+    const { mergeInternalTwin } = await import("@/modules/cleanup/service");
+    const r = await mergeInternalTwin(actor, String(fd.get("freelancerId") ?? ""));
+    throw new PendingInfo(`${r.name} wird jetzt nur noch als interne Person geführt (${r.engagements} ${r.engagements === 1 ? "Einsatz" : "Einsätze"}, ${r.cases} ${r.cases === 1 ? "Vorgang" : "Vorgänge"} umgehängt).${r.engagementDuplicates ? " Unten unter „Doppelte Einsätze“ steht jetzt, welche Einsätze dasselbe sind – dort zusammenführen." : ""}`, r.engagementDuplicates ? "/bereinigung#einsaetze" : "/bereinigung");
+  }, "");
+}
+
 export async function mocoProbeRunAction() {
   return run("/verwaltung#moco-probelauf", async (actor) => {
     const { mocoProbeRun } = await import("@/modules/o2o/moco");

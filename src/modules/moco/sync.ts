@@ -371,6 +371,14 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
   const sync = await runMocoSync({ full: true, client: opts.client });
   const out: Record<string, number> = { ...sync };
   for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) {
+    // e116: vor der Übernahme – interne Personen, die zusätzlich als Freelancer geführt werden, zusammenführen; sonst
+    // legt die Übernahme für dieselbe Person einen zweiten Einsatz an
+    try {
+      const { fixInternalTwins } = await import("@/modules/cleanup/internal-person");
+      out.personenKorrigiert = (out.personenKorrigiert ?? 0) + (await fixInternalTwins(ws.id)).converted.length;
+    } catch (e) {
+      console.error("Moco-Tagesabgleich: Personen zusammenführen", (e as Error).message);
+    }
     try {
       const { autoImport } = await import("./auto");
       const r = await autoImport(ws.id, opts.client);

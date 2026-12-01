@@ -352,6 +352,9 @@ export async function createFreelancer(actor: Actor, raw: unknown, tx0?: Tx) {
   if (!p.success) throw new ValidationError(issues(p.error));
   const i = p.data;
   const run = async (tx: Tx) => {
+    // e116: interne Mitarbeitende haben einen Zugang – nie zusätzlich als Freelancer anlegen
+    const intern = await (await import("@/modules/cleanup/internal-person")).internalUserFor(actor.workspaceId, { name: i.displayName, email: i.email });
+    if (intern) throw new ValidationError(`${intern.displayName} ist eine interne Person (Zugang vorhanden) – bitte als „intern“ auswählen statt neu anzulegen.`);
     // Automatischer Dublettencheck: gleiche E-Mail oder gleicher Name → bestehenden Freelancer weiterverwenden
     const same = await findSameFreelancer(tx, actor.workspaceId, { name: i.displayName, email: i.email });
     if (same) {

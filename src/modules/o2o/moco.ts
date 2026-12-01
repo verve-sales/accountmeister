@@ -303,6 +303,14 @@ export async function resolvePersonMoco(client: MocoFullClient, c: { internalUse
   }
   if (hits.length !== 1) return null;
   const id = hits[0]!.id;
+  // e116: die Moco-ID gehört einem internen Zugang → der Freelancer-Datensatz ist dieselbe Person: überführen statt merken
+  if (!c.internalUserId && c.freelancerId) {
+    const owner = await db.query.users.findFirst({ where: and(eq(schema.users.mocoUserId, id), eq(schema.users.status, "ACTIVE")), columns: { id: true, workspaceId: true } });
+    if (owner) {
+      await (await import("@/modules/cleanup/internal-person")).convertFreelancerToInternal(owner.workspaceId, c.freelancerId, owner.id, null, "gleiche Moco-ID (beim Schreiben nach Moco erkannt)");
+      return id;
+    }
+  }
   const taken = c.internalUserId
     ? await db.query.users.findFirst({ where: eq(schema.users.mocoUserId, id), columns: { id: true } })
     : await db.query.freelancers.findFirst({ where: eq(schema.freelancers.mocoUserId, id), columns: { id: true } });

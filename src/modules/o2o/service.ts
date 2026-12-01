@@ -537,6 +537,11 @@ async function resolvePersonFields(actor: Actor, i: ConfirmInput) {
     if (!f) throw new NotFoundError("Freelancer");
     return { personName: f.displayName, freelancerId: f.id, internalUserId: null };
   }
+  // e116: neu eingetippter Name einer internen Person → die interne Person (nie ein zweiter Datensatz)
+  if (i.personNewName) {
+    const intern = await (await import("@/modules/cleanup/internal-person")).internalUserFor(actor.workspaceId, { name: i.personNewName });
+    if (intern) return { personName: intern.displayName, freelancerId: null, internalUserId: intern.id };
+  }
   return { personName: i.personNewName || null, freelancerId: null, internalUserId: null };
 }
 
