@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { isBackoffice } from "@/modules/conversion/profile";
+import { INTERNAL_ROLES, type InternalRole } from "@/modules/provision/model";
 
 /**
  * e114: Ratecard. Regeln:
@@ -11,7 +12,8 @@ import { isBackoffice } from "@/modules/conversion/profile";
  *  - „Satz/h“ und „max. Zielgehalt“: nur Geschäftsführung und Teamleitungen.
  *  - Tabelle pflegen: Geschäftsführung.
  *  - Level einer Person sehen und pflegen: Teamleitung für die Mitglieder ihrer Teams (nicht für andere Teamleitungen),
- *    Geschäftsführung für alle internen Personen. Niemand sieht oder pflegt das eigene Level.
+ *    Geschäftsführung für alle internen Personen – auch für sich selbst. Sonst sieht oder pflegt niemand das eigene Level.
+ *  - e115: Die Tabelle ist die eine Quelle – auch der Provisionsrechner liest Stufen und Tagessätze von hier.
  */
 
 export type RateLevel = { code: string; sortOrder: number; title: string; dayRate: number | null; hourlyRate: number | null; baseHourly: number | null; maxSalary: number | null };
@@ -105,7 +107,7 @@ export async function manageableUserIds(actor: Actor): Promise<Set<string>> {
     const leadIds = new Set(leads.map((l) => l.userId));
     for (const id of ids) if (!leadIds.has(id)) out.add(id);
   }
-  out.delete(actor.userId);
+  if (!isCeo(actor)) out.delete(actor.userId);
   return out;
 }
 
@@ -130,7 +132,7 @@ export async function levelsFor(actor: Actor, userIds: string[]): Promise<Map<st
 }
 
 export async function setUserLevel(actor: Actor, userId: string, code: string | null): Promise<void> {
-  if (userId === actor.userId) throw new ForbiddenError("Das eigene Ratecard-Level pflegt man nicht selbst.");
+  if (userId === actor.userId && !isCeo(actor)) throw new ForbiddenError("Das eigene Ratecard-Level pflegt man nicht selbst.");
   if (!(await manageableUserIds(actor)).has(userId)) throw new ForbiddenError("Das Level pflegt die Teamleitung für ihr Team bzw. die Geschäftsführung; Teamleitungen nur die Geschäftsführung.");
   const target = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { id: true } });
   if (!target) throw new NotFoundError("Person");
@@ -145,7 +147,16 @@ export async function setUserLevel(actor: Actor, userId: string, code: string | 
   await recordAudit(db, actor, "ratecard.level_set", "USER", userId, { level: code ?? null, vorher: prev?.levelCode ?? null });
 }
 
-/** Für die GF-Pflege: alle Personen mit Level (ohne die eigene), Teamleitungen markiert. */
+/**
+ * e115: Interne Rollen für den Provisionsrechner aus der zentralen Ratecard (Stufe und Ratecard-Tagessatz – wie bisher
+ * im Rechner sichtbar; kein Satz/h, kein Zielgehalt). Solange keine Ratecard hinterlegt ist, gilt die frühere feste Liste.
+ */
+export async function provisionRoles(workspaceId: string): Promise<InternalRole[]> {
+  const rows = (await db.query.rateCardLevels.findMany({ where: eq(schema.rateCardLevels.workspaceId, workspaceId) })).filter((r) => r.dayRate != null).sort((a, b) => a.sortOrder - b.sortOrder);
+  return rows.length ? rows.map((r) => ({ key: `L${r.code}`, label: r.title, ek: r.dayRate! })) : INTERNAL_ROLES;
+}
+
+/** Für die GF-Pflege: alle Personen mit Level, Teamleitungen markiert. */
 export async function levelRoster(actor: Actor): Promise<{ userId: string; name: string; lead: boolean; level: PersonLevel | null }[]> {
   if (!isCeo(actor)) throw new ForbiddenError("Die Übersicht aller Level sieht die Geschäftsführung.");
   const ids = [...(await manageableUserIds(actor))];

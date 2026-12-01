@@ -26,7 +26,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Ratecard</h1>
-      <p className="muted text-sm">Ratecard-Level der internen Beraterinnen und Berater. Das Level einer Person pflegt die Teamleitung für ihr Team (unter <Link href="/mein-team" className="link">Mein Team</Link>), Level von Teamleitungen die Geschäftsführung. Das eigene Level sieht und pflegt niemand selbst.</p>
+      <p className="muted text-sm">Ratecard-Level der internen Beraterinnen und Berater. Das Level einer Person pflegt die Teamleitung für ihr Team (unter <Link href="/mein-team" className="link">Mein Team</Link>), Level von Teamleitungen die Geschäftsführung. Das eigene Level sieht und pflegt niemand selbst – ausgenommen die Geschäftsführung. Der Provisionsrechner rechnet mit dieser Tabelle (Stufe und Ratecard / Tag).</p>
       <Feedback params={sp} />
 
       <section className="card">
@@ -44,7 +44,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
       {ceo && (
         <section className="card">
           <h2 className="font-semibold mb-2">Level je Person</h2>
-          <p className="muted text-xs mb-2">Teamleitungen stehen oben – ihr Level pflegt nur die Geschäftsführung. Dein eigenes Level erscheint hier nicht.</p>
+          <p className="muted text-xs mb-2">Teamleitungen stehen oben – ihr Level pflegt nur die Geschäftsführung.</p>
           {roster.length === 0 ? <p className="empty">Keine Personen.</p> : (
             <div className="table-wrap"><table className="list text-sm"><tbody>
               {roster.map((r) => (

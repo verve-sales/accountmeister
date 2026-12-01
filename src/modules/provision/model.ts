@@ -38,7 +38,11 @@ export const PROVISION_CONFIG = {
   nonPrincipalMaxRate: 0.2,
 } as const;
 
-/** Feste Einkaufspreise (EUR/Tag) der internen Rollen */
+/**
+ * Einkaufspreise (EUR/Tag) der internen Rollen. e115: maßgeblich ist die zentral gepflegte Ratecard (Seite „Ratecard“,
+ * Spalte „Ratecard / Tag“); diese Liste gilt nur, solange dort noch nichts hinterlegt ist.
+ */
+export type InternalRole = { key: string; label: string; ek: number };
 export const INTERNAL_ROLES: { key: string; label: string; ek: number }[] = [
   { key: "ASSOCIATE", label: "Associate", ek: 500 },
   { key: "ANALYST_CONSULTANT", label: "Analyst Consultant", ek: 576 },
@@ -126,8 +130,8 @@ const clampPct = (v: number | null | undefined, dflt = 100) => {
 };
 
 /** null, solange Pflichtangaben fehlen */
-export function computeDeal(input: DealInput, recipient: Recipient, cfg = PROVISION_CONFIG): DealResult | null {
-  const internal = INTERNAL_ROLES.find((r) => r.key === input.profile);
+export function computeDeal(input: DealInput, recipient: Recipient, cfg = PROVISION_CONFIG, roles: InternalRole[] = INTERNAL_ROLES): DealResult | null {
+  const internal = roles.find((r) => r.key === input.profile);
   const ek = internal ? internal.ek : input.ek ?? null;
   if (ek === null || ek === undefined || !input.vk || !input.days || input.days <= 0 || input.vk <= 0 || ek < 0) return null;
   const revenue = input.days * input.vk;

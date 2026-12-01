@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { computeDeal, FREELANCER, INTERNAL_ROLES, legendFor, type DealInput, type ProvisionConfig, type Recipient } from "@/modules/provision/model";
+import { computeDeal, FREELANCER, legendFor, type InternalRole, type DealInput, type ProvisionConfig, type Recipient } from "@/modules/provision/model";
 
 type Row = DealInput & { id: number; name: string };
 
@@ -18,11 +18,11 @@ const emptyRow = (): Row => ({ id: nextId++, name: "", profile: FREELANCER, ek: 
 /** e64: Legende in ihren echten Farben */
 const LEGEND_TONE: Record<string, React.CSSProperties> = { Rot: { background: "#fdeceb", color: "#b42318", borderColor: "#f5c2bd" }, Orange: { background: "#fff4e0", color: "#8a5300", borderColor: "#f3d7a2" }, "Grün": { background: "#e8f6ed", color: "#1f6b3a", borderColor: "#bfe0c8" }, Blau: { background: "#edf2fd", color: "#1b3f99", borderColor: "#c7d5f6" } };
 
-export function ProvisionCalculator({ isPrincipal, config }: { isPrincipal: boolean; config: ProvisionConfig }) {
+export function ProvisionCalculator({ isPrincipal, config, roles }: { isPrincipal: boolean; config: ProvisionConfig; roles: InternalRole[] }) {
   const PROVISION_CONFIG = config;
   const [recipient, setRecipient] = useState<Recipient>(isPrincipal ? "PRINCIPAL" : "BD");
   const [rows, setRows] = useState<Row[]>(() => [emptyRow()]);
-  const results = useMemo(() => rows.map((r) => computeDeal(r, recipient, config)), [rows, recipient, config]);
+  const results = useMemo(() => rows.map((r) => computeDeal(r, recipient, config, roles)), [rows, recipient, config, roles]);
   const legend = useMemo(() => legendFor(recipient, config), [recipient, config]);
   const set = (id: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const totals = results.reduce((a, r) => (r ? { base: a.base + r.baseCommission, finding: a.finding + r.findingFee, signing: a.signing + r.signingFee, total: a.total + r.total, net: a.net + r.netMargin, revenue: a.revenue + r.revenue } : a), { base: 0, finding: 0, signing: 0, total: 0, net: 0, revenue: 0 });
@@ -61,7 +61,7 @@ export function ProvisionCalculator({ isPrincipal, config }: { isPrincipal: bool
           <tbody>
             {rows.map((r, i) => {
               const res = results[i];
-              const internal = INTERNAL_ROLES.find((x) => x.key === r.profile);
+              const internal = roles.find((x) => x.key === r.profile);
               return (
                 <Fragment key={r.id}>
                 <tr style={{ verticalAlign: "top" }}>
@@ -70,7 +70,7 @@ export function ProvisionCalculator({ isPrincipal, config }: { isPrincipal: bool
                     <select className="select" value={r.profile} onChange={(e) => set(r.id, { profile: e.target.value })} aria-label="Profil" style={{ width: "11rem" }}>
                       <option value={FREELANCER}>Freelancer</option>
                       <optgroup label="Interne Rolle (EK fest)">
-                        {INTERNAL_ROLES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                        {roles.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
                       </optgroup>
                     </select>
                   </td>

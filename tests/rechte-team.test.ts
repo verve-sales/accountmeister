@@ -103,7 +103,8 @@ describe("e114 Ratecard", () => {
     await expect(setUserLevel(a.lead, b.zora.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
     await expect(setUserLevel(a.lead, b.lead.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
     await expect(setUserLevel(a.zora, a.anton.userId, "1")).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(setUserLevel(gf, gf.userId, "2")).rejects.toBeInstanceOf(ForbiddenError);
+    // e115: die Geschäftsführung pflegt auch das eigene Level
+    await setUserLevel(gf, gf.userId, "2");
     await expect(setUserLevel(a.lead, a.anton.userId, "99")).rejects.toThrow(/gibt es in der Ratecard nicht/);
     await setUserLevel(gf, a.lead.userId, "2b");
     await setUserLevel(gf, b.zora.userId, "1");
@@ -119,10 +120,15 @@ describe("e114 Ratecard", () => {
     expect(f.rows.find((r) => r.userId === a.zora.userId)?.rate).toEqual({ visible: true, level: { code: "2", title: "Stufe Zwei (fiktiv)", dayRate: 222 } });
     expect(f.rows.find((r) => r.userId === a.lead.userId)?.rate).toEqual({ visible: false, level: null });
     await expect(teamFacts(a.lead, b.t.id)).rejects.toBeInstanceOf(ForbiddenError);
-    // GF: sieht Leitung A, sich selbst nicht
+    // GF: sieht Leitung A und sich selbst
     const roster = await levelRoster(gf);
     expect(roster.find((r) => r.userId === a.lead.userId)?.level?.code).toBe("2b");
-    expect(roster.some((r) => r.userId === gf.userId)).toBe(false);
+    expect(roster.find((r) => r.userId === gf.userId)?.level?.code).toBe("2");
+    // e115: der Provisionsrechner liest dieselbe Tabelle
+    const { provisionRoles } = await import("@/modules/ratecard/service");
+    expect((await provisionRoles(a.s.workspaceId)).map((r) => [r.label, r.ek])).toEqual([["Stufe Eins (fiktiv)", 111], ["Stufe Zwei (fiktiv)", 222], ["Stufe Zwei B (fiktiv)", 1250]]);
+    const { computeDeal } = await import("@/modules/provision/model");
+    expect(computeDeal({ profile: "L2", vk: 322, days: 10 }, "BD", undefined, await provisionRoles(a.s.workspaceId))?.grossMargin).toBe(1000);
     await expect(levelRoster(a.lead)).rejects.toBeInstanceOf(ForbiddenError);
     // vergebenes Level darf beim Neu-Import nicht verschwinden
     await expect(importRateCard(gf, TABLE.split("\n").slice(0, 2).join("\n"))).rejects.toThrow(/zugeordnet/);
