@@ -13,7 +13,7 @@ import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { board, confirmTimesheet, uploadTimesheet, editedEntries } from "@/modules/timesheets/service";
 import { mayActAs, pickTask, bookTimesheet, chooseTask, giveFeedback, listFeedback, setBookingMode, syncMocoHours, unbookTimesheet } from "@/modules/timesheets/moco";
-import { withdrawTimesheet } from "@/modules/timesheets/service";
+import { timesheetZip, withdrawTimesheet } from "@/modules/timesheets/service";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten.
@@ -276,5 +276,20 @@ describe("e93 Moco-Tagesabgleich", () => {
     expect(decisions["einsatz:102"]?.action).toBe("SKIP");
     // läuft beim Kunden schon ein Einsatz derselben Person → prüfen lassen
     expect(safeDecisions(items, () => true).safe).not.toContain("einsatz:100");
+  });
+});
+
+describe("e112 Timesheets aus der Übersicht herunterladen", () => {
+  it("ZIP mit Ordner je Kunde, nur Backoffice; Kunde und Filter grenzen ein", async () => {
+    const p = await make({ pilot: false });
+    await uploadTimesheet(p.consultant, { engagementId: p.e.id, month: "2026-10" }, file("okt-zip.txt", sheet(p.name, "zip")));
+    const z = await timesheetZip(p.backoffice, "2026-10", { accountId: p.e.accountId });
+    expect(z.fileName).toMatch(/^Timesheets_2026-10_.+\.zip$/);
+    const JSZip = (await import("jszip")).default;
+    const names = Object.keys((await JSZip.loadAsync(z.data)).files).filter((n) => !n.endsWith("/"));
+    expect(names.some((n) => n.includes("Theo Takt") && n.endsWith(".txt"))).toBe(true);
+    expect(names.every((n) => n.includes("/2026-10_"))).toBe(true);
+    await expect(timesheetZip(p.consultant, "2026-10")).rejects.toThrow();
+    await expect(timesheetZip(p.backoffice, "2026-10", { accountId: p.e.accountId, filter: "fehlt" })).rejects.toThrow(/Timesheets/);
   });
 });

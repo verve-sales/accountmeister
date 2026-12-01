@@ -4,7 +4,7 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, canUseBoard, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, filterBoardRows, canUseBoard, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { todayIso } from "@/modules/work/calendar";
 import { assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
@@ -34,7 +34,12 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const filter = typeof q.filter === "string" ? q.filter : "alle";
   const b = await board(actor, month);
   const back = `/abrechnung?monat=${month}${filter !== "alle" ? `&filter=${filter}` : ""}`;
-  const rows = b.rows.filter((r) => filter === "fehlt" ? r.status === "ERWARTET" : filter === "pruefen" ? r.status === "HOCHGELADEN" || r.status === "KLAERUNG" : filter === "abrechnen" ? r.status === "BESTAETIGT" && (!r.billed || r.payoutOpen) : filter === "erledigt" ? r.billed : true);
+  const rows = filterBoardRows(b.rows, filter);
+  // e112: Originale gesammelt herunterladen (ZIP) – im aktuellen Filter bzw. je Kunde
+  const withFile = rows.filter((r) => r.ts?.storagePath);
+  const zipHref = (kunde?: string) => `/api/timesheets/zip?monat=${month}${filter !== "alle" ? `&filter=${filter}` : ""}${kunde ? `&kunde=${kunde}` : ""}`;
+  const filesByAccount = new Map<string, number>();
+  for (const r of b.rows) if (r.ts?.storagePath) filesByAccount.set(r.accountId, (filesByAccount.get(r.accountId) ?? 0) + 1);
   const count = (k: string) => k === "fehlt" ? b.counts.missing : k === "pruefen" ? b.counts.toConfirm + b.counts.clarify : k === "abrechnen" ? b.counts.billable + b.counts.payoutOpen : k === "erledigt" ? b.counts.billed : b.counts.expected;
   const prev = shift(month, -1);
   const next = shift(month, 1);
@@ -43,6 +48,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const targets = openRow?.ts && !openRow.ts.billedAt && !openRow.ts.mocoActivities.length ? await moveTargets(actor, openRow.ts) : [];
   const strays = openRow ? await strayTimesheets(actor, openRow.engagementId, month) : [];
   const parked = await listParked(actor);
+  const accountIdByName = new Map(b.rows.map((r) => [r.accountName, r.accountId]));
   const accounts = [...new Map(b.rows.map((r) => [r.accountId, { id: r.accountId, name: r.accountName, rule: r.rule }])).values()];
   return (
     <div className="space-y-6">
@@ -96,6 +102,12 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       {openRow && <Detail r={openRow} back={back} month={month} targets={targets} strays={strays} />}
 
       <section className="card">
+        {withFile.length > 0 && (
+          <div className="flex items-center gap-2 mb-2 text-sm">
+            <a href={zipHref()} className="btn btn-secondary btn-small" download>⬇ {withFile.length === 1 ? "Timesheet" : `${withFile.length} Timesheets`} herunterladen (ZIP)</a>
+            <span className="muted text-xs">{filter === "alle" ? `alle Originale aus ${monthLabel(month)}` : "Originale in dieser Auswahl"}, Ordner je Kunde</span>
+          </div>
+        )}
         {rows.length === 0 ? <p className="empty">{b.rows.length ? "Nichts in diesem Filter." : `Im ${monthLabel(month)} lief kein Einsatz.`}</p> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Stunden</th><th style={{ textAlign: "right" }}>Moco</th><th>Weg</th><th></th></tr></thead>
@@ -107,8 +119,8 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       <section className="card">
         <h2 className="font-semibold mb-2">Je Kunde</h2>
         <div className="table-wrap"><table className="list text-sm">
-          <thead><tr><th>Kunde</th><th style={{ textAlign: "right" }}>Einsätze</th><th style={{ textAlign: "right" }}>Stunden</th><th style={{ textAlign: "right" }}>Tage</th><th style={{ textAlign: "right" }}>Umsatz nach VK</th><th>Fehlt</th></tr></thead>
-          <tbody>{b.byCustomer.map((c) => <tr key={c.name}><td>{c.name}</td><td style={{ textAlign: "right" }}>{c.count}</td><td style={{ textAlign: "right" }}>{fmtHours(c.hours)}</td><td style={{ textAlign: "right" }}>{fmtHours(daysOf(c.hours))}</td><td style={{ textAlign: "right" }}>{c.revenue ? eur(c.revenue) : "–"}</td><td>{c.missing ? <span style={{ color: "var(--danger)" }}>{c.missing}</span> : <span className="muted">–</span>}</td></tr>)}</tbody>
+          <thead><tr><th>Kunde</th><th style={{ textAlign: "right" }}>Einsätze</th><th style={{ textAlign: "right" }}>Stunden</th><th style={{ textAlign: "right" }}>Tage</th><th style={{ textAlign: "right" }}>Umsatz nach VK</th><th>Fehlt</th><th>Timesheets</th></tr></thead>
+          <tbody>{b.byCustomer.map((c) => <tr key={c.name}><td>{c.name}</td><td style={{ textAlign: "right" }}>{c.count}</td><td style={{ textAlign: "right" }}>{fmtHours(c.hours)}</td><td style={{ textAlign: "right" }}>{fmtHours(daysOf(c.hours))}</td><td style={{ textAlign: "right" }}>{c.revenue ? eur(c.revenue) : "–"}</td><td>{c.missing ? <span style={{ color: "var(--danger)" }}>{c.missing}</span> : <span className="muted">–</span>}</td><td>{(() => { const id = accountIdByName.get(c.name); const n = id ? filesByAccount.get(id) ?? 0 : 0; return id && n ? <a href={`/api/timesheets/zip?monat=${month}&kunde=${id}`} className="link" download>⬇ {n} (ZIP)</a> : <span className="muted">–</span>; })()}</td></tr>)}</tbody>
         </table></div>
         <p className="muted text-xs mt-2">Umsatz = bestätigte (sonst gelesene) Stunden × VK des Monats; bei Tagessätzen Stunden ÷ 8. Feiertage NRW im Monat: {b.holidays.length ? b.holidays.map((d) => fmtDate(d)).join(", ") : "keine"}.</p>
       </section>
@@ -148,6 +160,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
       <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{short(r.accountName)}</Link><div className="muted text-xs" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</div></td>
       <td style={{ whiteSpace: "nowrap" }}>
         <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"} title={r.status === "ERWARTET" ? "Das Timesheet (Stundenzettel für den Kunden) ist noch nicht hochgeladen. Die Moco-Spalte zeigt davon unabhängig die dort gebuchten Stunden." : undefined}>{r.billed ? "abgerechnet" : r.status === "ERWARTET" ? "Timesheet fehlt" : statusLabel[r.status]}</span>
+        {ts?.storagePath && <a href={`/api/timesheets/${ts.id}`} className="link text-xs" style={{ marginLeft: 6 }} title={`Timesheet herunterladen: ${ts.fileName}`} aria-label={`Timesheet ${short(r.person)} herunterladen`} download>⬇</a>}
         {r.warnings > 0 && !r.billed && <span className="text-xs" style={{ color: "#8a5a00", marginLeft: 6 }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>⚠ {r.warnings}</span>}
       </td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.hours !== null ? `${fmtHours(r.hours)} h` : <span className="muted">–</span>}</td>

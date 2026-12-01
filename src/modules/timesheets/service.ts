@@ -421,6 +421,37 @@ export type BoardRow = {
   mocoMonth: number | null; mocoSyncedAt: Date | null; booking: boolean;
 };
 
+/** e112: Filter der Monatstafel – eine Stelle für Seite und ZIP-Download. */
+export function filterBoardRows(rows: BoardRow[], filter: string): BoardRow[] {
+  return rows.filter((r) => filter === "fehlt" ? r.status === "ERWARTET" : filter === "pruefen" ? r.status === "HOCHGELADEN" || r.status === "KLAERUNG" : filter === "abrechnen" ? r.status === "BESTAETIGT" && (!r.billed || r.payoutOpen) : filter === "erledigt" ? r.billed : true);
+}
+
+/**
+ * e112: Originale der Timesheets eines Monats als ZIP (Backoffice, für die Rechnungsstellung). Ordner je Kunde,
+ * Dateiname mit Person, damit nichts doppelt heißt. Optional nur ein Kunde bzw. ein Filter der Tafel.
+ */
+export async function timesheetZip(actor: Actor, month: string, opts: { filter?: string; accountId?: string } = {}): Promise<{ data: Buffer; fileName: string; count: number }> {
+  const b = await board(actor, month);
+  const rows = filterBoardRows(b.rows, opts.filter ?? "alle").filter((r) => r.ts?.storagePath && (!opts.accountId || r.accountId === opts.accountId));
+  if (!rows.length) throw new NotFoundError("Timesheets");
+  const JSZip = (await import("jszip")).default;
+  const zip = new JSZip();
+  const safe = (s: string) => s.replace(/ \(.*\)$/, "").replace(/[\\/:*?"<>|]+/g, "_").trim() || "_";
+  const used = new Set<string>();
+  for (const r of rows) {
+    const ts = r.ts!;
+    const ext = /\.[a-z0-9]{2,5}$/i.exec(ts.fileName)?.[0] ?? "";
+    const base = `${safe(r.accountName)}/${month}_${safe(r.person)}_${safe(ts.fileName.replace(/\.[a-z0-9]{2,5}$/i, ""))}`;
+    let name = `${base}${ext}`;
+    for (let i = 2; used.has(name); i++) name = `${base}_${i}${ext}`;
+    used.add(name);
+    zip.file(name, await readStoredFile(ts.storagePath!));
+  }
+  const data = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const acc = opts.accountId ? rows[0]!.accountName : null;
+  return { data, fileName: `Timesheets_${month}${acc ? `_${safe(acc).replace(/\s+/g, "-")}` : ""}.zip`, count: rows.length };
+}
+
 /** Monatstafel des Backoffice: jeder Einsatz, der im Monat lief, mit Stand, Menge, Abrechnungsweg und Abrechnung. */
 export async function board(actor: Actor, month = previousMonth()) {
   await requireBackoffice(actor);
