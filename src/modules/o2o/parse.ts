@@ -306,8 +306,8 @@ const posIso = (d: string) => (/^\d{4}-/.test(d) ? d : (() => { const [dd, mm, y
  */
 export function detectPositions(text: string): OrderPosition[] {
   const flat = text.replace(/(\d{4})-\s+(\d{2})-\s*(\d{2})/g, "$1-$2-$3").replace(/(\d{4}-\d{2})-\s+(\d{2})/g, "$1-$2").replace(/(\d{4})-\s+(\d{2}-\d{2})/g, "$1-$2").replace(/[ \t]*\n[ \t]*/g, " ").replace(/\s+/g, " ");
-  const unit = String.raw`["„“']?\s*(?:day\s*rate|days?|tage?s?(?:satz)?|pt|personentage?|manntage?|md)\b`;
-  const money = String.raw`(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}|\d{3,5})`;
+  const unit = String.raw`["„“']?\s*(?:day\s*rate|days?|tage?s?(?:satz)?|pt|personentage?|manntage?|md|power\s*units?|units?)\b`;
+  const money = String.raw`(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}|\d{3,5})(?!\d)`; // e110: „1,260.00“ nicht als „1,26“ lesen
   const re = new RegExp(String.raw`${dateTok}\s*(?:-|–|bis)\s*${dateTok}\s+(\d{1,4}(?:[.,]\d{1,2})?)\s*${unit}[^\d]{0,20}?${money}(?:\s*(?:€|eur)?\s+${money})?`, "gi");
   const out: OrderPosition[] = [];
   let m: RegExpExecArray | null;

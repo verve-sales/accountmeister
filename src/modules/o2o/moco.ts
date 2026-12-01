@@ -9,6 +9,7 @@ import { todayIso } from "@/modules/work/calendar";
 import { hourlyRate } from "./plan";
 import { deadlines } from "@/modules/settings/deadlines";
 import { requireCase } from "./service";
+import { normName } from "@/modules/moco/import";
 
 /**
  * e70: Auftragseingang schreibt nach Moco. Aus einer bestätigten Bestellung entstehen Schritt für Schritt Firma (nur
@@ -248,6 +249,42 @@ export async function writeOfferLeadToMoco(client: MocoFullClient, input: { comp
   }
 }
 
+/**
+ * e110: Moco-Nutzer der Person. Erst die gemerkte ID; fehlt sie (Person im Accountmeister angelegt statt aus Moco
+ * übernommen), wird in Moco nach E-Mail bzw. Namen gesucht – nur ein eindeutiger, aktiver Treffer zählt und wird gemerkt.
+ */
+export async function resolvePersonMoco(client: MocoFullClient, c: { internalUserId: string | null; freelancerId: string | null; personName: string | null }): Promise<number | null> {
+  const row = c.internalUserId
+    ? await db.query.users.findFirst({ where: eq(schema.users.id, c.internalUserId), columns: { mocoUserId: true, email: true, displayName: true } })
+    : c.freelancerId
+      ? await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, c.freelancerId), columns: { mocoUserId: true, email: true, displayName: true } })
+      : null;
+  if (row?.mocoUserId) return row.mocoUserId;
+  const name = row?.displayName ?? c.personName;
+  if (!row || (!name && !row.email)) return null;
+  let users: Awaited<ReturnType<MocoFullClient["users"]>>;
+  try {
+    users = await client.users({ includeArchived: false });
+  } catch {
+    return null;
+  }
+  const mail = row.email?.trim().toLowerCase();
+  let hits = mail ? users.filter((u) => u.email?.trim().toLowerCase() === mail) : [];
+  if (!hits.length && name) {
+    const n = normName(name);
+    hits = users.filter((u) => normName(`${u.firstname} ${u.lastname}`) === n);
+  }
+  if (hits.length !== 1) return null;
+  const id = hits[0]!.id;
+  const taken = c.internalUserId
+    ? await db.query.users.findFirst({ where: eq(schema.users.mocoUserId, id), columns: { id: true } })
+    : await db.query.freelancers.findFirst({ where: eq(schema.freelancers.mocoUserId, id), columns: { id: true } });
+  // gemerkt wird nur, wenn kein anderer Datensatz die ID schon trägt (sonst Dublette – trotzdem buchbar)
+  if (!taken && c.internalUserId) await db.update(schema.users).set({ mocoUserId: id }).where(eq(schema.users.id, c.internalUserId));
+  else if (!taken) await db.update(schema.freelancers).set({ mocoUserId: id }).where(eq(schema.freelancers.id, c.freelancerId!));
+  return id;
+}
+
 /** Vorgang nach Moco schreiben (Knopf „In Moco anlegen“). Wiederholbar, bis alle Schritte erledigt sind. */
 export async function writeCaseToMoco(actor: Actor, caseId: string, opts: { allowCreateCustomer?: boolean; allowCreateBroker?: boolean } = {}, client?: MocoFullClient) {
   if (!canWriteMoco(actor)) throw new ForbiddenError("Nach Moco schreiben Sales Operations, Backoffice-Verwaltung und Geschäftsführung.");
@@ -268,11 +305,7 @@ export async function writeCaseToMoco(actor: Actor, caseId: string, opts: { allo
   if (!customer) throw new ValidationError("Kunde nicht gefunden.");
   const leaderId = eng?.bdUserId ?? opp?.ownerUserId ?? customer.responsibleBdUserId;
   const leader = leaderId ? await db.query.users.findFirst({ where: eq(schema.users.id, leaderId), columns: { mocoUserId: true } }) : null;
-  const personMoco = c.internalUserId
-    ? (await db.query.users.findFirst({ where: eq(schema.users.id, c.internalUserId), columns: { mocoUserId: true } }))?.mocoUserId ?? null
-    : c.freelancerId
-      ? (await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, c.freelancerId), columns: { mocoUserId: true } }))?.mocoUserId ?? null
-      : null;
+  const personMoco = await resolvePersonMoco(client ?? getMocoClient(), c);
   const prev = ((c.systems ?? {}) as { moco?: MocoState }).moco ?? { mode: "PROBELAUF" };
   const ids0: MocoIds = { ...(prev.ids ?? {}), customerCompanyId: prev.ids?.customerCompanyId ?? customer.mocoCompanyId ?? undefined, brokerCompanyId: prev.ids?.brokerCompanyId ?? (broker ? partner?.mocoCompanyId ?? undefined : undefined), dealId: prev.ids?.dealId ?? opp?.mocoDealId ?? undefined, projectId: prev.ids?.projectId ?? eng?.mocoProjectId ?? undefined };
   const r = await writeOrderToMoco(client ?? getMocoClient(), {

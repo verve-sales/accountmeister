@@ -329,9 +329,10 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
     sug.matchCaseId = null;
     sug.matchReason = null;
     sug.renewalEngagementId = null;
-    parsed.dailyRate = null;
-    parsed.days = null;
     const s0 = pos[0]!;
+    // e110: gleicher Satz in allen Positionen ist eindeutig – der bleibt; Tage nur, wenn es eine Person sein könnte, nicht
+    parsed.dailyRate = pos.every((p) => p.rate === s0.rate) ? { value: s0.rate, evidence: s0.evidence, by: "REGEL" } : null;
+    parsed.days = null;
     if (pos.every((p) => p.start === s0.start && p.end === s0.end) && s0.start && s0.end) {
       parsed.start = { value: s0.start, evidence: s0.evidence, by: "REGEL" };
       parsed.end = { value: s0.end, evidence: s0.evidence, by: "REGEL" };
