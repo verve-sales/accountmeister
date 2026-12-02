@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { isOpenRateRow } from "@/modules/moco/sync";
+import { PendingButton } from "@/components/PendingButton";
 import { pl } from "@/lib/labels";
 import { TechDetails, TechRef } from "@/components/TechDetails";
 import { notFound, redirect } from "next/navigation";
@@ -8,7 +10,7 @@ import { hintKindLabel, listHints, mocoStatus, type HintKind } from "@/modules/m
 import { findDuplicateEngagements, findMisclassifiedFreelancers, listImports, listMocoIgnores } from "@/modules/moco/import";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDateTime } from "@/lib/labels";
-import { mocoDiscardImportAction, mocoHintsBulkAction, mocoPreviewAction, mocoRateCheckAction, mocoPushLeadsAction, mocoRemoveDuplicatesAction, mocoRepairFreelancersAction, mocoSyncNowAction, mocoUnignoreAction } from "../actions";
+import { mocoDiscardImportAction, mocoHintsBulkAction, mocoPreviewAction, mocoRateCheckAction, mocoAdoptRateAction, mocoPushLeadsAction, mocoRemoveDuplicatesAction, mocoRepairFreelancersAction, mocoSyncNowAction, mocoUnignoreAction } from "../actions";
 import { listLeadCandidates, type LeadOverview } from "@/modules/moco/leads";
 import { opportunityStatusLabel } from "@/lib/labels";
 import { Status } from "@/components/Status";
@@ -81,14 +83,22 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
         <details className="card" id="saetze" open={rateCheck.rows.some((r) => r.result.startsWith("Abweichung") || r.result.includes("korrigiert") || r.result.includes("ergänzt"))}>
           <summary className="font-semibold cursor-pointer">Verkaufssätze: Accountmeister und Moco ({rateCheck.geprueft} Einsätze geprüft, {rateCheck.korrigiert} angepasst · {new Date(rateCheck.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })})</summary>
           <p className="muted text-sm mt-1">Je laufendem Einsatz mit Moco-Projekt: Tagessatz im Accountmeister (vor der Prüfung), Tagessatz laut Moco (Stundensatz × 8) und was die Prüfung getan hat. Gibt es im Accountmeister eine Bestellung, Verlängerung oder Pflege von Hand, gilt der Accountmeister; sonst der Satz, mit dem Moco abrechnet.</p>
+          {rateCheck.rows.filter((r) => r.moco != null && isOpenRateRow(r.result)).length > 0 && (
+            <form action={mocoAdoptRateAction} className="flex flex-wrap items-center gap-2 mt-2 text-sm">
+              <input type="hidden" name="alle" value="1" />
+              <PendingButton className="btn btn-small" busy="Übernehme …">Alle {rateCheck.rows.filter((r) => r.moco != null && isOpenRateRow(r.result)).length} offenen Sätze aus Moco übernehmen</PendingButton>
+              <span className="muted text-xs">Setzt im Accountmeister den Tagessatz laut Moco (Abweichungen und fehlende Sätze). Einzeln geht es je Zeile; jede Änderung steht im Protokoll des Einsatzes.</span>
+            </form>
+          )}
           <div className="table-wrap mt-2"><table className="list text-sm">
-            <thead><tr><th>Person · Projekt</th><th style={{ textAlign: "right" }}>Accountmeister</th><th style={{ textAlign: "right" }}>Moco</th><th>Ergebnis</th></tr></thead>
+            <thead><tr><th>Person · Projekt</th><th style={{ textAlign: "right" }}>Accountmeister</th><th style={{ textAlign: "right" }}>Moco</th><th>Ergebnis</th><th></th></tr></thead>
             <tbody>{[...rateCheck.rows].sort((a, b) => Number(b.result.startsWith("Abweichung")) - Number(a.result.startsWith("Abweichung")) || a.label.localeCompare(b.label, "de")).map((r) => (
               <tr key={r.engagementId}>
                 <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{r.label}</Link></td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.am != null ? `${r.am.toLocaleString("de-DE")} €` : "–"}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.moco != null ? `${r.moco.toLocaleString("de-DE")} €` : "–"}</td>
                 <td style={r.result.startsWith("Abweichung") ? { color: "var(--danger)" } : undefined}>{r.result}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{r.moco != null && isOpenRateRow(r.result) ? <form action={mocoAdoptRateAction} data-inline><input type="hidden" name="engagementId" value={r.engagementId} /><PendingButton className="btn btn-secondary btn-small" busy="…">{r.moco.toLocaleString("de-DE")} € übernehmen</PendingButton></form> : null}</td>
               </tr>
             ))}</tbody>
           </table></div>

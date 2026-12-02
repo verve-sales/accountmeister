@@ -409,7 +409,7 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
   return out;
 }
 
-const OWN_SOURCES = ["Schnellkorrektur", "Verlängerung bestätigt", "Konditionen geändert", "Bestellung"];
+const OWN_SOURCES = ["Schnellkorrektur", "Verlängerung bestätigt", "Konditionen geändert", "Bestellung", "Moco übernommen"];
 
 export type RateCheckRow = { engagementId: string; label: string; am: number | null; moco: number | null; result: string };
 export type RateCheck = { geprueft: number; korrigiert: number; gruende: Record<string, number>; beispiele: string[]; rows?: RateCheckRow[]; at?: string };
@@ -423,7 +423,7 @@ export type RateCheck = { geprueft: number; korrigiert: number; gruende: Record<
  *    der Bestellung ergänzen – nichts überschreiben.
  *  - Alles andere: der Accountmeister gilt; weicht Moco ab, wird es als Abweichung gemeldet (Moco korrigieren).
  */
-export async function checkImportedRates(ws: string, projects: MocoProject[], client: MocoClient): Promise<RateCheck> {
+export async function checkImportedRates(ws: string, projects: MocoProject[], client: MocoClient, opts: { adopt?: Set<string>; actorUserId?: string } = {}): Promise<RateCheck> {
   const out: RateCheck = { geprueft: 0, korrigiert: 0, gruende: {}, beispiele: [] };
   const why = (k: string) => { out.gruende[k] = (out.gruende[k] ?? 0) + 1; };
   const ex = (t: string) => { if (out.beispiele.length < 8) out.beispiele.push(t); };
@@ -487,7 +487,9 @@ export async function checkImportedRates(ws: string, projects: MocoProject[], cl
     const note = (k: string) => { why(k); rows.push({ engagementId: e.id, label: `${names.get(e.id) ?? ""}${names.get(e.id) ? " · " : ""}${label(e, p)}`, am: amDay, moco: mocoDay, result: k }); };
     // 1) Bestellung, deren Satz noch nicht in den Konditionen steht → ergänzen (ab ihrem Start)
     let added = false;
-    for (const oc of myCases) {
+    // e125: wurde der Moco-Satz hier bewusst übernommen, setzt die Bestellung ihn nicht wieder zurück
+    const adopted = opts.adopt?.has(e.id) || mine.some((x) => (x.source ?? "").startsWith("Moco übernommen"));
+    for (const oc of adopted ? [] : myCases) {
       const from = oc.startDate ?? today;
       const day = Number(oc.dailyRate);
       if (vkDayOf(periodOn(mine, from)) === day) continue;
@@ -518,6 +520,16 @@ export async function checkImportedRates(ws: string, projects: MocoProject[], cl
       ex(`${label(e, p)}: ${amDay ?? "–"} → ${mocoDay ?? "leer"} €/Tag (Moco)`);
       continue;
     }
+    // e125: von Hand bestätigt – den Satz aus Moco in den Accountmeister übernehmen
+    if (opts.adopt?.has(e.id)) {
+      if (moco.rate == null) { note(`nicht übernommen – Moco ohne eindeutigen Satz (${moco.note})`); continue; }
+      if (cur) await db.update(schema.engagementPeriods).set({ vk: String(moco.rate), rateUnit: "STUNDE", source: "Moco übernommen" }).where(eq(schema.engagementPeriods.id, cur.id));
+      else if (opts.actorUserId) await db.insert(schema.engagementPeriods).values({ workspaceId: ws, engagementId: e.id, kind: "BESTAETIGT", validFrom: start ?? today, vk: String(moco.rate), rateUnit: "STUNDE", source: "Moco übernommen", confirmedBy: opts.actorUserId, confirmedAt: new Date(), createdBy: opts.actorUserId });
+      await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: opts.actorUserId ?? null, action: "engagement.updated", objectType: "ENGAGEMENT", objectId: e.id, changes: { vkTag: mocoDay, vorher: amDay, quelle: "Satz aus Moco übernommen (bestätigt)" } });
+      out.korrigiert++;
+      note("aus Moco übernommen");
+      continue;
+    }
     // 3) Accountmeister führt – nur vergleichen
     if (amDay == null) { note("im Accountmeister kein Satz – bitte pflegen"); ex(`${label(e, p)}: kein Satz im Accountmeister${mocoDay != null ? ` (Moco: ${mocoDay} €/Tag)` : ""}`); continue; }
     if (mocoDay == null) { note(`Accountmeister führt, Moco ohne eindeutigen Satz (${moco.note})`); continue; }
@@ -538,10 +550,12 @@ export async function repairImportedRates(ws: string, projects: MocoProject[], c
 }
 
 /** e121: Prüfung von Hand (Seite Moco) – alle Projekte frisch aus Moco, mit Befund je Grund. */
-export async function runRateCheck(actor: Actor, client: MocoClient = getMocoClient()): Promise<RateCheck> {
+export async function runRateCheck(actor: Actor, client: MocoClient = getMocoClient(), adopt?: string[] | "ALLE"): Promise<RateCheck> {
   if (!canRunMocoImport(actor)) throw new ForbiddenError("Die Prüfung stoßen CEO oder Principal an.");
   const projects = await client.projects({ includeArchived: false });
-  const r = await checkImportedRates(actor.workspaceId, projects, client);
+  // „ALLE“ = alle Zeilen der letzten Prüfung, in denen Moco einen Satz hat und der Accountmeister abweicht bzw. keinen hat
+  const ids = adopt === "ALLE" ? ((await lastRateCheck(actor.workspaceId))?.rows ?? []).filter((x) => x.moco != null && isOpenRateRow(x.result)).map((x) => x.engagementId) : adopt ?? [];
+  const r = await checkImportedRates(actor.workspaceId, projects, client, { adopt: new Set(ids), actorUserId: actor.userId });
   await recordAudit(db, actor, "moco.rates_checked", "WORKSPACE", actor.workspaceId, { ...r.gruende, geprueft: r.geprueft, korrigiert: r.korrigiert });
   await saveRateCheck(actor.workspaceId, r);
   return r;
@@ -555,4 +569,9 @@ async function saveRateCheck(ws: string, r: RateCheck) {
 export async function lastRateCheck(ws: string): Promise<{ at: string; geprueft: number; korrigiert: number; rows: RateCheckRow[] } | null> {
   const w = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, ws), columns: { settings: true } });
   return ((w?.settings ?? {}) as { mocoRateCheck?: { at: string; geprueft: number; korrigiert: number; rows: RateCheckRow[] } }).mocoRateCheck ?? null;
+}
+
+/** e125: Zeilen, bei denen eine Übernahme aus Moco angeboten wird. */
+export function isOpenRateRow(result: string): boolean {
+  return result.startsWith("Abweichung") || result.startsWith("im Accountmeister kein Satz");
 }

@@ -2081,6 +2081,18 @@ export async function mocoSyncNowAction(fd: FormData) {
   }, "Abgleich gelaufen.");
 }
 
+export async function mocoAdoptRateAction(fd: FormData) {
+  return run("/moco#saetze", async (actor) => {
+    const { runRateCheck } = await import("@/modules/moco/sync");
+    const all = fd.get("alle") === "1";
+    const id = String(fd.get("engagementId") ?? "");
+    if (!all && !id) throw new ValidationError("Kein Einsatz gewählt.");
+    const r = await runRateCheck(actor, undefined, all ? "ALLE" : [id]);
+    const n = (r.rows ?? []).filter((x) => x.result === "aus Moco übernommen").length;
+    throw new PendingInfo(`${n} ${n === 1 ? "Satz" : "Sätze"} aus Moco in den Accountmeister übernommen.`, "/moco#saetze");
+  }, "");
+}
+
 export async function mocoRateCheckAction() {
   return run("/moco", async (actor) => {
     const { runRateCheck } = await import("@/modules/moco/sync");

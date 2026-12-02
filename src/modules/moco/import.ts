@@ -253,7 +253,13 @@ export async function buildImportPreview(actor: Actor, client: MocoClient = getM
       const samePerson = !byContract && pt ? engagements.filter((e) => (pt.startsWith("fl:") ? e.freelancerId === pt.slice(3) : e.internalUserId === pt.slice(5))) : [];
       const accountItem = items.find((x) => x.type === "KUNDE" && x.mocoId === p.customer!.id);
       const sameAccount = samePerson.filter((e) => e.accountId === accountItem?.targetId);
-      const hit = byContract ?? (sameAccount.length === 1 ? sameAccount[0]! : null);
+      // e125: Der Accountmeister hat das Projekt selbst angelegt (Einsatz trägt die Projekt-ID, die Zuweisung kam später
+      // in Moco dazu) → das ist dieser Einsatz, kein neuer. Eindeutig nur, wenn genau ein solcher Einsatz ohne Zuweisung
+      // existiert und das Projekt genau eine noch nicht verknüpfte aktive Zuweisung hat.
+      const openContracts = p.contracts.filter((x) => x.active && !engagements.some((e) => e.mocoContractId === x.id) && !closedByContract.has(x.id));
+      const byProjectAll = !byContract ? engagements.filter((e) => e.mocoProjectId === p.id && !e.mocoContractId) : [];
+      const byProject = byProjectAll.length === 1 && openContracts.length === 1 ? byProjectAll[0]! : null;
+      const hit = byContract ?? byProject ?? (sameAccount.length === 1 ? sameAccount[0]! : null);
       const ended = !!p.finish_date && p.finish_date < todayIso();
       const note = byContract ? "bereits verknüpft" : hit ? "Vorschlag: bestehender Einsatz derselben Person beim Kunden → verknüpfen" : !personKind.has(c.user_id) ? "Person in Moco inaktiv – prüfen" : ended ? "Projektende liegt zurück → wird als abgeschlossen übernommen (Historie)" : "neuer Einsatz (aktiv)";
       items.push({

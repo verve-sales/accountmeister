@@ -373,6 +373,12 @@ describe("e120 Stundensatz aus Moco bei Abrechnung „nach Leistung“", () => {
     r = await checkImportedRates(b.e.workspaceId, [proj(b, one)] as never, {} as never);
     expect(Number((await per(b.e.id))[0]!.vk)).toBe(100);
     expect(r.rows?.find((x) => x.engagementId === b.e.id)).toMatchObject({ am: 800, moco: 1050, result: "Abweichung – Accountmeister gilt, Moco prüfen" });
+    // e125: von Hand bestätigt → Moco-Satz übernehmen; danach stimmt es, und ein neuer Lauf lässt es stehen
+    r = await checkImportedRates(b.e.workspaceId, [proj(b, one)] as never, {} as never, { adopt: new Set([b.e.id]), actorUserId: b.backoffice.userId });
+    expect(r.rows?.find((x) => x.engagementId === b.e.id)?.result).toBe("aus Moco übernommen");
+    expect([Number((await per(b.e.id))[0]!.vk), (await per(b.e.id))[0]!.source]).toEqual([131.25, "Moco übernommen"]);
+    r = await checkImportedRates(b.e.workspaceId, [proj(b, one)] as never, {} as never);
+    expect(r.rows?.find((x) => x.engagementId === b.e.id)?.result).toBe("stimmt mit Moco überein");
     // b2) besetzt ohne Bestellung und ohne Pflege (auch ohne Import-Protokoll) → es gilt der Satz, mit dem Moco abrechnet
     const b2 = await setup(false);
     r = await checkImportedRates(b2.e.workspaceId, [proj(b2, one)] as never, {} as never);
