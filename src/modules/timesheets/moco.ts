@@ -224,9 +224,11 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
   }
   // e117: geleisteter Umsatz je interner Person (laufendes Jahr) aus denselben Zeiteinträgen
   try {
-    await (await import("@/modules/teamlead/revenue")).syncRevenue(workspaceId, client, acts, months, today);
+    const r = await (await import("@/modules/teamlead/revenue")).syncRevenue(workspaceId, client, acts, months, today);
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: true, note: r.personen ? null : "Moco lieferte keine abrechenbaren Stunden für interne Personen – sind die Zugänge mit Moco verknüpft?" } }));
   } catch (e) {
     console.error("Umsatz je Person", (e as Error).message);
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: false, note: (e as Error).message.slice(0, 200) } })).catch(() => undefined);
   }
   const abgerechnet = await syncMocoBilling(workspaceId, client, engs, months, today);
   return { einsaetze: n, stunden: Math.round(total), abgerechnet };
@@ -434,4 +436,13 @@ export async function runBillingCheck(actor: Actor, deps: Deps = {}): Promise<{ 
   if (!deps.client && !mocoEnabled()) throw new ValidationError("Die Moco-Anbindung ist nicht eingeschaltet.");
   const r = await syncMocoHours(actor.workspaceId, deps);
   return { abgerechnet: r.abgerechnet, note: (await loadTsSettings(actor.workspaceId)).invoices?.note ?? null };
+}
+
+/** e118: Umsatz je Person sofort aus Moco laden (Geschäftsführung, Backoffice) – derselbe Lauf wie täglich. */
+export async function runRevenueSync(actor: Actor, deps: Deps = {}): Promise<{ ok: boolean; note: string | null }> {
+  if (!hasRole(actor, "CEO") && !(await isBackoffice(actor))) throw new ForbiddenError("Den Abgleich startet die Geschäftsführung oder das Backoffice.");
+  if (!deps.client && !mocoEnabled()) throw new ValidationError("Die Moco-Anbindung ist nicht eingeschaltet.");
+  await syncMocoHours(actor.workspaceId, deps);
+  const s = (await loadTsSettings(actor.workspaceId)).revenueSync;
+  return { ok: s?.ok ?? false, note: s?.note ?? (s ? null : "Der Lauf hat keinen Umsatz gerechnet (keine laufenden Einsätze mit Moco-Projekt).") };
 }

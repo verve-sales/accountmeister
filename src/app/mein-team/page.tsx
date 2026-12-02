@@ -8,7 +8,11 @@ import { ledTeams, teamFacts } from "@/modules/teamlead/service";
 import { monthLabel } from "@/modules/timesheets/service";
 import { listRateCard } from "@/modules/ratecard/service";
 import { PendingButton } from "@/components/PendingButton";
-import { setUserRateLevelAction } from "../actions";
+import { revenueSyncAction, setUserRateLevelAction } from "../actions";
+import { Feedback } from "@/components/Feedback";
+import { loadTsSettings } from "@/modules/timesheets/service";
+import { hasRole } from "@/modules/identity/actor";
+import { mocoEnabled } from "@/modules/moco/client";
 
 const eur = (n: number) => `${n.toLocaleString("de-DE", { maximumFractionDigits: 0 })} €`;
 
@@ -37,6 +41,8 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
     throw e;
   }
   const card = await listRateCard(actor).catch(() => null);
+  const revSync = (await loadTsSettings(actor.workspaceId)).revenueSync ?? null;
+  const mayLoad = mocoEnabled() && hasRole(actor, "CEO");
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -48,6 +54,13 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
         )}
       </div>
       <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz und geleisteter Umsatz im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+
+      <Feedback params={sp} />
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="muted">Umsatz aus Moco: {revSync ? `zuletzt geladen ${new Date(revSync.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })}` : "noch nicht geladen – das macht der tägliche Abgleich in der Nacht"}.</span>
+        {revSync?.note && <span style={{ color: revSync.ok ? "#8a5a00" : "var(--danger)" }}>{revSync.ok ? revSync.note : `Fehler: ${revSync.note}`}</span>}
+        {mayLoad && <form action={revenueSyncAction} data-inline><input type="hidden" name="back" value={`/mein-team?team=${teamId}`} /><PendingButton className="btn btn-secondary btn-small" busy="Lade aus Moco … (kann beim ersten Mal ein paar Minuten dauern)">Jetzt aus Moco laden</PendingButton></form>}
+      </div>
 
       <KpiRow>
         <KpiTile value={f.summary.members} label="Teammitglieder" />

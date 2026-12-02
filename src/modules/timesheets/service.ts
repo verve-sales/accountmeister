@@ -65,11 +65,13 @@ export type TsSettings = {
   invoices?: { at: string; ok: boolean; note: string | null };
   /** e117: Monate, deren Umsatz je Person schon aus Moco nachgeladen ist */
   revenueMonths?: string[];
+  /** e118: letzter Umsatz-Lauf (für die Anzeige in „Mein Team“) */
+  revenueSync?: { at: string; ok: boolean; note: string | null };
 };
 export async function loadTsSettings(workspaceId: string): Promise<TsSettings> {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
   const t = ((ws?.settings ?? {}) as { timesheets?: Partial<TsSettings> }).timesheets ?? {};
-  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}) };
+  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}), ...(t.revenueSync ? { revenueSync: t.revenueSync } : {}) };
 }
 export async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId) });

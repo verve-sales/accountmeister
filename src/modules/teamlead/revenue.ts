@@ -62,7 +62,7 @@ export async function storeRevenue(workspaceId: string, acts: MocoActivity[], mo
  * Täglicher Lauf: die zuletzt geholten Monate (aus dem Stundenabgleich) neu rechnen; frühere Monate des laufenden Jahres
  * einmalig aus Moco nachladen (danach ändern sie sich praktisch nicht mehr).
  */
-export async function syncRevenue(workspaceId: string, client: MocoTimeClient, recentActs: MocoActivity[], recentMonths: string[], today: string): Promise<{ monate: number }> {
+export async function syncRevenue(workspaceId: string, client: MocoTimeClient, recentActs: MocoActivity[], recentMonths: string[], today: string): Promise<{ monate: number; personen: number }> {
   const year = today.slice(0, 4);
   const thisMonth = today.slice(0, 7);
   const all: string[] = [];
@@ -82,7 +82,8 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
   const recent = recentMonths.filter((m) => m.startsWith(year));
   await storeRevenue(workspaceId, recentActs, recent);
   if (older.length) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter((m) => m.startsWith(year)).sort() }));
-  return { monate: n + recent.length };
+  const personen = new Set((await db.query.userRevenueMonths.findMany({ where: and(eq(schema.userRevenueMonths.workspaceId, workspaceId), gte(schema.userRevenueMonths.month, `${year}-01`)), columns: { userId: true } })).map((x) => x.userId)).size;
+  return { monate: n + recent.length, personen };
 }
 
 export type PersonRevenue = { year: string; revenue: number; hours: number; unpricedHours: number; through: string | null };

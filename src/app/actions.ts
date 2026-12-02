@@ -2760,6 +2760,17 @@ export async function mergeInternalTwinAction(fd: FormData) {
   }, "");
 }
 
+export async function revenueSyncAction(fd: FormData) {
+  const back = String(fd.get("back") ?? "/mein-team");
+  const safe = back.startsWith("/mein-team") ? back : "/mein-team";
+  return run(safe, async (actor) => {
+    const { runRevenueSync } = await import("@/modules/timesheets/moco");
+    const r = await runRevenueSync(actor);
+    if (!r.ok) throw new ValidationError(`Umsatz konnte nicht geladen werden: ${r.note ?? "unbekannter Fehler"}`);
+    throw new PendingInfo(`Umsatz aus Moco geladen.${r.note ? ` ${r.note}` : ""}`, safe);
+  }, "");
+}
+
 export async function mocoProbeRunAction() {
   return run("/verwaltung#moco-probelauf", async (actor) => {
     const { mocoProbeRun } = await import("@/modules/o2o/moco");
