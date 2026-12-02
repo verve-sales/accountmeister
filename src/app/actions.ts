@@ -2081,6 +2081,15 @@ export async function mocoSyncNowAction(fd: FormData) {
   }, "Abgleich gelaufen.");
 }
 
+export async function mocoRateCheckAction() {
+  return run("/moco", async (actor) => {
+    const { runRateCheck } = await import("@/modules/moco/sync");
+    const r = await runRateCheck(actor);
+    const parts = Object.entries(r.gruende).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`);
+    throw new PendingInfo(`Stundensätze geprüft: ${r.geprueft} laufende Einsätze mit Moco-Projekt, ${r.korrigiert} korrigiert. ${parts.join(" · ")}${r.beispiele.length ? ` — z. B. ${r.beispiele.join("; ")}` : ""}`, "/moco");
+  }, "");
+}
+
 export async function mocoHintAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, "/moco"), async (actor) => {

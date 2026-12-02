@@ -8,7 +8,7 @@ import { hintKindLabel, listHints, mocoStatus, type HintKind } from "@/modules/m
 import { findDuplicateEngagements, findMisclassifiedFreelancers, listImports, listMocoIgnores } from "@/modules/moco/import";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDateTime } from "@/lib/labels";
-import { mocoDiscardImportAction, mocoHintsBulkAction, mocoPreviewAction, mocoPushLeadsAction, mocoRemoveDuplicatesAction, mocoRepairFreelancersAction, mocoSyncNowAction, mocoUnignoreAction } from "../actions";
+import { mocoDiscardImportAction, mocoHintsBulkAction, mocoPreviewAction, mocoRateCheckAction, mocoPushLeadsAction, mocoRemoveDuplicatesAction, mocoRepairFreelancersAction, mocoSyncNowAction, mocoUnignoreAction } from "../actions";
 import { listLeadCandidates, type LeadOverview } from "@/modules/moco/leads";
 import { opportunityStatusLabel } from "@/lib/labels";
 import { Status } from "@/components/Status";
@@ -65,6 +65,9 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
                 <input type="hidden" name="back" value="/moco" />
                 <input type="hidden" name="full" value="daily" />
                 <button className="btn btn-secondary btn-small" type="submit" title="Derselbe Lauf wie jeden Morgen: alle Projekte, Personen und Teams, eindeutige Übernahmen, Stunden je Einsatz">Tagesabgleich jetzt</button>
+              </form>
+              <form action={mocoRateCheckAction}>
+                <button className="btn btn-secondary btn-small" type="submit" title="Prüft die aus Moco übernommenen Verkaufssätze: bei Abrechnung „nach Leistung“ gilt der Satz der Leistung, nicht der Vorgabewert. Zeigt danach, was korrigiert wurde und warum der Rest blieb.">Stundensätze prüfen</button>
               </form>
             </div>
           )}
