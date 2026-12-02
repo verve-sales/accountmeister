@@ -54,6 +54,14 @@ import { TargetProgress } from "@/components/TargetProgress";
 import { eq } from "drizzle-orm";
 import { Vorschlaege } from "@/components/Arbeitsliste";
 import { canUseAssignments } from "@/modules/assignments/service";
+import { CreditsCard } from "@/components/CreditsCard";
+
+/** e123: eigene Credits (Vergütungsmodell) – nur wenn es gebuchte Stunden gibt */
+async function MyCredits({ actor }: { actor: import("@/modules/identity/actor").Actor }) {
+  const { myCredits } = await import("@/modules/teamlead/revenue");
+  const c = await myCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null);
+  return c ? <CreditsCard c={c} /> : null;
+}
 
 /** Sekunden seit einem Zeitpunkt (für Laufzeit-Hinweise; außerhalb der Komponente, damit das Rendern rein bleibt). */
 function secondsSince(ms: number): number {
@@ -218,6 +226,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <Feedback params={params} />
         {actor.roles.has("SALES_OPS") && <SalesOpsKpis actor={actor} />}
         {wins}
+        <MyCredits actor={actor} />
         <AsksCard actor={actor} />
         {timeline}
         {arbeitsliste}
@@ -239,6 +248,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       <Feedback params={params} />
       <SosBanner sos={openSos} />
       {wins}
+      <MyCredits actor={actor} />
       <AsksCard actor={actor} />
       {!readOnly ? arbeitsliste : null}
       {timeline}

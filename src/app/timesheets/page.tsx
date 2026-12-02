@@ -9,6 +9,8 @@ import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pen
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
+import { CreditsCard } from "@/components/CreditsCard";
+import { myCredits } from "@/modules/teamlead/revenue";
 import { chooseMocoTaskAction, parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
@@ -23,7 +25,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   const monthParam = typeof q.monat === "string" && /^\d{4}-\d{2}$/.test(q.monat) ? q.monat : previousMonth();
-  const [mine, backoffice, settings] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor), loadTsSettings(actor.workspaceId)]);
+  const [mine, backoffice, settings, credits] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor), loadTsSettings(actor.workspaceId), myCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null)]);
   // e93: Pilot – bestätigte Tage gehen direkt nach Moco
   const writeOn = mocoWriteOn();
   const books = (ts: TimesheetRow | null) => writeOn && bookingFor(settings, { internalUserId: actor.userId, freelancerId: null }, ts);
@@ -48,6 +50,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       </div>
       <p className="muted text-sm">Das vom Kunden freigegebene Timesheet als PDF (oder Excel) hochladen, die gelesene Summe prüfen, bestätigen – fertig. Bitte bis zum <strong>3. Arbeitstag</strong> ({fmtDate(mine.due)}). Das Original liegt danach in SharePoint, das Backoffice rechnet daraus ab.{backoffice && <> · <Link href="/abrechnung" className="link">Zur Monatstafel</Link></>}</p>
       <Feedback params={sp} />
+      {credits && <CreditsCard c={credits} />}
       {pilot && mine.items.length > 0 && (
         <div className="callout" data-tone="warn"><div><strong>{settings.moco.mode === "PILOT" ? "Du bist im Pilot:" : "Neu:"}</strong> Nach dem Bestätigen bucht die Anwendung deine Stunden je Tag direkt in Moco. Bitte für diese Einsätze nicht mehr zusätzlich über den Langdock-Assistenten oder von Hand buchen. Stimmt etwas nicht, korrigiere die Tageswerte oder schreib eine kurze Rückmeldung – jede hilft.</div></div>
       )}

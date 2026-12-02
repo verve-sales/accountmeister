@@ -170,3 +170,36 @@ describe("e117 Geleisteter Umsatz je Berater", () => {
     expect((await revenueFor(gf, [a.zora.userId], "2026-12-02")).get(a.zora.userId)).toMatchObject({ revenue: 1750, hours: 15, through: "2026-12" });
   });
 });
+
+describe("e123 Credits (Vergütungsmodell)", () => {
+  it("Fakturatage aus Kundenprojekten; [Credit]-Projekte bis Budget ÷ 100; ohne Budget nichts; interne Projekte kein Umsatz", async () => {
+    const { storeRevenue, syncCreditBudgets, creditsFor, myCredits, revenueFor } = await import("@/modules/teamlead/revenue");
+    const a = await team();
+    const gf = await actorFor("clemens");
+    const mz = 830000 + Math.floor(Math.random() * 90000);
+    await db.update(schema.users).set({ mocoUserId: mz }).where(eq(schema.users.id, a.zora.userId));
+    const p1 = 900000 + Math.floor(Math.random() * 50000);
+    const act = (id: number, date: string, hours: number, projectId: number, projectName: string, customerName: string, hourlyRate: number | null) => ({ id, date, hours, description: "", billed: false, locked: false, projectId, taskId: 1, userId: mz, billable: true, hourlyRate, customerName, projectName });
+    const acts = [
+      act(1, "2026-03-02", 80, 501, "Beratung (fiktiv)", "Kunde Fiktiv AG", 100), // 10 Fakturatage
+      act(2, "2026-03-03", 40, p1, "[Credit] Wissensdatenbank (fiktiv)", "Verve Consulting GmbH", 12.5), // 5 Tage, Budget 300 € → 3
+      act(3, "2026-03-04", 16, p1 + 1, "[Credit] Recruiting (fiktiv)", "Verve Consulting GmbH", 12.5), // 2 Tage, Budget 1.000 € → 10 → 2
+      act(4, "2026-03-05", 24, p1 + 2, "[CREDIT] Ohne Budget (fiktiv)", "Verve Consulting GmbH", 12.5), // kein Budget → 0
+      act(5, "2026-03-06", 8, p1 + 3, "Interne Orga (fiktiv)", "Verve Consulting GmbH", 12.5), // kein Credit-Projekt
+    ];
+    await storeRevenue(a.s.workspaceId, acts, ["2026-03"]);
+    const proj = (id: number, name: string, budget: number | null) => ({ id, name, customer: { id: 1, name: "Verve Consulting GmbH" }, contracts: [{ id: id + 1, user_id: mz, firstname: "Z", lastname: "Z", billable: true, active: true, budget, hourly_rate: 12.5 }] });
+    await syncCreditBudgets(a.s.workspaceId, { projects: async () => [proj(p1, "[Credit] Wissensdatenbank (fiktiv)", 300), proj(p1 + 1, "[Credit] Recruiting (fiktiv)", 1000), proj(p1 + 2, "[CREDIT] Ohne Budget (fiktiv)", null)] } as never);
+    const c = (await creditsFor(a.lead, [a.zora.userId], "2026-12-02")).get(a.zora.userId)!;
+    expect([c.faktura, c.internal, c.total, c.pct]).toEqual([10, 5, 15, 8]);
+    expect(c.projects.map((p) => [p.name, p.days, p.cap, p.credits, p.capped])).toEqual([["Wissensdatenbank (fiktiv)", 5, 3, 3, true], ["Recruiting (fiktiv)", 2, 10, 2, false], ["Ohne Budget (fiktiv)", 3, null, 0, false]]);
+    // Umsatz: nur Kundenprojekte
+    expect((await revenueFor(gf, [a.zora.userId], "2026-12-02")).get(a.zora.userId)).toMatchObject({ revenue: 8000, hours: 80 });
+    // Sicht: eigene auf der Startseite, Teamleitung für das Team, sonst niemand
+    expect((await myCredits(a.zora, "2026-12-02"))?.total).toBe(15);
+    expect((await creditsFor(a.anton, [a.zora.userId], "2026-12-02")).size).toBe(0);
+    expect((await creditsFor(a.lead, [a.lead.userId], "2026-12-02")).size).toBe(0);
+    const f = await teamFacts(a.lead, a.t.id, "2026-12-02");
+    expect(f.rows.find((r) => r.userId === a.zora.userId)?.credits?.total).toBe(15);
+  });
+});

@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { Actor } from "@/modules/identity/actor";
-import type { MocoActivity, MocoTimeClient } from "@/modules/moco/client";
+import { isInternalMocoCompany, type MocoActivity, type MocoClient, type MocoTimeClient } from "@/modules/moco/client";
 import { currentPeriod } from "@/modules/engagements/service";
 import { manageableUserIds } from "@/modules/ratecard/service";
 import { loadTsSettings, monthBounds, saveTsSettings } from "@/modules/timesheets/service";
@@ -17,6 +17,11 @@ import { loadTsSettings, monthBounds, saveTsSettings } from "@/modules/timesheet
  */
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** e123: internes Projekt, das Credits bringt – Name beginnt mit „[Credit]“ (Groß-/Kleinschreibung egal). */
+export function isCreditProject(name: string | null | undefined): boolean {
+  return !!name && /^\s*\[credit\]/i.test(name);
+}
 
 /** Monatssummen aus Zeiteinträgen bilden und speichern (ersetzt die genannten Monate vollständig). */
 export async function storeRevenue(workspaceId: string, acts: MocoActivity[], months: string[]): Promise<number> {
@@ -37,11 +42,23 @@ export async function storeRevenue(workspaceId: string, acts: MocoActivity[], mo
     return p?.vk ? (p.rateUnit === "STUNDE" ? Number(p.vk) : Number(p.vk) / 8) : 0;
   };
   const sums = new Map<string, { userId: string; month: string; hours: number; revenue: number; unpriced: number }>();
+  // e123: Stunden auf internen [Credit]-Projekten (eigene Firma als Kunde, Name beginnt mit „[Credit]“)
+  const credit = new Map<string, { userId: string; month: string; projectId: number; name: string; hours: number }>();
   for (const a of acts) {
-    if (a.billable === false || !a.userId || !(a.hours > 0)) continue;
+    if (!a.userId || !(a.hours > 0)) continue;
     const userId = byMoco.get(a.userId);
     const month = a.date.slice(0, 7);
     if (!userId || !months.includes(month)) continue;
+    if (isInternalMocoCompany(a.customerName)) {
+      if (a.projectId && isCreditProject(a.projectName)) {
+        const k = `${userId}|${month}|${a.projectId}`;
+        const c = credit.get(k) ?? { userId, month, projectId: a.projectId, name: a.projectName!, hours: 0 };
+        c.hours += a.hours;
+        credit.set(k, c);
+      }
+      continue; // interne Projekte sind kein Umsatz und keine Fakturatage
+    }
+    if (a.billable === false) continue;
     const key = `${userId}|${month}`;
     const s = sums.get(key) ?? { userId, month, hours: 0, revenue: 0, unpriced: 0 };
     const rate = a.hourlyRate && a.hourlyRate > 0 ? a.hourlyRate : fallbackRate(userId, a.projectId, a.date);
@@ -54,6 +71,9 @@ export async function storeRevenue(workspaceId: string, acts: MocoActivity[], mo
     await tx.delete(schema.userRevenueMonths).where(and(eq(schema.userRevenueMonths.workspaceId, workspaceId), inArray(schema.userRevenueMonths.month, months)));
     const rows = [...sums.values()];
     if (rows.length) await tx.insert(schema.userRevenueMonths).values(rows.map((s) => ({ workspaceId, userId: s.userId, month: s.month, hours: round2(s.hours), revenue: round2(s.revenue), unpricedHours: round2(s.unpriced) })));
+    await tx.delete(schema.userCreditHours).where(and(eq(schema.userCreditHours.workspaceId, workspaceId), inArray(schema.userCreditHours.month, months)));
+    const cr = [...credit.values()];
+    if (cr.length) await tx.insert(schema.userCreditHours).values(cr.map((c) => ({ workspaceId, userId: c.userId, month: c.month, mocoProjectId: c.projectId, projectName: c.name, hours: round2(c.hours) })));
   });
   return sums.size;
 }
@@ -70,7 +90,11 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
     const k = `${year}-${String(m).padStart(2, "0")}`;
     if (k <= thisMonth) all.push(k);
   }
-  const done = new Set((await loadTsSettings(workspaceId)).revenueMonths ?? []);
+  // e123: frühere Monate einmal neu laden, damit auch die [Credit]-Stunden darin stehen (Stand 2)
+  const st = await loadTsSettings(workspaceId);
+  const done = new Set(st.revenueVersion === 2 ? st.revenueMonths ?? [] : []);
+  if (st.revenueVersion !== 2) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [], revenueVersion: 2 }));
+  await syncCreditBudgets(workspaceId, client).catch((e) => console.error("Credit-Budgets", (e as Error).message));
   const older = all.filter((m) => !recentMonths.includes(m) && !done.has(m));
   // zuerst die jüngsten Monate (liegen schon vor) – dann steht sofort etwas da; ältere Monate einzeln, Fortschritt je Monat
   const recent = recentMonths.filter((m) => m.startsWith(year));
@@ -121,4 +145,70 @@ export async function loadRevenueNow(workspaceId: string, client: MocoTimeClient
     console.error("Umsatz je Person (von Hand)", (e as Error).message);
     await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: false, note: (e as Error).message.slice(0, 200) } })).catch(() => undefined);
   }
+}
+
+/** e123: freigegebene Budgets je Person der [Credit]-Projekte aus Moco (Budget an der Zuordnung). */
+export async function syncCreditBudgets(workspaceId: string, client: MocoTimeClient | MocoClient): Promise<number> {
+  const c = client as Partial<MocoClient>;
+  if (!c.projects) return 0;
+  const projects = (await c.projects({ includeArchived: false })).filter((p) => isCreditProject(p.name) && isInternalMocoCompany(p.customer?.name));
+  const rows = projects.flatMap((p) => p.contracts.map((k) => ({ workspaceId, mocoProjectId: p.id, mocoUserId: k.user_id, projectName: p.name, budget: k.budget != null && k.budget > 0 ? k.budget : null, syncedAt: new Date() })));
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.creditBudgets).where(eq(schema.creditBudgets.workspaceId, workspaceId));
+    if (rows.length) await tx.insert(schema.creditBudgets).values(rows);
+  });
+  return rows.length;
+}
+
+export const CREDIT_TARGET = 180;
+export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean };
+export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null };
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Credits einer Person im Jahr: Fakturatage (8 Std. = 1) + interne [Credit]-Projekte (Tage, gedeckelt auf Budget ÷ 100). */
+async function computeCredits(workspaceId: string, userIds: string[], year: string): Promise<Map<string, PersonCredits>> {
+  const out = new Map<string, PersonCredits>();
+  if (!userIds.length) return out;
+  const [rev, cred, users, budgets] = await Promise.all([
+    db.query.userRevenueMonths.findMany({ where: and(inArray(schema.userRevenueMonths.userId, userIds), gte(schema.userRevenueMonths.month, `${year}-01`), lte(schema.userRevenueMonths.month, `${year}-12`)) }),
+    db.query.userCreditHours.findMany({ where: and(inArray(schema.userCreditHours.userId, userIds), gte(schema.userCreditHours.month, `${year}-01`), lte(schema.userCreditHours.month, `${year}-12`)) }),
+    db.query.users.findMany({ where: inArray(schema.users.id, userIds), columns: { id: true, mocoUserId: true } }),
+    db.query.creditBudgets.findMany({ where: eq(schema.creditBudgets.workspaceId, workspaceId) }),
+  ]);
+  for (const id of userIds) {
+    const mocoId = users.find((u) => u.id === id)?.mocoUserId ?? null;
+    const fh = rev.filter((r) => r.userId === id).reduce((s, r) => s + r.hours, 0);
+    const mine = cred.filter((c) => c.userId === id);
+    const projects: CreditProject[] = [...new Set(mine.map((c) => c.mocoProjectId))].map((pid) => {
+      const rows = mine.filter((c) => c.mocoProjectId === pid);
+      const hours = rows.reduce((s, c) => s + c.hours, 0);
+      const days = hours / 8;
+      const b = mocoId != null ? budgets.find((x) => x.mocoProjectId === pid && x.mocoUserId === mocoId) : undefined;
+      const budget = b?.budget ?? null;
+      const cap = budget != null ? budget / 100 : null;
+      // ohne freigegebenes Budget kein Credit (Anmeldung und Abnahme fehlen)
+      const credits = cap == null ? 0 : Math.min(days, cap);
+      return { mocoProjectId: pid, name: (b?.projectName ?? rows[0]!.projectName).replace(/^\s*\[credit\]\s*/i, ""), hours: r1(hours), days: r1(days), budget, cap: cap == null ? null : r1(cap), credits: r1(credits), capped: cap != null && days > cap };
+    }).sort((a, b) => b.credits - a.credits);
+    const faktura = fh / 8;
+    const internal = projects.reduce((s, p) => s + p.credits, 0);
+    const total = faktura + internal;
+    const months = [...rev.filter((r) => r.userId === id).map((r) => r.month), ...mine.map((c) => c.month)].sort();
+    out.set(id, { year, total: r1(total), faktura: r1(faktura), fakturaHours: r1(fh), internal: r1(internal), projects, pct: Math.round((total / CREDIT_TARGET) * 100), through: months.at(-1) ?? null });
+  }
+  return out;
+}
+
+/** Eigene Credits (Startseite) – nur die eigenen. */
+export async function myCredits(actor: Actor, today: string): Promise<PersonCredits | null> {
+  const r = await computeCredits(actor.workspaceId, [actor.userId], today.slice(0, 4));
+  const c = r.get(actor.userId) ?? null;
+  return c && (c.fakturaHours > 0 || c.projects.length) ? c : null;
+}
+
+/** Credits für die Teamleitung bzw. GF – gleiche Sichtbarkeit wie Ratecard-Level und Umsatz. */
+export async function creditsFor(actor: Actor, userIds: string[], today: string): Promise<Map<string, PersonCredits>> {
+  const allowed = await manageableUserIds(actor);
+  return computeCredits(actor.workspaceId, userIds.filter((id) => allowed.has(id)), today.slice(0, 4));
 }

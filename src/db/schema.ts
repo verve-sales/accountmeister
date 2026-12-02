@@ -2989,3 +2989,36 @@ export const userRevenueMonths = pgTable(
   },
   (t) => [uniqueIndex("user_revenue_months_uq").on(t.userId, t.month)],
 );
+
+/**
+ * e123: Credits (Vergütungsmodell 2026). Je Person und Monat die gebuchten Stunden auf internen [Credit]-Projekten
+ * (Kunde = eigene Firma, Projektname beginnt mit „[Credit]“). Fakturastunden stehen in user_revenue_months.
+ */
+export const userCreditHours = pgTable(
+  "user_credit_hours",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    mocoProjectId: integer("moco_project_id").notNull(),
+    projectName: text("project_name").notNull(),
+    hours: numeric("hours", { precision: 8, scale: 2, mode: "number" }).notNull().default(0),
+  },
+  (t) => [uniqueIndex("user_credit_hours_uq").on(t.userId, t.month, t.mocoProjectId)],
+);
+
+/** e123: Freigegebenes Budget je Person auf einem [Credit]-Projekt (aus Moco, Budget an der Zuordnung) – Deckel = Budget ÷ 100. */
+export const creditBudgets = pgTable(
+  "credit_budgets",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    mocoProjectId: integer("moco_project_id").notNull(),
+    mocoUserId: integer("moco_user_id").notNull(),
+    projectName: text("project_name").notNull(),
+    budget: numeric("budget", { precision: 12, scale: 2, mode: "number" }),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("credit_budgets_uq").on(t.workspaceId, t.mocoProjectId, t.mocoUserId)],
+);

@@ -7,6 +7,7 @@ import { KpiRow, KpiTile } from "@/components/Kpi";
 import { ledTeams, teamFacts } from "@/modules/teamlead/service";
 import { monthLabel } from "@/modules/timesheets/service";
 import { listRateCard } from "@/modules/ratecard/service";
+import { CreditBar } from "@/components/CreditsCard";
 import { PendingButton } from "@/components/PendingButton";
 import { revenueSyncAction, setUserRateLevelAction } from "../actions";
 import { Feedback } from "@/components/Feedback";
@@ -53,7 +54,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           </nav>
         )}
       </div>
-      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz und geleisteter Umsatz im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz, geleisteter Umsatz und Credits im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
 
       <Feedback params={sp} />
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -80,6 +81,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
               <th title="Ratecard-Level und Ratecard-Tagessatz. Die eigene Ratecard und die anderer Teamleitungen pflegt die Geschäftsführung.">Ratecard</th>
               <th title="Verkaufs-Tagessatz der laufenden Einsätze (aktuelle Konditionen)">VK-Satz</th>
               <th style={{ textAlign: "right" }} title="Geleisteter Netto-Umsatz im laufenden Geschäftsjahr: abrechenbare Stunden laut Moco × Verkaufssatz des jeweiligen Projekts. Näherung – maßgeblich sind die Rechnungen.">Umsatz {f.today.slice(0, 4)} (netto)</th>
+              <th title="Credits nach Vergütungsmodell 2026: Fakturatage (8 Std. = 1) plus interne [Credit]-Projekte bis zum freigegebenen Budget. 180 = 100 %.">Credits {f.today.slice(0, 4)}</th>
             </tr>
           </thead>
           <tbody>
@@ -115,6 +117,15 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   {!r.revenue ? <span className="muted text-xs">{r.lead ? "sieht die GF" : "–"}</span> : r.revenue.hours === 0 ? <span className="muted">–</span> : (
                     <>ca. {eur(r.revenue.revenue)}<div className="muted text-xs">{Math.round(r.revenue.hours).toLocaleString("de-DE")} Std.{r.revenue.unpricedHours > 0 ? ` · ${Math.round(r.revenue.unpricedHours)} Std. ohne Satz` : ""}</div></>
+                  )}
+                </td>
+                <td style={{ minWidth: 170 }}>
+                  {!r.credits ? <span className="muted text-xs">{r.lead ? "sieht die GF" : "–"}</span> : (
+                    <>
+                      <div><strong>{r.credits.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })}</strong> <span className="muted text-xs">· {r.credits.pct} %</span></div>
+                      <CreditBar c={r.credits} compact />
+                      <div className="muted text-xs">{r.credits.faktura.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Faktura{r.credits.internal ? ` · ${r.credits.internal.toLocaleString("de-DE", { maximumFractionDigits: 1 })} intern` : ""}{r.credits.projects.some((p) => p.capped) ? " · gedeckelt" : ""}{r.credits.projects.some((p) => p.cap == null) ? " · Budget fehlt" : ""}</div>
+                    </>
                   )}
                 </td>
               </tr>
