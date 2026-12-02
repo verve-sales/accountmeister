@@ -93,7 +93,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                     <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? ` bis ${fmtDate(e.end)}` : " · offenes Ende"}</span></li>)}</ul>
                   )}
                 </td>
-                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}</>}</td>
+                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}{r.timesheets.missing.length > 0 && (r.timesheets.expected > 1 || r.timesheets.missing.length !== r.engagements.length) ? <div className="muted text-xs">fehlt: {r.timesheets.missing.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/einsaetze/${x.id}`} className="link">{x.label}</Link></span>)}</div> : null}</>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {!r.rate.visible ? <span className="muted text-xs">{r.lead ? "pflegt die GF" : "–"}</span> : (
                     <>

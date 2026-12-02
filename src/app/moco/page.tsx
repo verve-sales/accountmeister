@@ -25,6 +25,7 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
   if (!importer && hints.length === 0) notFound();
   const repair = importer && status.enabled ? await findMisclassifiedFreelancers(actor).catch(() => []) : [];
   const dupes = importer ? await findDuplicateEngagements(actor).catch(() => []) : [];
+  const rateCheck = importer ? await (await import("@/modules/moco/sync")).lastRateCheck(actor.workspaceId).catch(() => null) : null;
   let leads: LeadOverview | null = null;
   let leadsError: string | null = null;
   if (importer && status.enabled) {
@@ -76,6 +77,23 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
         </section>
       )}
 
+      {rateCheck && (
+        <details className="card" id="saetze" open={rateCheck.rows.some((r) => r.result.startsWith("Abweichung") || r.result.includes("korrigiert") || r.result.includes("ergänzt"))}>
+          <summary className="font-semibold cursor-pointer">Verkaufssätze: Accountmeister und Moco ({rateCheck.geprueft} Einsätze geprüft, {rateCheck.korrigiert} angepasst · {new Date(rateCheck.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })})</summary>
+          <p className="muted text-sm mt-1">Je laufendem Einsatz mit Moco-Projekt: Tagessatz im Accountmeister (vor der Prüfung), Tagessatz laut Moco (Stundensatz × 8) und was die Prüfung getan hat. Gibt es im Accountmeister eine Bestellung, Verlängerung oder Pflege von Hand, gilt der Accountmeister; sonst der Satz, mit dem Moco abrechnet.</p>
+          <div className="table-wrap mt-2"><table className="list text-sm">
+            <thead><tr><th>Person · Projekt</th><th style={{ textAlign: "right" }}>Accountmeister</th><th style={{ textAlign: "right" }}>Moco</th><th>Ergebnis</th></tr></thead>
+            <tbody>{[...rateCheck.rows].sort((a, b) => Number(b.result.startsWith("Abweichung")) - Number(a.result.startsWith("Abweichung")) || a.label.localeCompare(b.label, "de")).map((r) => (
+              <tr key={r.engagementId}>
+                <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{r.label}</Link></td>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.am != null ? `${r.am.toLocaleString("de-DE")} €` : "–"}</td>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{r.moco != null ? `${r.moco.toLocaleString("de-DE")} €` : "–"}</td>
+                <td style={r.result.startsWith("Abweichung") ? { color: "var(--danger)" } : undefined}>{r.result}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </details>
+      )}
       {dupes.length > 0 && (
         <section className="card" id="dubletten" style={{ borderColor: "var(--danger)" }}>
           <h2 className="font-semibold mb-1">Dubletten aus Mehrfach-Import ({dupes.reduce((n, g) => n + g.remove.length, 0)})</h2>

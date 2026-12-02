@@ -51,7 +51,7 @@ export type MemberFacts = {
   credits: PersonCredits | null;
   nextEnd: string | null;
   freeSince: string | null;
-  timesheets: { expected: number; uploaded: number; confirmed: number };
+  timesheets: { expected: number; uploaded: number; confirmed: number; missing: { id: string; label: string }[] };
 };
 
 /** Fakten je Teammitglied. Sortiert nach Name – bewusst keine Reihenfolge nach Leistung. */
@@ -101,7 +101,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
       credits: credits.get(u.id) ?? null,
       nextEnd: running.map((e) => e.plannedEnd).filter((x): x is string => !!x).sort()[0] ?? null,
       freeSince: running.length ? null : ended.at(-1) ?? null,
-      timesheets: { expected: pe.length, uploaded: ts.length, confirmed: ts.filter((t) => t.status === "BESTAETIGT").length },
+      timesheets: { expected: pe.length, uploaded: ts.length, confirmed: ts.filter((t) => t.status === "BESTAETIGT").length, missing: pe.filter((e) => !ts.some((t) => t.engagementId === e.id)).map((e) => ({ id: e.id, label: `${an.get(e.accountId) ?? "?"}${e.status === "ABGESCHLOSSEN" ? ` (abgeschlossen${e.actualEnd ?? e.plannedEnd ? ` ${(e.actualEnd ?? e.plannedEnd)!.split("-").reverse().join(".")}` : ""})` : ""}` })) },
     };
   }).sort((x, y) => x.name.localeCompare(y.name, "de"));
   return {

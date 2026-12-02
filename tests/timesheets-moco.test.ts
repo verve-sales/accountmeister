@@ -367,11 +367,17 @@ describe("e120 Stundensatz aus Moco bei Abrechnung „nach Leistung“", () => {
     let r = await checkImportedRates(a.e.workspaceId, [proj(a, one)] as never, {} as never);
     expect(r.gruende["aus Moco korrigiert"]).toBeGreaterThanOrEqual(1);
     expect(Number((await per(a.e.id))[0]!.vk)).toBe(131.25);
-    // b) im Accountmeister angelegt (kein Import) → nie überschreiben, nur vergleichen
+    // b) von Hand gepflegte Konditionen → nie überschreiben, nur vergleichen; die Tabelle nennt die Abweichung
     const b = await setup(false);
+    await db.update(schema.engagementPeriods).set({ source: "Schnellkorrektur" }).where(eq(schema.engagementPeriods.engagementId, b.e.id));
     r = await checkImportedRates(b.e.workspaceId, [proj(b, one)] as never, {} as never);
     expect(Number((await per(b.e.id))[0]!.vk)).toBe(100);
-    expect(r.beispiele.some((t) => t.includes(`Projekt ${b.project}`) && t.includes("Accountmeister 800") && t.includes("Moco 1050"))).toBe(true);
+    expect(r.rows?.find((x) => x.engagementId === b.e.id)).toMatchObject({ am: 800, moco: 1050, result: "Abweichung – Accountmeister gilt, Moco prüfen" });
+    // b2) besetzt ohne Bestellung und ohne Pflege (auch ohne Import-Protokoll) → es gilt der Satz, mit dem Moco abrechnet
+    const b2 = await setup(false);
+    r = await checkImportedRates(b2.e.workspaceId, [proj(b2, one)] as never, {} as never);
+    expect(Number((await per(b2.e.id))[0]!.vk)).toBe(131.25);
+    expect(r.rows?.find((x) => x.engagementId === b2.e.id)?.result).toBe("aus Moco korrigiert");
     // c) Bestellung am Einsatz, Satz fehlt in den Konditionen → ab Start ergänzt; laufender Satz bleibt bis dahin
     const c = await setup(true);
     await db.insert(schema.orderCases).values({ workspaceId: c.e.workspaceId, number: `VG-T-${u()}`, channel: "DIREKT", status: "BEAUFTRAGT", engagementId: c.e.id, dailyRate: "1080", startDate: "2099-01-01", endDate: "2099-06-30", orderNumber: `PO-${u()}`, createdBy: c.backoffice.userId });
