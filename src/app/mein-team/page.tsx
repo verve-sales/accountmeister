@@ -4,7 +4,7 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { DomainError } from "@/lib/errors";
 import { fmtDate } from "@/lib/labels";
 import { KpiRow, KpiTile } from "@/components/Kpi";
-import { ledTeams, teamFacts } from "@/modules/teamlead/service";
+import { ALL_TEAMS, ledTeams, teamFacts } from "@/modules/teamlead/service";
 import { monthLabel } from "@/modules/timesheets/service";
 import { listRateCard } from "@/modules/ratecard/service";
 import { CreditBar } from "@/components/CreditsCard";
@@ -33,7 +33,9 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
   const teams = await ledTeams(actor);
   if (!teams.length) notFound();
   const own = await ledTeams(actor, { own: true });
-  const teamId = teams.some((t) => t.id === sp.team) ? sp.team! : (own[0] ?? teams[0]!).id;
+  const ceo = hasRole(actor, "CEO");
+  // e126: Geschäftsführung – Gesamtübersicht über alle Teams (Standard, wenn sie selbst kein Team leitet)
+  const teamId = ceo && (sp.team === ALL_TEAMS || (!sp.team && !own.length)) ? ALL_TEAMS : teams.some((t) => t.id === sp.team) ? sp.team! : (own[0] ?? teams[0]!).id;
   let f;
   try {
     f = await teamFacts(actor, teamId);
@@ -47,14 +49,15 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Mein Team: {f.team.name}</h1>
+        <h1 className="text-2xl font-semibold">{f.team.all ? "Alle Mitarbeitenden" : `Mein Team: ${f.team.name}`}</h1>
         {teams.length > 1 && (
           <nav className="pills ml-auto" aria-label="Team">
+            {ceo && <Link href={`/mein-team?team=${ALL_TEAMS}`} className="pill" aria-current={teamId === ALL_TEAMS ? "page" : undefined}>Alle</Link>}
             {teams.map((t) => <Link key={t.id} href={`/mein-team?team=${t.id}`} className="pill" aria-current={t.id === teamId ? "page" : undefined}>{t.name} <span className="pill-count">{t.members}</span></Link>)}
           </nav>
         )}
       </div>
-      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz, geleisteter Umsatz und Credits im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz, geleisteter Umsatz und Credits im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.all ? "Alle Personen aus allen Teams in einer Liste." : f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
 
       <Feedback params={sp} />
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -76,6 +79,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           <thead>
             <tr>
               <th>Person</th>
+              {f.team.all && <th>Team</th>}
               <th>Einsätze</th>
               <th title={`Abrechnungsmonat ${monthLabel(f.month)}`}>Timesheets {monthLabel(f.month)}</th>
               <th title="Ratecard-Level und Ratecard-Tagessatz. Die eigene Ratecard und die anderer Teamleitungen pflegt die Geschäftsführung.">Ratecard</th>
@@ -88,6 +92,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
             {f.rows.map((r) => (
               <tr key={r.userId}>
                 <td><strong>{r.name}</strong>{r.lead && <div className="muted text-xs">Leitung</div>}</td>
+                {f.team.all && <td className="text-xs">{r.teams.length ? r.teams.join(", ") : <span className="muted">–</span>}</td>}
                 <td>
                   {r.engagements.length === 0 ? <span className="muted">kein laufender Einsatz{r.freeSince ? ` · zuletzt bis ${fmtDate(r.freeSince)}` : ""}</span> : (
                     <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? ` bis ${fmtDate(e.end)}` : " · offenes Ende"}</span></li>)}</ul>

@@ -42,6 +42,8 @@ export type MemberFacts = {
   userId: string;
   name: string;
   lead: boolean;
+  /** e126: Teams der Person – nur in der Gesamtübersicht gefüllt */
+  teams: string[];
   engagements: { id: string; accountName: string; title: string; status: string; start: string | null; end: string | null; vkDay: number | null; vkNext: { from: string; vkDay: number } | null; future: boolean }[];
   /** e114: Ratecard-Level – nur wenn der Akteur es sehen darf (nie das eigene; Teamleitungen nur die GF) */
   rate: { visible: boolean; level: PersonLevel | null };
@@ -55,12 +57,18 @@ export type MemberFacts = {
 };
 
 /** Fakten je Teammitglied. Sortiert nach Name – bewusst keine Reihenfolge nach Leistung. */
+/** e126: Kennung für die Gesamtübersicht aller Teams (nur Geschäftsführung). */
+export const ALL_TEAMS = "alle";
+
 export async function teamFacts(actor: Actor, teamId: string, today = todayIso()) {
-  if (!(await canLeadTeam(actor, teamId))) throw new ForbiddenError("Diese Übersicht sehen die Teamleitung und die Geschäftsführung.");
-  const team = await db.query.teams.findFirst({ where: and(eq(schema.teams.id, teamId), eq(schema.teams.workspaceId, actor.workspaceId)) });
+  const all = teamId === ALL_TEAMS;
+  if (all ? !hasRole(actor, "CEO") : !(await canLeadTeam(actor, teamId))) throw new ForbiddenError(all ? "Die Gesamtübersicht sieht die Geschäftsführung." : "Diese Übersicht sehen die Teamleitung und die Geschäftsführung.");
+  const lineTeams = all ? await ledTeams(actor) : [];
+  const team = all ? { id: ALL_TEAMS, name: "Alle Teams", mocoUnitId: null as number | null } : await db.query.teams.findFirst({ where: and(eq(schema.teams.id, teamId), eq(schema.teams.workspaceId, actor.workspaceId)) });
   if (!team) throw new NotFoundError("Team");
-  const members = await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.teamId, teamId) });
-  const users = members.length ? await db.query.users.findMany({ where: and(inArray(schema.users.id, members.map((m) => m.userId)), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true } }) : [];
+  const members = all ? (lineTeams.length ? await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, lineTeams.map((x) => x.id)) }) : []) : await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.teamId, teamId) });
+  const teamNames = new Map(lineTeams.map((x) => [x.id, x.name]));
+  const users = members.length ? await db.query.users.findMany({ where: and(inArray(schema.users.id, [...new Set(members.map((m) => m.userId))]), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true } }) : [];
   const ids = users.map((u) => u.id);
   const month = previousMonth(today);
   const { from, to } = monthBounds(month);
@@ -94,7 +102,8 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     const pe = prevEngs.filter((e) => e.internalUserId === u.id);
     const ts = tss.filter((t) => pe.some((e) => e.id === t.engagementId));
     return {
-      userId: u.id, name: u.displayName, lead: members.find((m) => m.userId === u.id)?.role === "LEITUNG",
+      userId: u.id, name: u.displayName, lead: members.some((m) => m.userId === u.id && m.role === "LEITUNG"),
+      teams: all ? [...new Set(members.filter((m) => m.userId === u.id).map((m) => teamNames.get(m.teamId) ?? ""))].filter(Boolean).sort((x, y) => x.localeCompare(y, "de")) : [],
       engagements: running.map((e) => ({ id: e.id, accountName: an.get(e.accountId) ?? "?", title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, vkDay: vkDay(e.id, e.actualStart ?? e.plannedStart), vkNext: vkNext(e.id, e.actualStart ?? e.plannedStart), future: !!(e.actualStart ?? e.plannedStart) && (e.actualStart ?? e.plannedStart)! > today })),
       rate: { visible: levels.has(u.id), level: levels.get(u.id) ?? null },
       revenue: revenue.get(u.id) ?? null,
@@ -105,7 +114,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     };
   }).sort((x, y) => x.name.localeCompare(y.name, "de"));
   return {
-    team: { id: team.id, name: team.name, fromMoco: team.mocoUnitId != null },
+    team: { id: team.id, name: team.name, fromMoco: team.mocoUnitId != null, all },
     month, today, in56,
     rows,
     summary: {

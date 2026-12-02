@@ -203,3 +203,22 @@ describe("e123 Credits (Vergütungsmodell)", () => {
     expect(f.rows.find((r) => r.userId === a.zora.userId)?.credits?.total).toBe(15);
   });
 });
+
+describe("e126 Gesamtübersicht für die Geschäftsführung", () => {
+  it("alle Teams in einer Liste, jede Person einmal, mit Team; nur Geschäftsführung", async () => {
+    const a = await team();
+    const b = await team();
+    // Zora ist zusätzlich in Team B → erscheint trotzdem nur einmal, mit beiden Teams
+    await db.insert(schema.teamMembers).values({ teamId: b.t.id, userId: a.zora.userId, role: "MITGLIED" });
+    const gf = await actorFor("clemens");
+    const f = await teamFacts(gf, "alle");
+    expect(f.team.all).toBe(true);
+    const zora = f.rows.filter((r) => r.userId === a.zora.userId);
+    expect(zora).toHaveLength(1);
+    expect(zora[0]!.teams).toEqual([a.t.name, b.t.name].sort((x, y) => x.localeCompare(y, "de")));
+    expect(f.rows.some((r) => r.userId === b.anton.userId)).toBe(true);
+    expect(f.rows.find((r) => r.userId === a.lead.userId)?.lead).toBe(true);
+    expect(f.rows.map((r) => r.name)).toEqual([...f.rows.map((r) => r.name)].sort((x, y) => x.localeCompare(y, "de")));
+    await expect(teamFacts(a.lead, "alle")).rejects.toBeInstanceOf(ForbiddenError);
+  });
+});
