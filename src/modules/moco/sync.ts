@@ -1,16 +1,16 @@
 import { freelancerKey } from "@/modules/staffing/dedupe";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { engagementLabel } from "@/modules/engagements/label";
-import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { getConfig } from "@/lib/config";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { notify } from "@/modules/notifications/service";
-import { todayIso } from "@/modules/work/calendar";
-import { getMocoClient, isFreelancerMocoUser, isIgnoredMocoUser, isInternalMocoCompany, mocoEnabled, type MocoClient, type MocoProject } from "./client";
-import { canRunMocoImport } from "./import";
+import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { getMocoClient, isFreelancerMocoUser, isIgnoredMocoUser, isInternalMocoCompany, mocoEnabled, type MocoClient, type MocoProject, type MocoTimeClient } from "./client";
+import { canRunMocoImport, mocoVkRate } from "./import";
 
 /**
  * Laufender Abgleich Moco → Accountmeister (Einbahnstraße). Abweichungen werden nie still übernommen, sondern als
@@ -45,7 +45,7 @@ async function careUserIds(engagementId: string, bdUserId: string): Promise<stri
   return [...new Set([bdUserId, ...cares.map((c) => c.userId)])];
 }
 
-export type SyncCounts = { projekteGeprueft: number; hinweise: number; neueNutzer: number; neueFreelancer: number; endenUebernommen: number; teamWechsel: number };
+export type SyncCounts = { projekteGeprueft: number; hinweise: number; neueNutzer: number; neueFreelancer: number; endenUebernommen: number; teamWechsel: number; saetzeKorrigiert?: number };
 
 /**
  * e93: Team und Teamleitung aus Moco nachziehen (Linienorganisation). Fehlt das Team, wird es angelegt. Wechselt die
@@ -200,6 +200,12 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
     }
   }
   void linkedProjectIds;
+  // e120: aus Moco übernommene Stundensätze prüfen – bei „nach Leistung“ gilt der Satz der Leistung, nicht der Vorgabewert
+  try {
+    counts.saetzeKorrigiert = await repairImportedRates(ws, projects, client);
+  } catch (e) {
+    console.error("Moco-Tagesabgleich: Sätze prüfen", (e as Error).message);
+  }
   return counts;
 }
 
@@ -401,4 +407,56 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
     out.abgerechnet = (out.abgerechnet ?? 0) + h.abgerechnet;
   }
   return out;
+}
+
+const IMPORT_SOURCES = ["Auswahl (Kandidatur/Position)", "Moco (Stundensatz = VK)", "Moco (Satz der Leistung)", "Moco: mehrere Leistungen – Satz bitte pflegen"];
+
+/**
+ * e120: Einsätze aus dem Moco-Import tragen den Stundensatz aus Moco als VK. Früher wurde dafür der Personen- bzw.
+ * Projektsatz genommen – bei Projekten „nach Leistung“ ist das nur ein Vorgabewert. Hier wird der Satz neu bestimmt
+ * (Leistung, auf die die Person in den letzten 90 Tagen gebucht hat) und korrigiert. Angefasst wird nur, was seit dem
+ * Import niemand geändert hat: genau eine Konditionen-Zeile aus dem Import, keine Bestellung am Einsatz.
+ */
+export async function repairImportedRates(ws: string, projects: MocoProject[], client: MocoClient): Promise<number> {
+  const engs = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), isNotNull(schema.engagements.mocoProjectId)) })).filter((e) => !["ABGEBROCHEN"].includes(e.status));
+  if (!engs.length) return 0;
+  const ids = engs.map((e) => e.id);
+  const [periods, imported, cases] = await Promise.all([
+    db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, ids) }),
+    db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.workspaceId, ws), eq(schema.auditEvents.action, "engagement.moco_imported"), inArray(schema.auditEvents.objectId, ids)), columns: { objectId: true } }),
+    db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, ids), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { engagementId: true } }),
+  ]);
+  const wasImported = new Set(imported.map((a) => a.objectId));
+  const caseBacked = new Set(cases.map((c) => c.engagementId));
+  // worauf bucht die Person? (letzte 90 Tage) – nur wenn der Client Zeiteinträge liefern kann
+  const booked = new Map<string, Set<number>>();
+  const time = client as Partial<MocoTimeClient>;
+  if (time.activities && projects.some((p) => p.billing_variant === "task" && new Set((p.tasks ?? []).map((t) => t.hourlyRate).filter((r) => r != null && r > 0)).size > 1)) {
+    const to = todayIso();
+    const from = plusDaysIso(to, -90);
+    for (const a of await time.activities({ from, to })) {
+      if (!a.projectId || !a.taskId || !a.userId) continue;
+      const k = `${a.projectId}|${a.userId}`;
+      booked.set(k, (booked.get(k) ?? new Set()).add(a.taskId));
+    }
+  }
+  let n = 0;
+  for (const e of engs) {
+    if (!wasImported.has(e.id) || caseBacked.has(e.id)) continue;
+    const mine = periods.filter((p) => p.engagementId === e.id);
+    if (mine.length !== 1 || !IMPORT_SOURCES.includes(mine[0]!.source ?? "") || mine[0]!.rateUnit !== "STUNDE") continue;
+    const p = projects.find((x) => x.id === e.mocoProjectId);
+    if (!p || !p.billing_variant) continue;
+    const c = p.contracts.find((x) => x.id === e.mocoContractId) ?? null;
+    const r = mocoVkRate(p, c, c ? [...(booked.get(`${p.id}|${c.user_id}`) ?? [])] : []);
+    const cur = mine[0]!.vk == null ? null : Number(mine[0]!.vk);
+    if (r.rate === cur) continue;
+    // nicht eindeutig: den falschen Vorgabewert nicht stehen lassen – leer ist ehrlicher als 100 €
+    const defaults = [c?.hourly_rate, p.hourly_rate].filter((x): x is number => x != null && x > 0);
+    if (r.rate === null && !(cur != null && defaults.includes(cur))) continue;
+    await db.update(schema.engagementPeriods).set({ vk: r.rate == null ? null : String(r.rate), source: r.rate == null ? "Moco: mehrere Leistungen – Satz bitte pflegen" : "Moco (Satz der Leistung)" }).where(eq(schema.engagementPeriods.id, mine[0]!.id));
+    await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: null, action: "engagement.updated", objectType: "ENGAGEMENT", objectId: e.id, changes: { vkStunde: r.rate, vorher: cur, quelle: `Moco-Abgleich: ${r.note}` } });
+    n++;
+  }
+  return n;
 }

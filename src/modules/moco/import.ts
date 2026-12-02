@@ -60,6 +60,27 @@ function requireImporter(actor: Actor) {
   if (!canRunMocoImport(actor)) throw new ForbiddenError("Den Moco-Import führen CEO oder Principal durch.");
 }
 
+/**
+ * e120: Verkaufs-Stundensatz eines Moco-Projekts für eine Person – je nach Abrechnungsart. Bei „nach Leistung“ stehen die
+ * echten Sätze an den Leistungen; Projekt- und Personensatz sind dort nur Vorgabewerte (z. B. 100 €) und dürfen nicht
+ * übernommen werden. Haben die Leistungen unterschiedliche Sätze, zählt die Leistung, auf die die Person bucht; ist das
+ * nicht bekannt bzw. nicht eindeutig, bleibt der Satz leer statt falsch.
+ */
+export function mocoVkRate(p: Pick<MocoProject, "hourly_rate" | "billing_variant" | "tasks">, c?: { hourly_rate: number | null } | null, bookedTaskIds: number[] = []): { rate: number | null; note: string } {
+  const pos = (n: number | null | undefined) => (n != null && n > 0 ? n : null);
+  if (p.billing_variant === "task") {
+    const tasks = (p.tasks ?? []).filter((t) => t.billable !== false && pos(t.hourlyRate));
+    const booked = tasks.filter((t) => bookedTaskIds.includes(t.id));
+    const pool = booked.length ? booked : tasks.filter((t) => t.active !== false);
+    const rates = [...new Set(pool.map((t) => t.hourlyRate!))];
+    if (rates.length === 1) return { rate: rates[0]!, note: booked.length ? "Satz der gebuchten Leistung" : "Satz der Leistung" };
+    return { rate: null, note: rates.length ? "mehrere Leistungen mit unterschiedlichen Sätzen" : "keine Leistung mit Satz" };
+  }
+  if (p.billing_variant === "user") return { rate: pos(c?.hourly_rate), note: "Satz der Person im Projekt" };
+  if (p.billing_variant === "project") return { rate: pos(p.hourly_rate), note: "Satz des Projekts" };
+  return { rate: pos(c?.hourly_rate) ?? pos(p.hourly_rate), note: "Satz aus Moco" };
+}
+
 // ---------------------------------------------------------------------------
 // Namensabgleich
 // ---------------------------------------------------------------------------
@@ -248,7 +269,7 @@ export async function buildImportPreview(actor: Actor, client: MocoClient = getM
         personKind: kind,
         start: p.start_date,
         end: p.finish_date,
-        hourlyRate: c.hourly_rate ?? p.hourly_rate,
+        hourlyRate: mocoVkRate(p, c).rate,
         proposal: hit ? "LINK" : "NEW",
         targetId: hit?.id ?? null,
         targetLabel: hit?.title ?? null,

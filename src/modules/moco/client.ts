@@ -71,7 +71,9 @@ export type MocoProject = {
   /** e74: Zusatzfelder (z. B. Bestellnummer) – nur gelesen für den Abgleich */
   custom_properties?: Record<string, string>;
   /** e111: Leistungen des Projekts (nur gelesen, z. B. um eine vorhandene Reisekosten-Leistung zu erkennen) */
-  tasks?: { id: number; name: string; budget: number | null }[];
+  tasks?: { id: number; name: string; budget: number | null; hourlyRate?: number | null; active?: boolean; billable?: boolean }[];
+  /** e120: Abrechnungsart – Satz je Projekt, je Leistung („nach Leistung“) oder je Person */
+  billing_variant?: "project" | "task" | "user" | null;
 };
 
 /** Lead-Phase in Moco (Akquise → Phasen), mit Wahrscheinlichkeit in Prozent. */
@@ -244,7 +246,8 @@ export function pickProject(raw: Record<string, unknown>): MocoProject {
     })),
     updated_at: raw.updated_at ? String(raw.updated_at) : undefined,
     custom_properties: raw.custom_properties && typeof raw.custom_properties === "object" ? Object.fromEntries(Object.entries(raw.custom_properties as Record<string, unknown>).map(([k, v]) => [k, v == null ? "" : String(v)])) : undefined,
-    tasks: Array.isArray(raw.tasks) ? (raw.tasks as Record<string, unknown>[]).map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), budget: t.budget == null ? null : Number(t.budget) })) : undefined,
+    tasks: Array.isArray(raw.tasks) ? (raw.tasks as Record<string, unknown>[]).map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), budget: t.budget == null ? null : Number(t.budget), hourlyRate: t.hourly_rate == null ? null : Number(t.hourly_rate), active: t.active !== false, billable: t.billable !== false })) : undefined,
+    billing_variant: raw.billing_variant === "project" || raw.billing_variant === "task" || raw.billing_variant === "user" ? raw.billing_variant : null,
   };
 }
 
