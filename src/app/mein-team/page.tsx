@@ -88,7 +88,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                 <td><strong>{r.name}</strong>{r.lead && <div className="muted text-xs">Leitung</div>}</td>
                 <td>
                   {r.engagements.length === 0 ? <span className="muted">kein laufender Einsatz{r.freeSince ? ` · zuletzt bis ${fmtDate(r.freeSince)}` : ""}</span> : (
-                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {statusLabel[e.status] ?? e.status}{e.end ? ` bis ${fmtDate(e.end)}` : " · offenes Ende"}</span></li>)}</ul>
+                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? ` bis ${fmtDate(e.end)}` : " · offenes Ende"}</span></li>)}</ul>
                   )}
                 </td>
                 <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}</>}</td>
@@ -110,7 +110,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                   )}
                 </td>
                 <td style={{ whiteSpace: "nowrap" }}>{r.engagements.length === 0 ? <span className="muted">–</span> : (
-                  <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}>{e.vkDay != null ? eur(e.vkDay) : <span className="muted">offen</span>}{r.engagements.length > 1 ? <span className="muted text-xs"> · {e.accountName}</span> : null}</li>)}</ul>
+                  <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id} className={e.future ? "muted" : undefined}>{e.vkDay != null ? eur(e.vkDay) : <span className="muted">offen</span>}{r.engagements.length > 1 || e.future ? <span className="muted text-xs"> · {e.accountName}{e.future ? ` (ab ${fmtDate(e.start!)})` : ""}</span> : null}{e.vkNext ? <div className="muted text-xs">ab {fmtDate(e.vkNext.from)}: {eur(e.vkNext.vkDay)}</div> : null}</li>)}</ul>
                 )}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   {!r.revenue ? <span className="muted text-xs">{r.lead ? "sieht die GF" : "–"}</span> : r.revenue.hours === 0 ? <span className="muted">–</span> : (

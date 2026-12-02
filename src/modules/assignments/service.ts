@@ -4,7 +4,7 @@ import { ForbiddenError } from "@/lib/errors";
 import { EXPIRY_URGENT_DAYS, EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
-import { currentPeriod } from "@/modules/engagements/service";
+import { currentPeriod, periodOn } from "@/modules/engagements/service";
 
 /**
  * Assignmentmanager (e49): die Arbeitsoberfläche von Sales Operations, Backoffice und Geschäftsführung auf denselben
@@ -106,7 +106,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   const succ = await successorsFor(engs.filter((e) => RUNNING.includes(e.status)));
   const engagements: AsgEngagement[] = engs.map((e) => {
     const fl = e.freelancerId ? fn.get(e.freelancerId) : null;
-    const p = currentPeriod(periods.filter((x) => x.engagementId === e.id));
+    const p = periodOn(periods.filter((x) => x.engagementId === e.id), todayIso()) ?? currentPeriod(periods.filter((x) => x.engagementId === e.id));
     const ren = renewals.find((r) => r.engagementId === e.id) ?? null;
     const openRen = ren && RENEWAL_OPEN.includes(ren.status) ? ren : null;
     const myDocs = docs.filter((d) => links.some((l) => l.engagementId === e.id && l.documentId === d.id));

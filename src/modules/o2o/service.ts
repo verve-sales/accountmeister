@@ -787,6 +787,20 @@ export function parseEuro(v: string | null | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
 
+/**
+ * e122: Konditionen aus einer Bestellung am Einsatz festhalten (bestätigte Periode ab Start der Bestellung). Nur wenn
+ * die Bestellung einen Tagessatz hat und am Starttag nicht schon genau dieser Satz gilt.
+ */
+async function conditionsFromOrder(actor: Actor, engagementId: string, common: Common, caseNumber: string) {
+  if (!common.dailyRate || !(Number(common.dailyRate) > 0)) return;
+  const from = common.startDate ?? todayIso();
+  const { periodOn, vkDayOf } = await import("@/modules/engagements/service");
+  const periods = await db.query.engagementPeriods.findMany({ where: eq(schema.engagementPeriods.engagementId, engagementId) });
+  if (vkDayOf(periodOn(periods, from)) === Number(common.dailyRate)) return;
+  await db.insert(schema.engagementPeriods).values({ workspaceId: actor.workspaceId, engagementId, kind: "BESTAETIGT", validFrom: from, validTo: common.endDate ?? null, vk: String(common.dailyRate), rateUnit: "TAG", source: `Bestellung ${common.orderNumber ?? caseNumber}`, confirmedBy: actor.userId, confirmedAt: new Date(), createdBy: actor.userId });
+  await recordAudit(db, actor, "engagement.conditions_from_order", "ENGAGEMENT", engagementId, { vkTag: Number(common.dailyRate), ab: from, bestellung: common.orderNumber ?? caseNumber });
+}
+
 async function confirmOffer(actor: Actor, draft: CaseRow, common: Common, i: ConfirmInput): Promise<CaseRow> {
   if (!common.role) throw new ValidationError("Bitte die Rolle angeben (wird Titel der Chance).");
   // Angebot zur Verlängerung: am laufenden Einsatz, kein neuer Lead
@@ -856,6 +870,8 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     }
     if (curEnd && common.endDate <= curEnd) {
       await db.update(schema.engagements).set({ ...(common.orderNumber ? { orderReference: common.orderNumber } : {}), updatedAt: new Date() }).where(eq(schema.engagements.id, cur.id));
+      // e122: der Accountmeister führt die Konditionen – der Tagessatz der Bestellung gilt ab ihrem Start
+      await conditionsFromOrder(actor, cur.id, common, draft.number);
       let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
       const file = await attachFile(actor, row!, "BESTELLUNG", cur.accountId, cur.setupId, cur.id, `Bestellung ${row!.orderNumber ?? row!.number}`);
       row = await refreshSystems(row!, file?.sharepoint);

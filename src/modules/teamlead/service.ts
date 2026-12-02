@@ -2,7 +2,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
-import { currentPeriod } from "@/modules/engagements/service";
+import { nextRate, periodOn, vkDayOf } from "@/modules/engagements/service";
 import { levelsFor, type PersonLevel } from "@/modules/ratecard/service";
 import { revenueFor, type PersonRevenue } from "./revenue";
 import { monthBounds, previousMonth } from "@/modules/timesheets/service";
@@ -42,7 +42,7 @@ export type MemberFacts = {
   userId: string;
   name: string;
   lead: boolean;
-  engagements: { id: string; accountName: string; title: string; status: string; end: string | null; vkDay: number | null }[];
+  engagements: { id: string; accountName: string; title: string; status: string; start: string | null; end: string | null; vkDay: number | null; vkNext: { from: string; vkDay: number } | null; future: boolean }[];
   /** e114: Ratecard-Level – nur wenn der Akteur es sehen darf (nie das eigene; Teamleitungen nur die GF) */
   rate: { visible: boolean; level: PersonLevel | null };
   /** e117: geleisteter Netto-Umsatz im laufenden Geschäftsjahr – gleiche Sichtbarkeit wie das Level */
@@ -70,11 +70,12 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
   const revenue = await revenueFor(actor, ids, today);
   const runningIds = engs.filter((e) => RUNNING.includes(e.status)).map((e) => e.id);
   const periods = runningIds.length ? await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, runningIds) }) : [];
-  const vkDay = (engId: string): number | null => {
-    const p = currentPeriod(periods.filter((x) => x.engagementId === engId));
-    if (!p?.vk) return null;
-    return p.rateUnit === "STUNDE" ? Math.round(Number(p.vk) * 8 * 100) / 100 : Number(p.vk);
+  // e122: Satz, der heute gilt (bzw. zum Start, wenn der Einsatz erst beginnt) – dazu die nächste abweichende Kondition
+  const vkDay = (engId: string, start: string | null): number | null => {
+    const mine = periods.filter((x) => x.engagementId === engId);
+    return vkDayOf(periodOn(mine, start && start > today ? start : today));
   };
+  const vkNext = (engId: string, start: string | null) => nextRate(periods.filter((x) => x.engagementId === engId), start && start > today ? start : today);
   const accIds = [...new Set(engs.map((e) => e.accountId))];
   const accs = accIds.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, accIds), columns: { id: true, name: true } }) : [];
   const an = new Map(accs.map((a) => [a.id, a.name]));
@@ -92,7 +93,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     const ts = tss.filter((t) => pe.some((e) => e.id === t.engagementId));
     return {
       userId: u.id, name: u.displayName, lead: members.find((m) => m.userId === u.id)?.role === "LEITUNG",
-      engagements: running.map((e) => ({ id: e.id, accountName: an.get(e.accountId) ?? "?", title: e.title, status: e.status, end: e.actualEnd ?? e.plannedEnd, vkDay: vkDay(e.id) })),
+      engagements: running.map((e) => ({ id: e.id, accountName: an.get(e.accountId) ?? "?", title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, vkDay: vkDay(e.id, e.actualStart ?? e.plannedStart), vkNext: vkNext(e.id, e.actualStart ?? e.plannedStart), future: !!(e.actualStart ?? e.plannedStart) && (e.actualStart ?? e.plannedStart)! > today })),
       rate: { visible: levels.has(u.id), level: levels.get(u.id) ?? null },
       revenue: revenue.get(u.id) ?? null,
       nextEnd: running.map((e) => e.plannedEnd).filter((x): x is string => !!x).sort()[0] ?? null,
@@ -106,7 +107,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     rows,
     summary: {
       members: rows.length,
-      inEngagement: rows.filter((r) => r.engagements.some((e) => e.status !== "GEPLANT")).length,
+      inEngagement: rows.filter((r) => r.engagements.some((e) => e.status !== "GEPLANT" && !e.future)).length,
       withoutEngagement: rows.filter((r) => !r.engagements.length).length,
       endingSoon: rows.filter((r) => r.nextEnd && r.nextEnd >= today && r.nextEnd <= in56).length,
       timesheetsMissing: rows.reduce((s, r) => s + Math.max(0, r.timesheets.expected - r.timesheets.uploaded), 0),

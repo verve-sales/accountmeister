@@ -414,24 +414,30 @@ const IMPORT_SOURCES = ["Auswahl (Kandidatur/Position)", "Moco (Stundensatz = VK
 export type RateCheck = { geprueft: number; korrigiert: number; gruende: Record<string, number>; beispiele: string[] };
 
 /**
- * e120/e121: Einsätze aus dem Moco-Import tragen den Stundensatz aus Moco als VK. Früher wurde dafür der Personen- bzw.
- * Projektsatz genommen – bei Projekten „nach Leistung“ ist das nur ein Vorgabewert. Hier wird der Satz neu bestimmt
- * (Leistung, auf die die Person in den letzten 90 Tagen gebucht hat) und korrigiert.
- *
- * Angefasst wird nur die aktuell gültige Konditionen-Zeile, und nur wenn sie erkennbar aus dem Import stammt: Herkunft
- * „Import“ ODER ihr Stundensatz ist genau der Vorgabewert aus Moco (Personen- bzw. Projektsatz). Konditionen aus
- * Bestellung, Verlängerung oder von Hand bleiben. Das Ergebnis nennt je Einsatz den Grund, wenn nichts geändert wurde.
+ * e122: Konditionen führt der Accountmeister. Moco ist nur für Einsätze maßgeblich, die aus Moco übernommen wurden und
+ * zu denen es im Accountmeister nichts Eigenes gibt (keine Bestellung, keine Verlängerung, keine Pflege von Hand).
+ *  - Reiner Moco-Import: der Satz wird aus Moco bestimmt (bei „nach Leistung“ der Satz der Leistung, nicht der
+ *    Vorgabewert) und korrigiert.
+ *  - Bestellung am Einsatz, deren Satz noch nicht in den Konditionen steht (Altfälle vor e122): Kondition ab Start
+ *    der Bestellung ergänzen – nichts überschreiben.
+ *  - Alles andere: der Accountmeister gilt; weicht Moco ab, wird es als Abweichung gemeldet (Moco korrigieren).
  */
 export async function checkImportedRates(ws: string, projects: MocoProject[], client: MocoClient): Promise<RateCheck> {
   const out: RateCheck = { geprueft: 0, korrigiert: 0, gruende: {}, beispiele: [] };
   const why = (k: string) => { out.gruende[k] = (out.gruende[k] ?? 0) + 1; };
+  const ex = (t: string) => { if (out.beispiele.length < 8) out.beispiele.push(t); };
+  const today = todayIso();
   const engs = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), isNotNull(schema.engagements.mocoProjectId)) })).filter((e) => !["ABGEBROCHEN", "ABGESCHLOSSEN"].includes(e.status));
   if (!engs.length) return out;
   const ids = engs.map((e) => e.id);
-  const periods = await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, ids) });
-  const { currentPeriod } = await import("@/modules/engagements/service");
-  const caseBacked = new Set((await db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, ids), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { engagementId: true } })).map((c) => c.engagementId));
-  // Projekte, die der Lauf nicht mitbringt (Abgleich „nur Änderungen“) bzw. ohne Abrechnungsart/Leistungen: einzeln nachladen
+  const { periodOn, vkDayOf } = await import("@/modules/engagements/service");
+  const [periods, imported, cases] = await Promise.all([
+    db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, ids) }),
+    db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.workspaceId, ws), eq(schema.auditEvents.action, "engagement.moco_imported"), inArray(schema.auditEvents.objectId, ids)), columns: { objectId: true } }),
+    db.query.orderCases.findMany({ where: and(inArray(schema.orderCases.engagementId, ids), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { id: true, engagementId: true, dailyRate: true, startDate: true, endDate: true, number: true, orderNumber: true, createdBy: true } }),
+  ]);
+  const fromMoco = new Set(imported.map((x) => x.objectId));
+  // Projekte, die der Lauf nicht mitbringt bzw. ohne Abrechnungsart/Leistungen: einzeln nachladen
   const byId = new Map(projects.map((p) => [p.id, p]));
   for (const pid of new Set(engs.map((e) => e.mocoProjectId!))) {
     const have = byId.get(pid);
@@ -443,14 +449,12 @@ export async function checkImportedRates(ws: string, projects: MocoProject[], cl
       /* bleibt beim Listen-Stand */
     }
   }
-  // worauf bucht die Person? (letzte 90 Tage) – nur wenn es Projekte mit mehreren Sätzen gibt
   const booked = new Map<string, Set<number>>();
   const time = client as Partial<MocoTimeClient>;
   const multi = [...byId.values()].some((p) => new Set((p.tasks ?? []).filter((t) => t.billable !== false).map((t) => t.hourlyRate).filter((r) => r != null && r > 0)).size > 1);
   if (time.activities && multi) {
-    const to = todayIso();
     try {
-      for (const a of await time.activities({ from: plusDaysIso(to, -90), to })) {
+      for (const a of await time.activities({ from: plusDaysIso(today, -90), to: today })) {
         if (!a.projectId || !a.taskId || !a.userId) continue;
         const k = `${a.projectId}|${a.userId}`;
         booked.set(k, (booked.get(k) ?? new Set()).add(a.taskId));
@@ -459,30 +463,57 @@ export async function checkImportedRates(ws: string, projects: MocoProject[], cl
       /* ohne Zeiteinträge: nur eindeutige Fälle */
     }
   }
+  const label = (e: (typeof engs)[number], p: MocoProject | undefined) => (p?.name ?? e.title).slice(0, 45);
   for (const e of engs) {
     out.geprueft++;
-    const cur = currentPeriod(periods.filter((x) => x.engagementId === e.id));
-    if (!cur) { why("ohne Konditionen"); continue; }
+    const mine = periods.filter((x) => x.engagementId === e.id);
+    const start = e.actualStart ?? e.plannedStart;
+    const on = start && start > today ? start : today;
+    const cur = periodOn(mine, on);
+    const amDay = vkDayOf(cur);
     const p = byId.get(e.mocoProjectId!);
-    if (!p) { why("Projekt in Moco nicht gefunden"); continue; }
-    const c = p.contracts.find((x) => x.id === e.mocoContractId) ?? null;
-    const defaults = [c?.hourly_rate, p.hourly_rate].filter((x): x is number => x != null && x > 0);
-    const curHour = cur.vk == null ? null : cur.rateUnit === "STUNDE" ? Number(cur.vk) : Number(cur.vk) / 8;
-    const fromImport = IMPORT_SOURCES.includes(cur.source ?? "") && cur.rateUnit === "STUNDE";
-    const isDefault = curHour != null && defaults.some((d) => Math.abs(d - curHour) < 0.005);
-    const manual = ["Schnellkorrektur", "Verlängerung bestätigt", "Konditionen geändert"].includes(cur.source ?? "") || caseBacked.has(e.id);
-    if (manual || (!fromImport && !isDefault)) { why("Konditionen aus Bestellung, Verlängerung oder von Hand – bleiben"); continue; }
-    // Abrechnungsart unbekannt, aber Leistungen mit Satz vorhanden → wie „nach Leistung“
-    const variant = p.billing_variant ?? ((p.tasks ?? []).some((t) => t.billable !== false && (t.hourlyRate ?? 0) > 0) ? "task" : null);
-    if (!variant) { why("Moco liefert weder Abrechnungsart noch Leistungen mit Satz"); continue; }
-    const r = mocoVkRate({ ...p, billing_variant: variant }, c, c ? [...(booked.get(`${p.id}|${c.user_id}`) ?? [])] : []);
-    if (r.rate != null && curHour != null && Math.abs(r.rate - curHour) < 0.005) { why(variant === "task" ? "stimmt schon (Satz der Leistung)" : variant === "user" ? "stimmt schon (Abrechnung nach Person)" : "stimmt schon (Abrechnung nach Projekt)"); continue; }
-    if (r.rate === null && !isDefault) { why(`nicht eindeutig (${r.note})`); continue; }
-    await db.update(schema.engagementPeriods).set({ vk: r.rate == null ? null : String(r.rate), rateUnit: "STUNDE", source: r.rate == null ? "Moco: mehrere Leistungen – Satz bitte pflegen" : "Moco (Satz der Leistung)" }).where(eq(schema.engagementPeriods.id, cur.id));
-    await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: null, action: "engagement.updated", objectType: "ENGAGEMENT", objectId: e.id, changes: { vkStunde: r.rate, vorher: curHour, quelle: `Moco-Abgleich: ${r.note}` } });
-    out.korrigiert++;
-    why(r.rate == null ? "geleert (mehrere Leistungen, nichts gebucht)" : "korrigiert");
-    if (out.beispiele.length < 5) out.beispiele.push(`${p.name.slice(0, 40)}: ${curHour ?? "–"} → ${r.rate ?? "leer"} €/Std.`);
+    const c = p?.contracts.find((x) => x.id === e.mocoContractId) ?? (p?.contracts.length === 1 ? p.contracts[0]! : null);
+    const variant = p ? p.billing_variant ?? ((p.tasks ?? []).some((t) => t.billable !== false && (t.hourlyRate ?? 0) > 0) ? "task" : null) : null;
+    const moco = p && variant ? mocoVkRate({ ...p, billing_variant: variant }, c, c ? [...(booked.get(`${p.id}|${c.user_id}`) ?? [])] : []) : { rate: null, note: "Projekt in Moco nicht gefunden" };
+    const mocoDay = moco.rate != null ? Math.round(moco.rate * 8 * 100) / 100 : null;
+    const myCases = cases.filter((x) => x.engagementId === e.id && x.dailyRate != null && Number(x.dailyRate) > 0);
+    // 1) Bestellung, deren Satz noch nicht in den Konditionen steht → ergänzen (ab ihrem Start)
+    let added = false;
+    for (const oc of myCases) {
+      const from = oc.startDate ?? today;
+      const day = Number(oc.dailyRate);
+      if (vkDayOf(periodOn(mine, from)) === day) continue;
+      const [row] = await db.insert(schema.engagementPeriods).values({ workspaceId: ws, engagementId: e.id, kind: "BESTAETIGT", validFrom: from, validTo: oc.endDate ?? null, vk: String(day), rateUnit: "TAG", source: `Bestellung ${oc.orderNumber ?? oc.number}`, confirmedBy: oc.createdBy, confirmedAt: new Date(), createdBy: oc.createdBy }).returning();
+      mine.push(row!);
+      await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: null, action: "engagement.conditions_from_order", objectType: "ENGAGEMENT", objectId: e.id, changes: { vkTag: day, ab: from, bestellung: oc.orderNumber ?? oc.number, quelle: "Prüfung der Stundensätze" } });
+      out.korrigiert++;
+      added = true;
+      why("Satz der Bestellung ergänzt");
+      ex(`${label(e, p)}: ab ${from.split("-").reverse().join(".")} ${day} €/Tag (Bestellung ${oc.orderNumber ?? oc.number})`);
+    }
+    if (added) continue;
+    // 2) reiner Moco-Import ohne eigene Konditionen → Moco bestimmt den Satz
+    const own = myCases.length > 0 || mine.some((x) => !x.supersededById && !IMPORT_SOURCES.includes(x.source ?? ""));
+    if (fromMoco.has(e.id) && !own && cur) {
+      if (!p) { why("Projekt in Moco nicht gefunden"); continue; }
+      if (!variant) { why("Moco liefert weder Abrechnungsart noch Leistungen mit Satz"); continue; }
+      const curHour = amDay != null ? amDay / 8 : null;
+      if (moco.rate != null && curHour != null && Math.abs(moco.rate - curHour) < 0.005) { why("stimmt (aus Moco)"); continue; }
+      const defaults = [c?.hourly_rate, p.hourly_rate].filter((x): x is number => x != null && x > 0);
+      if (moco.rate === null && !(curHour != null && defaults.some((d) => Math.abs(d - curHour) < 0.005))) { why(`nicht eindeutig (${moco.note})`); continue; }
+      await db.update(schema.engagementPeriods).set({ vk: moco.rate == null ? null : String(moco.rate), rateUnit: "STUNDE", source: moco.rate == null ? "Moco: mehrere Leistungen – Satz bitte pflegen" : "Moco (Satz der Leistung)" }).where(eq(schema.engagementPeriods.id, cur.id));
+      await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: null, action: "engagement.updated", objectType: "ENGAGEMENT", objectId: e.id, changes: { vkStunde: moco.rate, vorher: curHour, quelle: `Moco-Abgleich: ${moco.note}` } });
+      out.korrigiert++;
+      why(moco.rate == null ? "geleert (mehrere Leistungen, nichts gebucht)" : "aus Moco korrigiert");
+      ex(`${label(e, p)}: ${amDay ?? "–"} → ${mocoDay ?? "leer"} €/Tag (Moco)`);
+      continue;
+    }
+    // 3) Accountmeister führt – nur vergleichen
+    if (amDay == null) { why("im Accountmeister kein Satz – bitte pflegen"); ex(`${label(e, p)}: kein Satz im Accountmeister${mocoDay != null ? ` (Moco: ${mocoDay} €/Tag)` : ""}`); continue; }
+    if (mocoDay == null) { why(`Accountmeister führt, Moco ohne eindeutigen Satz (${moco.note})`); continue; }
+    if (Math.abs(mocoDay - amDay) < 0.05) { why("stimmt mit Moco überein"); continue; }
+    why("Abweichung – Accountmeister gilt, Moco prüfen");
+    ex(`${label(e, p)}: Accountmeister ${amDay} €/Tag, Moco ${mocoDay} €/Tag`);
   }
   return out;
 }

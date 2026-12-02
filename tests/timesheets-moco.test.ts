@@ -350,32 +350,39 @@ describe("e120 Stundensatz aus Moco bei Abrechnung „nach Leistung“", () => {
     expect(mocoVkRate({ hourly_rate: 110, billing_variant: "project", tasks }, { hourly_rate: 120 }).rate).toBe(110);
   });
 
-  it("Tagesabgleich korrigiert übernommene Sätze – nur unveränderte Import-Konditionen", async () => {
-    const { repairImportedRates } = await import("@/modules/moco/sync");
-    const p = await make({ pilot: false });
-    const q = await make({ pilot: false });
-    for (const x of [p, q]) {
-      await db.update(schema.engagementPeriods).set({ vk: "100", rateUnit: "STUNDE", source: "Auswahl (Kandidatur/Position)" }).where(eq(schema.engagementPeriods.engagementId, x.e.id));
-      await db.update(schema.engagements).set({ mocoContractId: x.project + 5 }).where(eq(schema.engagements.id, x.e.id));
-      await db.insert(schema.auditEvents).values({ workspaceId: x.e.workspaceId, actorUserId: null, action: "engagement.moco_imported", objectType: "ENGAGEMENT", objectId: x.e.id, changes: {} });
-    }
-    // q wurde seit dem Import von Hand geändert → bleibt
-    await db.update(schema.engagementPeriods).set({ source: "Schnellkorrektur" }).where(eq(schema.engagementPeriods.engagementId, q.e.id));
-    const proj = (x: typeof p, tasks: { id: number; name: string; budget: null; hourlyRate: number; active: boolean; billable: boolean }[]) => ({ id: x.project, identifier: null, name: "Projekt (fiktiv)", active: true, billable: true, start_date: null, finish_date: null, hourly_rate: 100, currency: "EUR", customer: null, leader: null, project_group: null, deal: null, tags: [], contracts: [{ id: x.project + 5, user_id: x.mocoUser, firstname: "T", lastname: "T", billable: true, active: true, budget: null, hourly_rate: 100 }], billing_variant: "task" as const, tasks });
+  it("Accountmeister führt: reiner Moco-Import wird aus Moco korrigiert, eigene Konditionen nur verglichen, Bestellung ergänzt", async () => {
+    const { checkImportedRates } = await import("@/modules/moco/sync");
+    const per = async (id: string) => (await db.query.engagementPeriods.findMany({ where: eq(schema.engagementPeriods.engagementId, id) }));
+    const proj = (x: { project: number; mocoUser: number }, tasks: { id: number; name: string; budget: null; hourlyRate: number; active: boolean; billable: boolean }[]) => ({ id: x.project, identifier: null, name: `Projekt ${x.project} (fiktiv)`, active: true, billable: true, start_date: null, finish_date: null, hourly_rate: 100, currency: "EUR", customer: null, leader: null, project_group: null, deal: null, tags: [], contracts: [{ id: x.project + 5, user_id: x.mocoUser, firstname: "T", lastname: "T", billable: true, active: true, budget: null, hourly_rate: 100 }], billing_variant: "task" as const, tasks });
     const one = [{ id: 11, name: "Beratung", budget: null, hourlyRate: 131.25, active: true, billable: true }];
-    const n = await repairImportedRates(p.e.workspaceId, [proj(p, one), proj(q, one)] as never, {} as never);
-    expect(n).toBe(1);
-    const per = async (id: string) => (await db.query.engagementPeriods.findFirst({ where: eq(schema.engagementPeriods.engagementId, id) }))!;
-    expect([Number((await per(p.e.id)).vk), (await per(p.e.id)).source]).toEqual([131.25, "Moco (Satz der Leistung)"]);
-    expect(Number((await per(q.e.id)).vk)).toBe(100);
-    // zwei Sätze: die Leistung, auf die die Person bucht
-    const two = [...one, { id: 12, name: "Senior", budget: null, hourlyRate: 150, active: true, billable: true }];
-    const client = { activities: async () => [{ id: 1, date: "2026-11-02", hours: 8, description: "", billed: false, locked: false, projectId: p.project, taskId: 12, userId: p.mocoUser }] } as never;
-    expect(await repairImportedRates(p.e.workspaceId, [proj(p, two)] as never, client)).toBe(1);
-    expect(Number((await per(p.e.id)).vk)).toBe(150);
-    // zwei Sätze, nichts gebucht, Vorgabewert steht noch → leer statt falsch
-    await db.update(schema.engagementPeriods).set({ vk: "100" }).where(eq(schema.engagementPeriods.engagementId, p.e.id));
-    await repairImportedRates(p.e.workspaceId, [proj(p, two)] as never, { activities: async () => [] } as never);
-    expect((await per(p.e.id)).vk).toBeNull();
+    const setup = async (imported: boolean) => {
+      const x = await make({ pilot: false });
+      await db.update(schema.engagementPeriods).set({ vk: "100", rateUnit: "STUNDE", source: "Auswahl (Kandidatur/Position)", validFrom: "2026-01-01" }).where(eq(schema.engagementPeriods.engagementId, x.e.id));
+      await db.update(schema.engagements).set({ mocoContractId: x.project + 5, plannedStart: "2026-01-01", actualStart: "2026-01-01" }).where(eq(schema.engagements.id, x.e.id));
+      if (imported) await db.insert(schema.auditEvents).values({ workspaceId: x.e.workspaceId, actorUserId: null, action: "engagement.moco_imported", objectType: "ENGAGEMENT", objectId: x.e.id, changes: {} });
+      return x;
+    };
+    // a) reiner Import, Vorgabewert 100 → Satz der Leistung
+    const a = await setup(true);
+    let r = await checkImportedRates(a.e.workspaceId, [proj(a, one)] as never, {} as never);
+    expect(r.gruende["aus Moco korrigiert"]).toBeGreaterThanOrEqual(1);
+    expect(Number((await per(a.e.id))[0]!.vk)).toBe(131.25);
+    // b) im Accountmeister angelegt (kein Import) → nie überschreiben, nur vergleichen
+    const b = await setup(false);
+    r = await checkImportedRates(b.e.workspaceId, [proj(b, one)] as never, {} as never);
+    expect(Number((await per(b.e.id))[0]!.vk)).toBe(100);
+    expect(r.beispiele.some((t) => t.includes(`Projekt ${b.project}`) && t.includes("Accountmeister 800") && t.includes("Moco 1050"))).toBe(true);
+    // c) Bestellung am Einsatz, Satz fehlt in den Konditionen → ab Start ergänzt; laufender Satz bleibt bis dahin
+    const c = await setup(true);
+    await db.insert(schema.orderCases).values({ workspaceId: c.e.workspaceId, number: `VG-T-${u()}`, channel: "DIREKT", status: "BEAUFTRAGT", engagementId: c.e.id, dailyRate: "1080", startDate: "2099-01-01", endDate: "2099-06-30", orderNumber: `PO-${u()}`, createdBy: c.backoffice.userId });
+    r = await checkImportedRates(c.e.workspaceId, [proj(c, one)] as never, {} as never);
+    const rows = await per(c.e.id);
+    expect(rows.map((x) => [x.validFrom, Number(x.vk), x.rateUnit]).sort()).toEqual([["2026-01-01", 100, "STUNDE"], ["2099-01-01", 1080, "TAG"]]);
+    const { periodOn, nextRate, vkDayOf } = await import("@/modules/engagements/service");
+    expect(vkDayOf(periodOn(rows, "2026-12-02"))).toBe(800);
+    expect(nextRate(rows, "2026-12-02")).toEqual({ from: "2099-01-01", vkDay: 1080 });
+    // wiederholt: nichts doppelt
+    await checkImportedRates(c.e.workspaceId, [proj(c, one)] as never, {} as never);
+    expect((await per(c.e.id)).length).toBe(2);
   });
 });

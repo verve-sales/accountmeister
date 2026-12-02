@@ -347,6 +347,32 @@ export function currentPeriod<T extends Pick<PeriodRow, "supersededById" | "vali
   );
 }
 
+/**
+ * e122: Satz an einem Stichtag. Der Accountmeister führt die Konditionen (Bestellung, Verlängerung, Pflege von Hand);
+ * maßgeblich ist die Periode, die am Tag gilt – nicht die jüngste (die kann erst künftig beginnen).
+ */
+type RatePeriod = Pick<PeriodRow, "supersededById" | "validFrom" | "validTo" | "kind" | "createdAt" | "vk" | "rateUnit" | "source">;
+export function periodOn<T extends RatePeriod>(periods: T[], date: string): T | null {
+  const live = periods.filter((p) => !p.supersededById && p.vk != null);
+  const valid = live.filter((p) => p.validFrom <= date && (!p.validTo || p.validTo >= date));
+  return currentPeriod(valid) ?? currentPeriod(live.filter((p) => p.validFrom <= date)) ?? null;
+}
+/** Tagessatz (VK) einer Periode – Stundensätze × 8. */
+export function vkDayOf(p: Pick<PeriodRow, "vk" | "rateUnit"> | null | undefined): number | null {
+  if (!p?.vk) return null;
+  return p.rateUnit === "STUNDE" ? Math.round(Number(p.vk) * 8 * 100) / 100 : Number(p.vk);
+}
+/** Nächste abweichende Kondition nach dem Stichtag (z. B. neue Bestellung ab Januar). */
+export function nextRate<T extends RatePeriod>(periods: T[], date: string): { from: string; vkDay: number } | null {
+  const now = vkDayOf(periodOn(periods, date));
+  const fut = periods.filter((p) => !p.supersededById && p.vk != null && p.validFrom > date).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+  for (const p of fut) {
+    const v = vkDayOf(p);
+    if (v != null && v !== now) return { from: p.validFrom, vkDay: v };
+  }
+  return null;
+}
+
 export const conditionsInput = z.object({
   validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bitte angeben, ab wann die neuen Konditionen gelten."),
   vk: money,
