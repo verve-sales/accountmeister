@@ -2765,9 +2765,8 @@ export async function revenueSyncAction(fd: FormData) {
   const safe = back.startsWith("/mein-team") ? back : "/mein-team";
   return run(safe, async (actor) => {
     const { runRevenueSync } = await import("@/modules/timesheets/moco");
-    const r = await runRevenueSync(actor);
-    if (!r.ok) throw new ValidationError(`Umsatz konnte nicht geladen werden: ${r.note ?? "unbekannter Fehler"}`);
-    throw new PendingInfo(`Umsatz aus Moco geladen.${r.note ? ` ${r.note}` : ""}`, safe);
+    await runRevenueSync(actor);
+    throw new PendingInfo("Der Umsatz wird jetzt im Hintergrund aus Moco geladen. Die letzten Monate stehen nach etwa einer Minute da, das ganze Jahr nach einigen Minuten – Seite dann neu laden. Der Stand steht über der Tabelle.", safe);
   }, "");
 }
 

@@ -442,7 +442,10 @@ export async function runBillingCheck(actor: Actor, deps: Deps = {}): Promise<{ 
 export async function runRevenueSync(actor: Actor, deps: Deps = {}): Promise<{ ok: boolean; note: string | null }> {
   if (!hasRole(actor, "CEO") && !(await isBackoffice(actor))) throw new ForbiddenError("Den Abgleich startet die Geschäftsführung oder das Backoffice.");
   if (!deps.client && !mocoEnabled()) throw new ValidationError("Die Moco-Anbindung ist nicht eingeschaltet.");
-  await syncMocoHours(actor.workspaceId, deps);
-  const s = (await loadTsSettings(actor.workspaceId)).revenueSync;
-  return { ok: s?.ok ?? false, note: s?.note ?? (s ? null : "Der Lauf hat keinen Umsatz gerechnet (keine laufenden Einsätze mit Moco-Projekt).") };
+  const { loadRevenueNow } = await import("@/modules/teamlead/revenue");
+  const job = loadRevenueNow(actor.workspaceId, deps.client ?? getMocoClient(), todayIso());
+  // im Hintergrund – der erste Lauf holt das ganze Jahr und dauert länger als eine Seitenanfrage warten sollte
+  if (deps.client) await job;
+  else void job;
+  return { ok: true, note: null };
 }

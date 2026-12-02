@@ -72,16 +72,17 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
   }
   const done = new Set((await loadTsSettings(workspaceId)).revenueMonths ?? []);
   const older = all.filter((m) => !recentMonths.includes(m) && !done.has(m));
+  // zuerst die jüngsten Monate (liegen schon vor) – dann steht sofort etwas da; ältere Monate einzeln, Fortschritt je Monat
+  const recent = recentMonths.filter((m) => m.startsWith(year));
+  await storeRevenue(workspaceId, recentActs, recent);
   let n = 0;
-  for (const m of older) {
+  for (const m of [...older].reverse()) {
     const { from, to } = monthBounds(m);
     await storeRevenue(workspaceId, await client.activities({ from, to }), [m]);
     done.add(m);
     n++;
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter((x) => x.startsWith(year)).sort(), revenueSync: { at: new Date().toISOString(), ok: true, note: `lädt noch: ${n} von ${older.length} früheren Monaten` } }));
   }
-  const recent = recentMonths.filter((m) => m.startsWith(year));
-  await storeRevenue(workspaceId, recentActs, recent);
-  if (older.length) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter((m) => m.startsWith(year)).sort() }));
   const personen = new Set((await db.query.userRevenueMonths.findMany({ where: and(eq(schema.userRevenueMonths.workspaceId, workspaceId), gte(schema.userRevenueMonths.month, `${year}-01`)), columns: { userId: true } })).map((x) => x.userId)).size;
   return { monate: n + recent.length, personen };
 }
@@ -101,4 +102,23 @@ export async function revenueFor(actor: Actor, userIds: string[], today: string)
     out.set(id, { year, revenue: round2(mine.reduce((s, r) => s + r.revenue, 0)), hours: round2(mine.reduce((s, r) => s + r.hours, 0)), unpricedHours: round2(mine.reduce((s, r) => s + r.unpricedHours, 0)), through: mine.map((r) => r.month).sort().at(-1) ?? null });
   }
   return out;
+}
+
+/**
+ * e119: Umsatz eigenständig laden (Knopf in „Mein Team“) – holt die letzten drei Monate selbst und lädt frühere nach.
+ * Läuft im Hintergrund; der Stand steht in den Einstellungen (revenueSync) und wird auf der Seite angezeigt.
+ */
+export async function loadRevenueNow(workspaceId: string, client: MocoTimeClient, today: string): Promise<void> {
+  const prev = (m: string) => { const [y, mm] = m.split("-").map(Number); return mm === 1 ? `${y! - 1}-12` : `${y}-${String(mm! - 1).padStart(2, "0")}`; };
+  const cur = today.slice(0, 7);
+  const months = [prev(prev(cur)), prev(cur), cur];
+  await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: true, note: "lädt gerade aus Moco …" } }));
+  try {
+    const acts = await client.activities({ from: monthBounds(months[0]!).from, to: monthBounds(cur).to });
+    const r = await syncRevenue(workspaceId, client, acts, months, today);
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: true, note: r.personen ? null : `Moco lieferte ${acts.length} Zeiteinträge, aber keine abrechenbaren Stunden für interne Personen mit Moco-Verknüpfung.` } }));
+  } catch (e) {
+    console.error("Umsatz je Person (von Hand)", (e as Error).message);
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueSync: { at: new Date().toISOString(), ok: false, note: (e as Error).message.slice(0, 200) } })).catch(() => undefined);
+  }
 }
