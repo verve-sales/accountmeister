@@ -222,6 +222,12 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
     }
     n++;
   }
+  // e117: geleisteter Umsatz je interner Person (laufendes Jahr) aus denselben Zeiteinträgen
+  try {
+    await (await import("@/modules/teamlead/revenue")).syncRevenue(workspaceId, client, acts, months, today);
+  } catch (e) {
+    console.error("Umsatz je Person", (e as Error).message);
+  }
   const abgerechnet = await syncMocoBilling(workspaceId, client, engs, months, today);
   return { einsaetze: n, stunden: Math.round(total), abgerechnet };
 }

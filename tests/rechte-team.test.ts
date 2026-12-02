@@ -32,7 +32,7 @@ describe("e94 Mein Team (Teamleitung)", () => {
     expect(f.rows).toHaveLength(3);
     expect(f.summary.withoutEngagement).toBe(3);
     // e114: VK-Tagessatz und Ratecard gehören dazu; Umsätze, Einkauf, Aufgaben, Wochenfragen und Aktivität nicht
-    expect(JSON.stringify(f)).not.toMatch(/revenue|umsatz|ekRate|"ek"|tasks|asks|activity/i);
+    expect(JSON.stringify(f)).not.toMatch(/ekRate|"ek"|marge|tasks|asks|activity/i);
     // die Geschäftsführung sieht jedes Team
     expect(await canLeadTeam(await actorFor("clemens"), x.t.id)).toBe(true);
   });
@@ -132,5 +132,41 @@ describe("e114 Ratecard", () => {
     await expect(levelRoster(a.lead)).rejects.toBeInstanceOf(ForbiddenError);
     // vergebenes Level darf beim Neu-Import nicht verschwinden
     await expect(importRateCard(gf, TABLE.split("\n").slice(0, 2).join("\n"))).rejects.toThrow(/zugeordnet/);
+  });
+});
+
+describe("e117 Geleisteter Umsatz je Berater", () => {
+  it("je Zeiteintrag der Satz seines Projekts; nur abrechenbare Stunden; Sicht wie beim Ratecard-Level", async () => {
+    const { storeRevenue, revenueFor, syncRevenue } = await import("@/modules/teamlead/revenue");
+    const a = await team();
+    const b = await team();
+    const gf = await actorFor("clemens");
+    const mz = 810000 + Math.floor(Math.random() * 90000);
+    await db.update(schema.users).set({ mocoUserId: mz }).where(eq(schema.users.id, a.zora.userId));
+    await db.update(schema.users).set({ mocoUserId: mz + 1 }).where(eq(schema.users.id, a.lead.userId));
+    const act = (id: number, date: string, hours: number, projectId: number, hourlyRate: number | null, userId = mz, billable = true) => ({ id, date, hours, description: "", billed: false, locked: false, projectId, taskId: 1, userId, billable, hourlyRate });
+    // zwei Projekte mit unterschiedlichen Sätzen, dazu nicht abrechenbare Stunden und Stunden ohne Satz
+    const acts = [act(1, "2026-03-02", 8, 501, 100), act(2, "2026-03-03", 8, 501, 100), act(3, "2026-03-04", 4, 502, 150), act(4, "2026-03-05", 8, 503, 90, mz, false), act(5, "2026-03-06", 2, 504, null), act(6, "2026-03-02", 8, 501, 120, mz + 1)];
+    await storeRevenue(a.s.workspaceId, acts, ["2026-03"]);
+    const seen = await revenueFor(a.lead, [a.zora.userId, a.lead.userId, b.zora.userId], "2026-12-02");
+    expect([...seen.keys()]).toEqual([a.zora.userId]);
+    expect(seen.get(a.zora.userId)).toEqual({ year: "2026", revenue: 2200, hours: 22, unpricedHours: 2, through: "2026-03" });
+    expect((await revenueFor(a.zora, [a.zora.userId, a.anton.userId], "2026-12-02")).size).toBe(0);
+    expect((await revenueFor(b.lead, [a.zora.userId], "2026-12-02")).size).toBe(0);
+    expect((await revenueFor(gf, [a.lead.userId], "2026-12-02")).get(a.lead.userId)?.revenue).toBe(960);
+    // Mein Team zeigt die Zahl; die eigene Zeile der Leitung bleibt leer
+    const f = await teamFacts(a.lead, a.t.id, "2026-12-02");
+    expect(f.rows.find((r) => r.userId === a.zora.userId)?.revenue?.revenue).toBe(2200);
+    expect(f.rows.find((r) => r.userId === a.lead.userId)?.revenue).toBeNull();
+    // Tageslauf: frühere Monate einmalig nachladen, letzte Monate neu rechnen; Vorjahr zählt nicht
+    const calls: string[] = [];
+    const client = { activities: async (p: { from: string }) => { calls.push(p.from.slice(0, 7)); return p.from.startsWith("2026-01") ? [act(9, "2026-01-12", 10, 501, 100)] : []; } } as never;
+    await (await import("@/modules/timesheets/service")).saveTsSettings(a.s.workspaceId, (x) => ({ ...x, revenueMonths: [] }));
+    await syncRevenue(a.s.workspaceId, client, [act(10, "2026-12-01", 5, 502, 150), act(11, "2025-12-30", 8, 501, 100)], ["2026-10", "2026-11", "2026-12"], "2026-12-02");
+    expect(calls.sort()).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]);
+    calls.length = 0;
+    await syncRevenue(a.s.workspaceId, client, [act(10, "2026-12-01", 5, 502, 150)], ["2026-10", "2026-11", "2026-12"], "2026-12-02");
+    expect(calls).toEqual([]);
+    expect((await revenueFor(gf, [a.zora.userId], "2026-12-02")).get(a.zora.userId)).toMatchObject({ revenue: 1750, hours: 15, through: "2026-12" });
   });
 });

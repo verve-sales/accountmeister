@@ -27,7 +27,7 @@ describe("Etappe 33 (Use Case 5): Meine BDs – durch Kunden gehen, Entscheidung
     await expect(buildPortfolio(await actorFor("nina"))).rejects.toBeInstanceOf(ForbiddenError);
     await expect(buildPortfolio(david)).rejects.toBeInstanceOf(ForbiddenError);
     // Entscheidung → Vorgang beim BD, mit Kundenbezug, auf dessen Startliste
-    const w = await leaveDecision(petra, s.accountId, { text: `Verlängerung UX bis Freitag klären ${Date.now()}`, dueDate: "2026-12-01", priority: "HOCH" });
+    const w = await leaveDecision(petra, s.accountId, { text: `Verlängerung UX bis Freitag klären ${Date.now()}`, dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), priority: "HOCH" });
     expect(w.assigneeUserId).toBe(david.userId);
     expect(w.subjectType).toBe("KUNDE");
     expect(w.subjectId).toBe(s.accountId);

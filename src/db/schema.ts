@@ -2969,3 +2969,23 @@ export const userRateLevels = pgTable("user_rate_levels", {
   setBy: text("set_by").references(() => users.id),
   setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * e117: Geleisteter Netto-Umsatz je interner Person und Monat – abrechenbare Stunden laut Moco × Verkaufssatz.
+ * Sichtbar wie das Ratecard-Level: Teamleitung für ihr Team, Geschäftsführung für alle.
+ */
+export const userRevenueMonths = pgTable(
+  "user_revenue_months",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    hours: numeric("hours", { precision: 8, scale: 2, mode: "number" }).notNull().default(0),
+    revenue: numeric("revenue", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+    /** abrechenbare Stunden, für die kein Satz zu ermitteln war (nicht im Umsatz enthalten) */
+    unpricedHours: numeric("unpriced_hours", { precision: 8, scale: 2, mode: "number" }).notNull().default(0),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("user_revenue_months_uq").on(t.userId, t.month)],
+);

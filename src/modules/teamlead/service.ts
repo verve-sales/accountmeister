@@ -4,13 +4,14 @@ import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { currentPeriod } from "@/modules/engagements/service";
 import { levelsFor, type PersonLevel } from "@/modules/ratecard/service";
+import { revenueFor, type PersonRevenue } from "./revenue";
 import { monthBounds, previousMonth } from "@/modules/timesheets/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 
 /**
  * e94: Bereich für Teamleitungen (Linienführung). Teamleitungen tragen die disziplinarische Verantwortung für ihre
- * Teammitglieder und sehen Fakten zu ihnen – Einsätze, Timesheets, Ratecard-Level und VK-Satz. Keine Bewertungen,
- * keine Ranglisten, keine Umsätze, keine Inhalte aus Kunden (Notizen, Einschätzungen, Einkäufe). e114: Aufgaben,
+ * Teammitglieder und sehen Fakten zu ihnen – Einsätze, Timesheets, Ratecard-Level, VK-Satz und (e117) den geleisteten
+ * Netto-Umsatz des laufenden Geschäftsjahres. Keine Bewertungen, keine Ranglisten, keine Inhalte aus Kunden (Notizen, Einschätzungen, Einkäufe). e114: Aufgaben,
  * Wochenfragen und Aktivität sind aus Datenschutzgründen nicht mehr Teil der Übersicht.
  * Team und Leitung kommen aus Moco (Tagesabgleich); die Geschäftsführung sieht alle Teams.
  */
@@ -44,6 +45,8 @@ export type MemberFacts = {
   engagements: { id: string; accountName: string; title: string; status: string; end: string | null; vkDay: number | null }[];
   /** e114: Ratecard-Level – nur wenn der Akteur es sehen darf (nie das eigene; Teamleitungen nur die GF) */
   rate: { visible: boolean; level: PersonLevel | null };
+  /** e117: geleisteter Netto-Umsatz im laufenden Geschäftsjahr – gleiche Sichtbarkeit wie das Level */
+  revenue: PersonRevenue | null;
   nextEnd: string | null;
   freeSince: string | null;
   timesheets: { expected: number; uploaded: number; confirmed: number };
@@ -64,6 +67,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     ids.length ? db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.internalUserId, ids), ne(schema.engagements.status, "ABGEBROCHEN")) }) : [],
     levelsFor(actor, ids),
   ]);
+  const revenue = await revenueFor(actor, ids, today);
   const runningIds = engs.filter((e) => RUNNING.includes(e.status)).map((e) => e.id);
   const periods = runningIds.length ? await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, runningIds) }) : [];
   const vkDay = (engId: string): number | null => {
@@ -90,6 +94,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
       userId: u.id, name: u.displayName, lead: members.find((m) => m.userId === u.id)?.role === "LEITUNG",
       engagements: running.map((e) => ({ id: e.id, accountName: an.get(e.accountId) ?? "?", title: e.title, status: e.status, end: e.actualEnd ?? e.plannedEnd, vkDay: vkDay(e.id) })),
       rate: { visible: levels.has(u.id), level: levels.get(u.id) ?? null },
+      revenue: revenue.get(u.id) ?? null,
       nextEnd: running.map((e) => e.plannedEnd).filter((x): x is string => !!x).sort()[0] ?? null,
       freeSince: running.length ? null : ended.at(-1) ?? null,
       timesheets: { expected: pe.length, uploaded: ts.length, confirmed: ts.filter((t) => t.status === "BESTAETIGT").length },

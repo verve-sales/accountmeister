@@ -512,6 +512,13 @@
       "when": 1796137982726,
       "tag": "0072_ratecard",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796201343793,
+      "tag": "0073_user_revenue",
+      "breakpoints": true
     }
   ]
 }

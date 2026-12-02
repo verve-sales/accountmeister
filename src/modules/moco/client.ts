@@ -163,7 +163,7 @@ export interface MocoWriteClient {
  * X-IMPERSONATE-USER-ID; der API-Schlüssel braucht dafür Administrationsrechte in Moco). Gelöscht werden ausschließlich
  * Einträge, die der Accountmeister selbst angelegt hat (IDs stehen am Timesheet).
  */
-export type MocoActivity = { id: number; date: string; hours: number; description: string; billed: boolean; locked: boolean; projectId: number | null; taskId: number | null; userId: number | null };
+export type MocoActivity = { id: number; date: string; hours: number; description: string; billed: boolean; locked: boolean; projectId: number | null; taskId: number | null; userId: number | null; /** e117: abrechenbar und Stundensatz laut Moco (für den geleisteten Umsatz) */ billable?: boolean; hourlyRate?: number | null };
 export type MocoTask = { id: number; name: string; active: boolean; billable: boolean };
 /** e113: Rechnung in Moco (nur gelesen) – Projekt und Leistungszeitraum für den Abgleich mit den Timesheets */
 export type MocoInvoice = { id: number; identifier: string; title: string; date: string; status: string; projectId: number | null; servicePeriodFrom: string | null; servicePeriodTo: string | null; netTotal: number | null };
@@ -183,7 +183,7 @@ export type MocoFullClient = MocoClient & MocoWriteClient & MocoTimeClient;
 
 export function pickActivity(raw: Record<string, unknown>): MocoActivity {
   const o = (k: string) => (raw[k] && typeof raw[k] === "object" ? (raw[k] as Record<string, unknown>) : null);
-  return { id: Number(raw.id), date: String(raw.date ?? ""), hours: Number(raw.hours ?? 0), description: String(raw.description ?? ""), billed: raw.billed === true, locked: raw.locked === true, projectId: o("project") ? Number(o("project")!.id) : null, taskId: o("task") ? Number(o("task")!.id) : null, userId: o("user") ? Number(o("user")!.id) : null };
+  return { id: Number(raw.id), date: String(raw.date ?? ""), hours: Number(raw.hours ?? 0), description: String(raw.description ?? ""), billed: raw.billed === true, locked: raw.locked === true, projectId: o("project") ? Number(o("project")!.id) : null, taskId: o("task") ? Number(o("task")!.id) : null, userId: o("user") ? Number(o("user")!.id) : null, billable: raw.billable !== false, hourlyRate: raw.hourly_rate == null ? null : Number(raw.hourly_rate) };
 }
 
 function pickContact(raw: Record<string, unknown>): MocoContact {

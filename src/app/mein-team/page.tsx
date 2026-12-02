@@ -47,7 +47,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           </nav>
         )}
       </div>
-      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard und VK-Satz. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz und geleisteter Umsatz im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
 
       <KpiRow>
         <KpiTile value={f.summary.members} label="Teammitglieder" />
@@ -66,6 +66,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
               <th title={`Abrechnungsmonat ${monthLabel(f.month)}`}>Timesheets {monthLabel(f.month)}</th>
               <th title="Ratecard-Level und Ratecard-Tagessatz. Die eigene Ratecard und die anderer Teamleitungen pflegt die Geschäftsführung.">Ratecard</th>
               <th title="Verkaufs-Tagessatz der laufenden Einsätze (aktuelle Konditionen)">VK-Satz</th>
+              <th style={{ textAlign: "right" }} title="Geleisteter Netto-Umsatz im laufenden Geschäftsjahr: abrechenbare Stunden laut Moco × Verkaufssatz des jeweiligen Projekts. Näherung – maßgeblich sind die Rechnungen.">Umsatz {f.today.slice(0, 4)} (netto)</th>
             </tr>
           </thead>
           <tbody>
@@ -98,11 +99,16 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                 <td style={{ whiteSpace: "nowrap" }}>{r.engagements.length === 0 ? <span className="muted">–</span> : (
                   <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}>{e.vkDay != null ? eur(e.vkDay) : <span className="muted">offen</span>}{r.engagements.length > 1 ? <span className="muted text-xs"> · {e.accountName}</span> : null}</li>)}</ul>
                 )}</td>
+                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  {!r.revenue ? <span className="muted text-xs">{r.lead ? "sieht die GF" : "–"}</span> : r.revenue.hours === 0 ? <span className="muted">–</span> : (
+                    <>ca. {eur(r.revenue.revenue)}<div className="muted text-xs">{Math.round(r.revenue.hours).toLocaleString("de-DE")} Std.{r.revenue.unpricedHours > 0 ? ` · ${Math.round(r.revenue.unpricedHours)} Std. ohne Satz` : ""}</div></>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table></div>
-        <p className="muted text-xs mt-2">Stand {fmtDate(f.today)}. Sortiert nach Name. Ratecard und VK stehen nebeneinander, ohne Wertung. {card ? <Link href="/ratecard" className="link">Zur Ratecard</Link> : null} Einkäufe, Notizen und Einschätzungen bleiben bei den Rechten je Kunde.</p>
+        <p className="muted text-xs mt-2">Stand {fmtDate(f.today)}. Sortiert nach Name. Ratecard und VK stehen nebeneinander, ohne Wertung. Umsatz = abrechenbare Stunden laut Moco × Verkaufssatz des jeweiligen Projekts (netto, ca.; täglich aktualisiert). {card ? <Link href="/ratecard" className="link">Zur Ratecard</Link> : null} Einkäufe, Notizen und Einschätzungen bleiben bei den Rechten je Kunde.</p>
       </section>
     </div>
   );
