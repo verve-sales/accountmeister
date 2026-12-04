@@ -2081,6 +2081,15 @@ export async function mocoSyncNowAction(fd: FormData) {
   }, "Abgleich gelaufen.");
 }
 
+export async function linkOfferToOrderAction(fd: FormData) {
+  const id = String(fd.get("caseId") ?? "");
+  return run(`/auftragseingang/${id}`, async (actor) => {
+    const { linkOfferToOrder } = await import("@/modules/o2o/service");
+    const row = await linkOfferToOrder(actor, id, String(fd.get("orderCaseId") ?? ""));
+    throw new PendingInfo(`Angebot der Bestellung ${row.orderNumber ?? row.number} zugeordnet – es ist nicht mehr offen, die Chance ist erledigt.`, `/auftragseingang/${row.id}`);
+  }, "");
+}
+
 export async function mocoAdoptRateAction(fd: FormData) {
   return run("/moco#saetze", async (actor) => {
     const { runRateCheck } = await import("@/modules/moco/sync");

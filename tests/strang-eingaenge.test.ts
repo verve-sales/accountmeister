@@ -60,3 +60,55 @@ describe("e106 Eingänge schreiben in den Strang", () => {
     }
   });
 });
+
+describe("e127 Bestellung zu offenem Angebot, die einen laufenden Einsatz fortsetzt", () => {
+  const iso = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  const de = (s: string) => s.split("-").reverse().join(".");
+  async function running(ops: Actor, accountId: string, name: string) {
+    const d = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. LA-${uniq()}\nBerater: ${name}\nZeitraum: 01.07.2026 bis ${de(iso(20))}\nTagessatz: 900 €`));
+    const c = await confirmCase(ops, d.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: accountId, personKind: "FREELANCER", ...(d.freelancerId ? { freelancerId: d.freelancerId } : { personNewName: name }), role: "Berater", startDate: "2026-07-01", endDate: iso(20), dailyRate: "900", orderNumber: `LA-${uniq()}` });
+    const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId!) }))!;
+    return { e, fl: e.freelancerId! };
+  }
+  const offer = async (ops: Actor, accountId: string, fl: string, name: string) => {
+    const d = await uploadForCase(ops, file(`an-${uniq()}.txt`, `Angebot Nr. AN-${uniq()}\nBerater: ${name}\nZeitraum: ${de(iso(21))} bis ${de(iso(380))}\nTagessatz: 950 €`));
+    return confirmCase(ops, d.id, { kind: "ANGEBOT", channel: "DIREKT", partnerAccountId: accountId, personKind: "FREELANCER", freelancerId: fl, role: "Berater Folgejahr", startDate: iso(21), endDate: iso(380), dailyRate: "950", offerNumber: `AN-${uniq()}`, matchCaseId: "" });
+  };
+
+  it("Angebot zugeordnet UND als Verlängerung gebucht → das Angebot ist erledigt, kein zweiter Vorgang, Chance geschlossen", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Ralf Folge ${uniq().replace(/\d/g, "x")}`;
+    const { e, fl } = await running(ops, s.accountId, name);
+    const o = await offer(ops, s.accountId, fl, name);
+    expect(o.status).toBe("ANGEBOT_VERSENDET");
+    const po = `FO-${uniq()}`;
+    const d = await uploadForCase(ops, file(`po-${uniq()}.txt`, `Bestellung Nr. ${po}\nBerater: ${name}\nZeitraum: ${de(iso(21))} bis ${de(iso(380))}\nTagessatz: 950 €`));
+    // gleiche Bestellnummer wie am Einsatz gibt es nicht → damit es eine Verlängerung bleibt, hat der Einsatz hier keine
+    await db.update(schema.engagements).set({ orderReference: null }).where(eq(schema.engagements.id, e.id));
+    const row = await confirmCase(ops, d.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", freelancerId: fl, role: "Berater Folgejahr", startDate: iso(21), endDate: iso(380), dailyRate: "950", orderNumber: po, matchCaseId: o.id, renewalEngagementId: e.id, deviationsOk: "on" });
+    expect(row.id).toBe(o.id);
+    expect([row.status, row.engagementId, row.orderNumber]).toEqual(["BEAUFTRAGT", e.id, po]);
+    expect(await db.query.orderCases.findFirst({ where: eq(schema.orderCases.id, d.id) })).toBeUndefined();
+    const open = await db.query.orderCases.findMany({ where: eq(schema.orderCases.freelancerId, fl) });
+    expect(open.filter((c) => c.status === "ANGEBOT_VERSENDET")).toEqual([]);
+    expect((await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, o.opportunityId!) }))?.status).toBe("BEENDET");
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, e.id) }))?.plannedEnd).toBe(iso(380));
+  });
+
+  it("Altfall: offenes Angebot nachträglich der erfassten Bestellung zuordnen", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const name = `Rita Alt ${uniq().replace(/\d/g, "x")}`;
+    const { e, fl } = await running(ops, s.accountId, name);
+    const o = await offer(ops, s.accountId, fl, name);
+    const { linkOfferToOrder, orderCandidatesForOffer } = await import("@/modules/o2o/service");
+    const cand = await orderCandidatesForOffer(ops, o.id);
+    expect(cand).toHaveLength(1);
+    const row = await linkOfferToOrder(ops, o.id, cand[0]!.id);
+    expect(row.offerNumber).toBe(o.offerNumber);
+    expect(row.engagementId).toBe(e.id);
+    expect(await db.query.orderCases.findFirst({ where: eq(schema.orderCases.id, o.id) })).toBeUndefined();
+    expect((await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, o.opportunityId!) }))?.status).toBe("BEENDET");
+  });
+});

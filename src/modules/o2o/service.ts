@@ -841,6 +841,78 @@ async function confirmOffer(actor: Actor, draft: CaseRow, common: Common, i: Con
   return row;
 }
 
+/** e127: Bestellungen derselben Person, zu denen ein offenes Angebot nachträglich gehören kann. */
+export async function orderCandidatesForOffer(actor: Actor, offerCaseId: string): Promise<{ id: string; label: string }[]> {
+  const o = await requireCase(actor, offerCaseId);
+  if (o.status !== "ANGEBOT_VERSENDET" || (!o.freelancerId && !o.internalUserId)) return [];
+  // über die Einsätze der Person – am Vorgang selbst steht die Person nicht immer (z. B. neu eingetippter Name)
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), o.freelancerId ? eq(schema.engagements.freelancerId, o.freelancerId) : eq(schema.engagements.internalUserId, o.internalUserId!)), columns: { id: true } });
+  const all = await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, actor.workspaceId), eq(schema.orderCases.status, "BEAUFTRAGT")) });
+  const rows = all.filter((c) => (c.engagementId && engs.some((e) => e.id === c.engagementId)) || (o.freelancerId ? c.freelancerId === o.freelancerId : c.internalUserId === o.internalUserId));
+  return rows.sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? "")).map((c) => ({ id: c.id, label: `${c.number} · Bestellung ${c.orderNumber ?? "ohne Nummer"}${c.startDate ? ` · ${c.startDate.split("-").reverse().join(".")}–${(c.endDate ?? "").split("-").reverse().join(".")}` : ""}` }));
+}
+
+/**
+ * e127: Ein offenes Angebot nachträglich einer schon erfassten Bestellung zuordnen (Altfälle: die Bestellung wurde als
+ * Verlängerung gebucht und das Angebot blieb offen). Unterlagen und Angebotsnummer gehen an die Bestellung, das Angebot
+ * gilt als angenommen, die dafür angelegte Chance ist erledigt, der Angebotsvorgang entfällt.
+ */
+export async function linkOfferToOrder(actor: Actor, offerCaseId: string, orderCaseId: string): Promise<CaseRow> {
+  await requireIntake(actor);
+  const offer = await requireCase(actor, offerCaseId);
+  const order = await requireCase(actor, orderCaseId);
+  if (offer.status !== "ANGEBOT_VERSENDET") throw new TransitionError("Dieser Vorgang hat kein offenes Angebot.");
+  if (order.status !== "BEAUFTRAGT" || !order.engagementId) throw new TransitionError("Der gewählte Vorgang ist keine bestätigte Bestellung mit Einsatz.");
+  const eng = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, order.engagementId) }))!;
+  if ((offer.freelancerId ?? offer.internalUserId) !== (eng.freelancerId ?? eng.internalUserId)) throw new ValidationError("Angebot und Bestellung gehören zu verschiedenen Personen.");
+  await db.update(schema.orderCaseDocuments).set({ caseId: order.id }).where(eq(schema.orderCaseDocuments.caseId, offer.id));
+  const numbers = [...new Set([order.offerNumber, offer.offerNumber].filter((x): x is string => !!x))].join(", ") || null;
+  const [row] = await db.update(schema.orderCases).set({ offerNumber: numbers, updatedAt: new Date() }).where(eq(schema.orderCases.id, order.id)).returning();
+  // der Angebotsvorgang wird wie der Entwurf in absorbOffer behandelt: er geht in der Bestellung auf
+  await absorbOffer(actor, offer, { ...offer, id: order.id, opportunityId: offer.opportunityId, offerId: offer.offerId }, eng.id, eng.opportunityId, order.orderNumber ?? order.number);
+  await recordAudit(db, actor, "order_case.offer_linked", "ORDER_CASE", order.id, { angebot: offer.number, angebotsnummer: offer.offerNumber, einsatz: eng.id });
+  return row!;
+}
+
+/** e127: vor dem Umschreiben auf den Angebotsvorgang die Bestellnummer am Entwurf leeren (eindeutiger Schlüssel). */
+async function beforeAbsorb(draft: CaseRow, base: CaseRow | null) {
+  if (base) await db.update(schema.orderCases).set({ orderNumber: null }).where(eq(schema.orderCases.id, draft.id));
+}
+
+/**
+ * e127: Bestellung zu einem offenen Angebot, die einen laufenden Einsatz fortsetzt. Der Angebotsvorgang ist jetzt die
+ * Bestellung; Unterlagen des Entwurfs ziehen um, der Entwurf entfällt. Die Chance, die für das Angebot angelegt wurde,
+ * ist damit erledigt (sie ging im laufenden Einsatz auf) – samt Angebot und Moco-Lead („gewonnen“).
+ */
+async function absorbOffer(actor: Actor, draft: CaseRow, base: CaseRow | null, engagementId: string, engagementOppId: string | null, orderLabel: string) {
+  if (!base) return;
+  await db.update(schema.orderCaseDocuments).set({ caseId: base.id }).where(eq(schema.orderCaseDocuments.caseId, draft.id));
+  await db.delete(schema.orderCases).where(eq(schema.orderCases.id, draft.id));
+  const offerDocs = await db.query.orderCaseDocuments.findMany({ where: and(eq(schema.orderCaseDocuments.caseId, base.id), eq(schema.orderCaseDocuments.kind, "ANGEBOT")) });
+  for (const d of offerDocs) await db.insert(schema.engagementDocuments).values({ engagementId, documentId: d.documentId }).onConflictDoNothing();
+  if (base.offerId) await db.update(schema.offers).set({ status: "AKZEPTIERT", statusReason: `Bestellung ${orderLabel}`, updatedAt: new Date() }).where(eq(schema.offers.id, base.offerId));
+  if (base.opportunityId && base.opportunityId !== engagementOppId) {
+    const opp = await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, base.opportunityId) });
+    // nur schließen, wenn an der Chance sonst nichts hängt (kein eigener Einsatz, kein anderer offener Vorgang)
+    const [eng, other] = await Promise.all([
+      db.query.engagements.findFirst({ where: eq(schema.engagements.opportunityId, base.opportunityId), columns: { id: true } }),
+      db.query.orderCases.findFirst({ where: and(eq(schema.orderCases.opportunityId, base.opportunityId), eq(schema.orderCases.status, "ANGEBOT_VERSENDET")), columns: { id: true } }),
+    ]);
+    if (opp && !eng && !other && opp.status !== "BEENDET") {
+      await db.update(schema.opportunities).set({ status: "BEENDET", updatedAt: new Date() }).where(eq(schema.opportunities.id, opp.id));
+      await recordAudit(db, actor, "opportunity.closed", "OPPORTUNITY", opp.id, { grund: `Beauftragt als Fortsetzung des laufenden Einsatzes (Bestellung ${orderLabel})`, einsatz: engagementId });
+      if (opp.mocoDealId) {
+        try {
+          const { mocoWriteOn } = await import("./moco");
+          if (mocoWriteOn()) await (await import("@/modules/moco/client")).getMocoClient().updateDeal(opp.mocoDealId, { status: "won" });
+        } catch (e) {
+          console.error("Moco-Lead auf gewonnen", (e as Error).message);
+        }
+      }
+    }
+  }
+}
+
 async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: ConfirmInput): Promise<CaseRow> {
   const base = i.matchCaseId ? await requireCase(actor, i.matchCaseId) : null;
   if (base && base.status !== "ANGEBOT_VERSENDET") throw new TransitionError("Der gewählte Vorgang hat kein offenes Angebot.");
@@ -868,11 +940,17 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
       if (common.channel === "VERMITTLER" && !common.endCustomerAccountId) common.endCustomerAccountId = cur.accountId;
       return confirmOrder(actor, draft, common, { ...i, renewalEngagementId: "", parallelOk: "on" });
     }
+    // e127: Die Bestellung gehört zu einem offenen Angebot → der Angebotsvorgang wird zur Bestellung (kein zweiter
+    // Vorgang, das Angebot bleibt nicht offen stehen) – auch wenn sie einen laufenden Einsatz verlängert
+    const caseId = base?.id ?? draft.id;
     if (curEnd && common.endDate <= curEnd) {
       await db.update(schema.engagements).set({ ...(common.orderNumber ? { orderReference: common.orderNumber } : {}), updatedAt: new Date() }).where(eq(schema.engagements.id, cur.id));
       // e122: der Accountmeister führt die Konditionen – der Tagessatz der Bestellung gilt ab ihrem Start
       await conditionsFromOrder(actor, cur.id, common, draft.number);
-      let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
+      await beforeAbsorb(draft, base);
+      await beforeAbsorb(draft, base);
+    let [row] = await db.update(schema.orderCases).set({ ...common, parsed: draft.parsed, isRenewal: true, engagementId: cur.id, opportunityId: cur.opportunityId, orderId: cur.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? cur.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, caseId)).returning();
+      await absorbOffer(actor, draft, base, cur.id, cur.opportunityId, common.orderNumber ?? draft.number);
       const file = await attachFile(actor, row!, "BESTELLUNG", cur.accountId, cur.setupId, cur.id, `Bestellung ${row!.orderNumber ?? row!.number}`);
       row = await refreshSystems(row!, file?.sharepoint);
       // e108: Ende steht in Moco schon – nur die neue Bestellnummer am Moco-Projekt nachtragen
@@ -896,7 +974,9 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     await startRenewal(actor, i.renewalEngagementId, { newEnd: common.endDate, vk: common.dailyRate ?? "", rateUnit: "TAG", orderReference: common.orderNumber ?? "", offerNumber: common.offerNumber ?? "", note: `Bestellung ${draft.number}` }, { direct: true });
     const dec = await decideRenewal(actor, i.renewalEngagementId, { decision: "BESTAETIGEN", orderReference: common.orderNumber ?? "" });
     const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, i.renewalEngagementId) }))!;
-    let [row] = await db.update(schema.orderCases).set({ ...common, isRenewal: true, engagementId: e.id, opportunityId: e.opportunityId, orderId: e.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? e.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, draft.id)).returning();
+    await beforeAbsorb(draft, base);
+    let [row] = await db.update(schema.orderCases).set({ ...common, parsed: draft.parsed, isRenewal: true, engagementId: e.id, opportunityId: e.opportunityId, orderId: e.orderId, endCustomerAccountId: common.channel === "VERMITTLER" ? e.accountId : null, status: "BEAUFTRAGT", updatedAt: new Date() }).where(eq(schema.orderCases.id, caseId)).returning();
+    await absorbOffer(actor, draft, base, e.id, e.opportunityId, common.orderNumber ?? draft.number);
     const file = await attachFile(actor, row!, "BESTELLUNG", e.accountId, e.setupId, e.id, `Bestellung Verlängerung ${row!.orderNumber ?? row!.number}`);
     row = await refreshSystems(row!, file?.sharepoint);
     // e108: was die Verlängerung in Moco tatsächlich geschrieben hat, steht am Vorgang (statt „Plan/Probelauf“)

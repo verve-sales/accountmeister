@@ -9,7 +9,7 @@ import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviatio
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
 import { isoDe } from "@/lib/labels";
-import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, linkOfferToOrderAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
 import { PendingButton } from "@/components/PendingButton";
 import { systemStates } from "../SystemDots";
 
@@ -43,6 +43,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const mocoState = (sys as { moco?: { mode?: string; results?: { key: string; title: string; state: string; detail: string }[]; projectUrl?: string | null } }).moco;
   const kind = p?.kind?.value ?? (c.orderNumber ? "BESTELLUNG" : "ANGEBOT");
   // e74: Sammelbestellung – offene Angebote zur Auswahl je Position
+  const orderCandidates = c.status === "ANGEBOT_VERSENDET" ? await (await import("@/modules/o2o/service")).orderCandidatesForOffer(actor, c.id).catch(() => []) : [];
   const positions = draft ? await (await import("@/modules/o2o/service")).ensurePositions(actor, c) : [];
   const openOffers = positions.length >= 2 ? (await db.query.orderCases.findMany({ where: eq(schema.orderCases.status, "ANGEBOT_VERSENDET") })).filter((o) => o.workspaceId === actor.workspaceId) : [];
   const offerLabel = (o: (typeof openOffers)[number]) => `${o.number} · ${[o.role, o.personName].filter(Boolean).join(" – ")}${o.dailyRate ? ` · ${Number(o.dailyRate)} €` : ""}${o.startDate ? ` · ${isoDe(o.startDate)}–${o.endDate ? isoDe(o.endDate) : "?"}` : ""}${o.days ? ` · ${o.days} T.` : ""}${o.offerNumber ? ` · ${o.offerNumber}` : ""}`;
@@ -284,6 +285,18 @@ export default async function CasePage({ params, searchParams }: { params: Promi
                 <ul className="text-sm space-y-1">
                   {c.documents.map((d) => <li key={d.id}><span className="chip" style={{ marginRight: 6 }}>{d.kind === "BESTELLUNG" ? "Bestellung" : "Angebot"}</span>{d.fileId ? <a href={`/api/dokumente/${d.fileId}`}>{d.fileName ?? d.title}</a> : d.title}{d.link && <> · <a href={d.link} target="_blank" rel="noreferrer">in SharePoint</a></>}</li>)}
                 </ul>
+              )}
+              {c.status === "ANGEBOT_VERSENDET" && orderCandidates.length > 0 && (
+                <form action={linkOfferToOrderAction} className="flex flex-wrap gap-2 items-end mt-3" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                  <input type="hidden" name="caseId" value={c.id} />
+                  <div className="grow"><label className="label" htmlFor="lo-order">Schon bestellt? Dieses Angebot gehört zu einer erfassten Bestellung</label>
+                    <select id="lo-order" name="orderCaseId" className="input" required defaultValue="">
+                      <option value="" disabled>Bestellung wählen …</option>
+                      {orderCandidates.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    </select>
+                  </div>
+                  <PendingButton busy="Ordne zu …" className="btn btn-secondary btn-small">Zuordnen</PendingButton>
+                </form>
               )}
               {c.status === "ANGEBOT_VERSENDET" && (
                 <form action={uploadOrderCaseAction} encType="multipart/form-data" className="flex flex-wrap gap-2 items-end mt-3">
