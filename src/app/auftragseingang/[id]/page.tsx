@@ -9,7 +9,7 @@ import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviatio
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
 import { isoDe } from "@/lib/labels";
-import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, linkOfferToOrderAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, linkOfferToOrderAction, addOrderPositionAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
 import { PendingButton } from "@/components/PendingButton";
 import { systemStates } from "../SystemDots";
 
@@ -44,6 +44,12 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const kind = p?.kind?.value ?? (c.orderNumber ? "BESTELLUNG" : "ANGEBOT");
   // e74: Sammelbestellung – offene Angebote zur Auswahl je Position
   const orderCandidates = c.status === "ANGEBOT_VERSENDET" ? await (await import("@/modules/o2o/service")).orderCandidatesForOffer(actor, c.id).catch(() => []) : [];
+  // e128: bestätigte Bestellung mit noch nicht übernommenen Positionen
+  const o2o = await import("@/modules/o2o/service");
+  const restPositions = c.status === "BEAUFTRAGT" ? await o2o.remainingPositions(actor, c).catch(() => []) : [];
+  const restEngagements = restPositions.length ? await o2o.engagementChoicesForCase(actor, c).catch(() => []) : [];
+  const restOffers = restPositions.length ? (await db.query.orderCases.findMany({ where: eq(schema.orderCases.status, "ANGEBOT_VERSENDET") })).filter((o) => o.workspaceId === actor.workspaceId) : [];
+  const engNoProject = c.isRenewal && c.engagementId ? !(await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId), columns: { mocoProjectId: true } }))?.mocoProjectId : false;
   const positions = draft ? await (await import("@/modules/o2o/service")).ensurePositions(actor, c) : [];
   const openOffers = positions.length >= 2 ? (await db.query.orderCases.findMany({ where: eq(schema.orderCases.status, "ANGEBOT_VERSENDET") })).filter((o) => o.workspaceId === actor.workspaceId) : [];
   const offerLabel = (o: (typeof openOffers)[number]) => `${o.number} · ${[o.role, o.personName].filter(Boolean).join(" – ")}${o.dailyRate ? ` · ${Number(o.dailyRate)} €` : ""}${o.startDate ? ` · ${isoDe(o.startDate)}–${o.endDate ? isoDe(o.endDate) : "?"}` : ""}${o.days ? ` · ${o.days} T.` : ""}${o.offerNumber ? ` · ${o.offerNumber}` : ""}`;
@@ -341,7 +347,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
                   <PendingButton busy="Lege an …" className="btn btn-secondary btn-small">Als eigenen Abschnitt anlegen (neues Moco-Projekt)</PendingButton>
                 </form>
               )}
-              {mocoOn && mayWriteMoco && !c.isRenewal && ((c.status === "BEAUFTRAGT" && mocoState?.mode !== "GESCHRIEBEN") || (c.status === "ANGEBOT_VERSENDET" && mocoState?.mode !== "LEAD")) && (
+              {mocoOn && mayWriteMoco && (!c.isRenewal || engNoProject) && ((c.status === "BEAUFTRAGT" && mocoState?.mode !== "GESCHRIEBEN") || (c.status === "ANGEBOT_VERSENDET" && mocoState?.mode !== "LEAD")) && (
                 <form action={writeCaseToMocoAction} className="mt-3 space-y-2">
                   <input type="hidden" name="caseId" value={c.id} />
                   <label className="text-sm flex items-center gap-2"><input type="checkbox" name="createCustomer" /> Kunde in Moco neu anlegen, falls es ihn dort nicht gibt</label>
@@ -351,6 +357,22 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               )}
             </section>
           </div>
+
+          {restPositions.length > 0 && (
+            <section className="card space-y-2" id="positionen">
+              <h2 className="font-semibold">Weitere Positionen dieser Bestellung ({restPositions.length})</h2>
+              <p className="muted text-sm">Diese Positionen der Bestellung {c.orderNumber} sind noch nicht übernommen. Je Position entweder das offene Angebot wählen oder – wenn es kein Angebot gab – den bestehenden Einsatz; Laufzeit und Tagessatz der Position gelten dann dort, die Bestellung wird am Einsatz abgelegt.</p>
+              {restPositions.map((pp) => (
+                <form key={pp.no} action={addOrderPositionAction} className="flex flex-wrap items-end gap-2 text-sm" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                  <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="pos" value={pp.no} />
+                  <div style={{ minWidth: 220 }}><strong>Position {pp.no}</strong>{pp.label ? <span className="muted"> · {pp.label}</span> : null}<div className="muted text-xs">{pp.start ? `${isoDe(pp.start)}–${pp.end ? isoDe(pp.end) : "?"} · ` : ""}{pp.days} Tage · {pp.rate.toLocaleString("de-DE")} €</div></div>
+                  <div><label className="label" htmlFor={`rp-o-${pp.no}`}>Angebot</label><select id={`rp-o-${pp.no}`} name="offerId" className="input" defaultValue=""><option value="">– keins –</option>{restOffers.map((o) => <option key={o.id} value={o.id}>{o.number} · {[o.role, o.personName].filter(Boolean).join(" – ").slice(0, 70)}</option>)}</select></div>
+                  <div><label className="label" htmlFor={`rp-e-${pp.no}`}>oder bestehender Einsatz</label><select id={`rp-e-${pp.no}`} name="engagementId" className="input" defaultValue=""><option value="">– keiner –</option>{restEngagements.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select></div>
+                  <PendingButton busy="Übernehme …" className="btn btn-small">Übernehmen</PendingButton>
+                </form>
+              ))}
+            </section>
+          )}
 
           {c.channel === "VERMITTLER" && !c.endCustomerAccountId && !c.isRenewal && ["ANGEBOT_VERSENDET", "BEAUFTRAGT"].includes(c.status) && choices && (
             <section className="card">

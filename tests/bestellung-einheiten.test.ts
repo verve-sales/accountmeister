@@ -156,3 +156,51 @@ describe("e111 Sammelbestellung: zwei Angebote derselben Person", () => {
     expect(new Set(rows.map((r) => r.engagementId)).size).toBe(2);
   });
 });
+
+describe("e128 Weitere Position einer bestätigten Bestellung", () => {
+  it("zweite Position nachträglich einem bestehenden Einsatz ohne Angebot zuordnen; dieselbe Datei öffnet den Vorgang", async () => {
+    const { loadActor } = await import("@/modules/identity/actor");
+    const { assignRole } = await import("@/modules/governance/service");
+    const { createAccount } = await import("@/modules/accounts/service");
+    const { confirmCase, confirmCollection, uploadForCase, remainingPositions, addOrderPosition, engagementChoicesForCase } = await import("@/modules/o2o/service");
+    const file = (name: string, text: string) => {
+      const buf = Buffer.from(text, "utf8");
+      return { name, type: "text/plain", size: buf.length, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
+    };
+    const s = await ensureSeed();
+    const [u] = await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `ops-pos-${uniq()}@verve.example`, displayName: "Pia Position (Sales Operations, fiktiv)" }).returning();
+    await assignRole(await actorFor("admin"), { userId: u!.id, role: "SALES_OPS" });
+    const ops = (await loadActor(u!.id))!;
+    const david = await actorFor("david");
+    const acc = await createAccount(david, { name: `Versicherung Position ${uniq()} (fiktiv)`, orgType: "SONSTIGE", responsibleBdUserId: david.userId });
+    const letters = () => uniq().replace(/\d/g, "x");
+    // Person A mit Angebot, Person B mit geplantem Einsatz ohne Angebot (Altbestand)
+    const [fa] = await db.insert(schema.freelancers).values({ workspaceId: s.workspaceId, createdBy: david.userId, displayName: `Anja Angebot ${letters()}` }).returning();
+    const od = await uploadForCase(ops, file(`an-${uniq()}.txt`, `Angebot Nr. PA-${uniq()}\nZeitraum: 01.01.2027 bis 31.12.2027`));
+    const offer = await confirmCase(ops, od.id, { kind: "ANGEBOT", channel: "DIREKT", partnerAccountId: acc.id, personKind: "FREELANCER", freelancerId: fa!.id, role: "Business Analyst (System Fiktiva)", startDate: "2027-01-01", endDate: "2027-12-31", dailyRate: "1260", days: "120", offerNumber: `PA-${uniq()}` });
+    const nameB = `Bodo Bestand ${letters()}`;
+    const bd = await uploadForCase(ops, file(`alt-${uniq()}.txt`, `Bestellung Nr. ALT-${uniq()}\nBerater: ${nameB}\nZeitraum: 01.01.2027 bis 31.12.2027\nTagessatz: 1000 €`));
+    const bCase = await confirmCase(ops, bd.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: acc.id, personKind: "FREELANCER", personNewName: nameB, role: "Product Owner", startDate: "2027-01-01", endDate: "2027-12-31", dailyRate: "1000" });
+    const engB = bCase.engagementId!;
+    await db.update(schema.engagements).set({ orderReference: null }).where(eq(schema.engagements.id, engB));
+    // Sammelbestellung: nur Position 1 dem Angebot zugeordnet
+    const po = `49${Date.now().toString().slice(-8)}`;
+    const text = `Bestellung\nPO ${po}\n${PO}`;
+    const d = await uploadForCase(ops, file(`po-${po}.txt`, text));
+    await db.update(schema.orderCases).set({ partnerAccountId: acc.id, orderNumber: po }).where(eq(schema.orderCases.id, d.id));
+    const [first] = await confirmCollection(ops, d.id, { orderNumber: po, pos_1: offer.id });
+    expect(first!.status).toBe("BEAUFTRAGT");
+    const rest = await remainingPositions(ops, first!);
+    expect(rest.map((p) => p.no)).toEqual([2]);
+    // dieselbe Datei noch einmal → der Vorgang wird geöffnet, keine Ablehnung
+    expect((await uploadForCase(ops, file(`po-${po}.txt`, text))).id).toBe(first!.id);
+    expect((await engagementChoicesForCase(ops, first!)).some((e) => e.id === engB)).toBe(true);
+    await expect(addOrderPosition(ops, first!.id, { pos: "2" })).rejects.toThrow(/entweder/);
+    const row = await addOrderPosition(ops, first!.id, { pos: "2", engagementId: engB });
+    expect([row.status, row.engagementId, row.orderNumber, row.orderPosition, Number(row.dailyRate)]).toEqual(["BEAUFTRAGT", engB, po, 2, 1260]);
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, engB) }))?.orderReference).toBe(po);
+    expect(await remainingPositions(ops, first!)).toEqual([]);
+    // jetzt ist alles übernommen → dieselbe Datei wird wieder abgelehnt
+    await expect(uploadForCase(ops, file(`po-${po}.txt`, text))).rejects.toThrow(/bereits als/);
+  });
+});

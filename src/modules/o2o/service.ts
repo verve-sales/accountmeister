@@ -238,6 +238,8 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
       // e74: eigener offener Entwurf derselben Datei → neu lesen (z. B. nach einem Update der Erkennung), alten Entwurf verwerfen
       if (hit?.status === "ENTWURF" && hit.createdBy === actor.userId) await db.delete(schema.orderCases).where(eq(schema.orderCases.id, hit.id));
       else if (hit?.status === "ENTWURF") return hit;
+      // e128: bestätigte Sammelbestellung mit noch offenen Positionen → den Vorgang öffnen statt abzulehnen
+      else if (hit && hit.status === "BEAUFTRAGT" && (await remainingPositions(actor, hit)).length) return hit;
       else if (hit) throw new ConflictError(`Diese Datei ist bereits als ${hit.number} erfasst.`);
     }
   }
@@ -839,6 +841,69 @@ async function confirmOffer(actor: Actor, draft: CaseRow, common: Common, i: Con
   row = await refreshSystems(row!, file?.sharepoint);
   await recordAudit(db, actor, "order_case.offer_confirmed", "ORDER_CASE", row.id, { chance: opportunityId, neueFassung: !!base });
   return row;
+}
+
+/**
+ * e128: Positionen einer bestätigten Bestellung, die noch nicht als eigener Vorgang erfasst sind (Sammelbestellung, bei
+ * der zunächst nur ein Teil übernommen wurde – oder die als einzelne Bestellung gebucht wurde).
+ */
+export async function remainingPositions(actor: Actor, c: CaseRow): Promise<PositionMatch[]> {
+  const sug = (c.parsed ?? {}) as Partial<Suggestion>;
+  const pos = sug.positions ?? [];
+  if (c.status !== "BEAUFTRAGT" || pos.length < 2 || !c.orderNumber) return [];
+  const done = await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, actor.workspaceId), eq(schema.orderCases.orderNumber, c.orderNumber), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { orderPosition: true } });
+  const taken = new Set(done.map((d) => d.orderPosition));
+  return pos.filter((p) => !taken.has(p.no));
+}
+
+/** e128: laufende und geplante Einsätze beim Kunden der Bestellung (und im selben Konzern) – für Positionen ohne Angebot. */
+export async function engagementChoicesForCase(actor: Actor, c: CaseRow): Promise<{ id: string; label: string }[]> {
+  const base = [c.partnerAccountId, c.endCustomerAccountId].filter((x): x is string => !!x);
+  if (!base.length) return [];
+  const accs = await db.query.accounts.findMany({ where: eq(schema.accounts.workspaceId, actor.workspaceId), columns: { id: true, name: true, parentAccountId: true } });
+  const { groupRoot } = await import("@/modules/strands/service");
+  const parent = new Map(accs.map((a) => [a.id, a.parentAccountId]));
+  const roots = new Set(base.map((b) => groupRoot(parent, b)));
+  const ids = accs.filter((a) => roots.has(groupRoot(parent, a.id))).map((a) => a.id);
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])) });
+  const [fls, us] = await Promise.all([
+    db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, engs.map((e) => e.freelancerId).filter((x): x is string => !!x).concat("-")), columns: { id: true, displayName: true } }),
+    db.query.users.findMany({ where: inArray(schema.users.id, engs.map((e) => e.internalUserId).filter((x): x is string => !!x).concat("-")), columns: { id: true, displayName: true } }),
+  ]);
+  const de = (d: string | null) => (d ? d.split("-").reverse().join(".") : "?");
+  return engs
+    .map((e) => ({ id: e.id, label: `${(e.freelancerId ? fls.find((f) => f.id === e.freelancerId)?.displayName : us.find((u) => u.id === e.internalUserId)?.displayName) ?? "?"} · ${accs.find((a) => a.id === e.accountId)?.name ?? ""} · ${de(e.actualStart ?? e.plannedStart)}–${de(e.actualEnd ?? e.plannedEnd)}` }))
+    .sort((a, b) => a.label.localeCompare(b.label, "de"));
+}
+
+/**
+ * e128: Eine weitere Position einer schon bestätigten Bestellung übernehmen – entweder zu einem offenen Angebot oder,
+ * wenn es kein Angebot gab, zu einem bestehenden Einsatz (Laufzeit und Satz der Position gelten dann dort).
+ */
+export async function addOrderPosition(actor: Actor, caseId: string, raw: { pos?: string; offerId?: string; engagementId?: string }): Promise<CaseRow> {
+  await requireIntake(actor);
+  const c = await requireCase(actor, caseId);
+  const p = (await remainingPositions(actor, c)).find((x) => String(x.no) === String(raw.pos ?? ""));
+  if (!p) throw new ValidationError("Diese Position ist nicht (mehr) offen.");
+  const offerId = (raw.offerId ?? "").trim();
+  const engagementId = (raw.engagementId ?? "").trim();
+  if (!offerId === !engagementId) throw new ValidationError("Bitte entweder ein Angebot oder einen bestehenden Einsatz wählen.");
+  const common = { startDate: p.start ?? "", endDate: p.end ?? "", dailyRate: String(p.rate), days: Number.isFinite(p.days) ? String(p.days).replace(".", ",") : "", orderNumber: c.orderNumber!, orderPosition: String(p.no), deviationsOk: "on", parallelOk: "on", note: `Bestellung ${c.orderNumber}, Position ${p.no} (nachträglich übernommen aus ${c.number})` };
+  const d = await insertCase(actor, { channel: c.channel, status: "ENTWURF", partnerAccountId: c.partnerAccountId, orderNumber: c.orderNumber, parsed: c.parsed as Record<string, unknown> });
+  try {
+    if (offerId) {
+      const o = await requireCase(actor, offerId);
+      if (o.status !== "ANGEBOT_VERSENDET") throw new ValidationError(`${o.number} hat kein offenes Angebot.`);
+      return await confirmCase(actor, d.id, { kind: "BESTELLUNG", channel: o.channel, partnerAccountId: o.partnerAccountId ?? "", endCustomerAccountId: o.endCustomerAccountId ?? "", endCustomerHint: o.endCustomerHint ?? "", offerNumber: o.offerNumber ?? "", brokerRef: o.brokerRef ?? "", matchCaseId: o.id, ...common });
+    }
+    const e = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, engagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
+    if (!e) throw new ValidationError("Der gewählte Einsatz wurde nicht gefunden.");
+    return await confirmCase(actor, d.id, { kind: "BESTELLUNG", channel: c.channel, partnerAccountId: c.partnerAccountId ?? "", endCustomerAccountId: c.channel === "VERMITTLER" ? e.accountId : "", personKind: e.internalUserId ? "INTERN" : "FREELANCER", freelancerId: e.freelancerId ?? "", internalUserId: e.internalUserId ?? "", role: e.title, renewalEngagementId: e.id, ...common });
+  } catch (err) {
+    // kein halber Zustand: den Hilfs-Entwurf wieder entfernen
+    await db.delete(schema.orderCases).where(and(eq(schema.orderCases.id, d.id), eq(schema.orderCases.status, "ENTWURF")));
+    throw err;
+  }
 }
 
 /** e127: Bestellungen derselben Person, zu denen ein offenes Angebot nachträglich gehören kann. */

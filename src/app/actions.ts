@@ -2081,6 +2081,15 @@ export async function mocoSyncNowAction(fd: FormData) {
   }, "Abgleich gelaufen.");
 }
 
+export async function addOrderPositionAction(fd: FormData) {
+  const id = String(fd.get("caseId") ?? "");
+  return run(`/auftragseingang/${id}#positionen`, async (actor) => {
+    const { addOrderPosition } = await import("@/modules/o2o/service");
+    const row = await addOrderPosition(actor, id, { pos: String(fd.get("pos") ?? ""), offerId: String(fd.get("offerId") ?? ""), engagementId: String(fd.get("engagementId") ?? "") });
+    throw new PendingInfo(`Position ${row.orderPosition} übernommen als ${row.number}.`, `/auftragseingang/${row.id}`);
+  }, "");
+}
+
 export async function linkOfferToOrderAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
   return run(`/auftragseingang/${id}`, async (actor) => {
@@ -2611,6 +2620,7 @@ export async function uploadOrderCaseAction(fd: FormData) {
     if (!(file instanceof File) || file.size === 0) throw new ValidationError("Bitte eine Datei auswählen.");
     const { uploadForCase } = await import("@/modules/o2o/service");
     const c = await uploadForCase(actor, file, { forCaseId: forCaseId || undefined });
+    if (c.status === "BEAUFTRAGT" && !forCaseId) throw new PendingInfo(`Diese Datei ist schon als ${c.number} erfasst. Die Bestellung hat noch offene Positionen – unten unter „Weitere Positionen dieser Bestellung“ zuordnen.`, `/auftragseingang/${c.id}#positionen`);
     return `/auftragseingang/${c.id}`;
   }, "Gelesen – bitte die Felder prüfen und bestätigen.");
 }

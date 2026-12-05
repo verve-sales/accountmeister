@@ -327,7 +327,9 @@ export async function writeCaseToMoco(actor: Actor, caseId: string, opts: { allo
   const c = await requireCase(actor, caseId);
   if (c.status === "ANGEBOT_VERSENDET" && !c.isRenewal) return writeOfferCase(actor, c, opts, client ?? getMocoClient());
   if (c.status !== "BEAUFTRAGT") throw new TransitionError("Nach Moco geht ein Vorgang, sobald das Angebot oder die Bestellung bestätigt ist.");
-  if (c.isRenewal) throw new TransitionError("Bei einer Verlängerung wird das Projektende am Einsatz fortgeschrieben – ein neues Projekt entsteht nicht.");
+  // e128: hat der Einsatz noch gar kein Moco-Projekt (z. B. Altbestand ohne Moco), darf die Bestellung es anlegen
+  const renewalEng = c.isRenewal && c.engagementId ? await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId), columns: { mocoProjectId: true } }) : null;
+  if (c.isRenewal && renewalEng?.mocoProjectId) throw new TransitionError("Bei einer Verlängerung wird das Projektende am Einsatz fortgeschrieben – ein neues Projekt entsteht nicht.");
   const broker = c.channel === "VERMITTLER";
   const customerAccId = broker ? c.endCustomerAccountId : c.partnerAccountId;
   if (!customerAccId) throw new ValidationError("Der Endkunde fehlt noch – ohne Endkunde wird in Moco nichts angelegt.");
