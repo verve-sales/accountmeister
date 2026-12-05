@@ -73,6 +73,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const careOf = (e: (typeof items)[number]) => e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ");
   const oneBd = items.length >= 3 && new Set(items.map((e) => e.bdName)).size === 1 ? items[0]!.bdName : null;
   const oneCare = items.length >= 3 && new Set(items.map(careOf)).size === 1 && careOf(items[0]!) ? careOf(items[0]!) : null;
+  const mayIntake = await (await import("@/modules/o2o/service")).canUseOrderIntake(actor).catch(() => false);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -81,7 +82,8 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
         {!asg && <Segmented label="Ansicht der Einsätze" items={[{ href: `/einsaetze?f=${filter}${qs}`, label: "Liste", active: !asTimeline }, { href: `/einsaetze?f=${filter}${qs}&ansicht=zeitleiste`, label: "Zeitleiste", active: asTimeline }]} />}
         <span className="flex gap-3 ml-auto text-sm">
           {asg && <Link href="/vertragsbuero#erfassen">Von Hand erfassen</Link>}
-          <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>
+          {/* e132: der Knopf führte ohne das Recht auf eine Seite „nicht gefunden“ */}
+          {mayIntake && <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>}
         </span>
       </div>
 

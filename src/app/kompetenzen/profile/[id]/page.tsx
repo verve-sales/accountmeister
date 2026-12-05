@@ -5,10 +5,11 @@ import { PendingButton } from "@/components/PendingButton";
 import { DomainError } from "@/lib/errors";
 import { getCurrentActor } from "@/modules/identity/session";
 import { listCatalog } from "@/modules/skills/catalog";
-import { AREAS, AREA_LABEL, PROFILE_STATUS_LABEL, levelText, type Area } from "@/modules/skills/levels";
+import { AREAS, AREA_LABEL, PROFILE_STATUS_LABEL, type Area } from "@/modules/skills/levels";
 import { canArea } from "@/modules/skills/policy";
 import { getProfile } from "@/modules/skills/profiles";
 import { skillsProfileStatusAction } from "../../../actions";
+import { Level } from "../../Level";
 import { ProfileForm } from "../../ProfileForm";
 import { SkillTabs } from "../../Tabs";
 
@@ -25,13 +26,12 @@ export default async function SkillProfilePage({ params, searchParams }: { param
   const catalog = manage && p.status !== "RETIRED" ? await listCatalog(actor) : null;
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/kompetenzen/profile">Skillprofile</Link><span>{p.code}</span></nav>
+      <h1 className="text-2xl font-semibold">{p.name}</h1>
       <SkillTabs actor={actor} active="profile" />
       <Feedback params={sp} />
-      <p className="text-sm"><Link href="/kompetenzen/profile" className="link">← Skillprofile</Link></p>
       <section className="card">
-        <h2 className="font-semibold">{p.code} · {p.name}</h2>
-        <p className="muted text-sm">{PROFILE_STATUS_LABEL[p.status]} · Version {p.version} · {p.requirements.length} Anforderungen</p>
+        <p className="text-sm flex items-center gap-2 flex-wrap"><span className={p.status === "VALID" ? "status status-ok" : p.status === "DRAFT" ? "status status-warn" : "status"}>{PROFILE_STATUS_LABEL[p.status]}</span><span className="muted">{p.code} · Version {p.version} · {p.requirements.length} Anforderungen</span></p>
         {p.description && <p className="text-sm mt-2" style={{ whiteSpace: "pre-wrap" }}>{p.description}</p>}
         {manage && p.status !== "RETIRED" && (
           <div className="flex gap-2 flex-wrap mt-3">
@@ -47,7 +47,7 @@ export default async function SkillProfilePage({ params, searchParams }: { param
             <h3 className="font-semibold text-sm mb-1">{AREA_LABEL[a]}</h3>
             <div className="table-wrap"><table className="list text-sm"><tbody>
               {p.requirements.filter((r) => r.area === a).map((r) => (
-                <tr key={r.entryId}><td><strong>{r.code}</strong> {r.name}{r.entryStatus === "RETIRED" && <span className="chip" style={{ marginLeft: 6 }}>stillgelegt</span>}</td><td style={{ width: 170 }}>{levelText(r.level)}</td></tr>
+                <tr key={r.entryId}><td><span className="muted" style={{ fontVariantNumeric: "tabular-nums", marginRight: ".45rem", fontSize: ".8rem", fontWeight: 650 }}>{r.code}</span>{r.name}{r.entryStatus === "RETIRED" && <span className="status" style={{ marginLeft: 6 }}>stillgelegt</span>}</td><td style={{ width: 210 }}><Level level={r.level} tone="target" /></td></tr>
               ))}
             </tbody></table></div>
           </div>

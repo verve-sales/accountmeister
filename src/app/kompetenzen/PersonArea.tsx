@@ -1,12 +1,34 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { PendingButton } from "@/components/PendingButton";
 import type { Actor } from "@/modules/identity/actor";
 import { academyEnabled, refreshPersonQuietly } from "@/modules/skills/academy";
-import { AREAS, AREA_LABEL, levelText, type Area } from "@/modules/skills/levels";
-import { confirmableEntries, personView } from "@/modules/skills/persons";
+import { AREAS, AREA_LABEL, levelText, levelsOf, rank, type Area } from "@/modules/skills/levels";
+import { confirmableEntries, personView, type SkillRow } from "@/modules/skills/persons";
 import { skillsAssignProfileAction, skillsConfirmAction, skillsGoalsAction, skillsRevokeAction, skillsUnassignProfileAction } from "../actions";
+import { Level } from "./Level";
 
 const day = (d: Date | null) => (d ? d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" }) : "");
+const initials = (n: string) => n.replace(/\(.*?\)/g, "").trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+
+type State = "ok-practice" | "ok-course" | "partial" | "self" | "open" | "none";
+/** Stand einer Zeile – nur aus den vorhandenen Angaben abgeleitet, keine Bewertung. */
+function stateOf(r: SkillRow): State {
+  if (!r.target) return "none";
+  const t = rank(r.target.level);
+  if (rank(r.practice?.level) >= t) return "ok-practice";
+  if (rank(r.course?.level) >= t) return "ok-course";
+  if (r.practice || r.course) return "partial";
+  return r.self ? "self" : "open";
+}
+const STATE: Record<State, { label: string; cls: string }> = {
+  "ok-practice": { label: "belegt · Praxis", cls: "status status-ok" },
+  "ok-course": { label: "belegt · Kurs", cls: "status status-ok" },
+  partial: { label: "teilweise belegt", cls: "status status-warn" },
+  self: { label: "selbst eingeschätzt", cls: "status status-info" },
+  open: { label: "offen", cls: "status status-quiet" },
+  none: { label: "ohne Zielstufe", cls: "status status-quiet" },
+};
 
 /**
  * Bereich einer Person. Der Dienst prüft das Recht und protokolliert den Zugriff der Teamleitung oder Geschäftsführung;
@@ -18,93 +40,176 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
   const self = v.relation === "SELF";
   const entries = v.caps["person.confirm"] ? await confirmableEntries(actor, userId) : [];
   const leads = [...new Set(v.teams.flatMap((t) => t.lead))].filter((n) => n !== v.name);
+  const states = new Map(v.rows.map((r) => [r.entryId, stateOf(r)]));
+  const withTarget = v.rows.filter((r) => r.target);
+  const n = (...s: State[]) => withTarget.filter((r) => s.includes(states.get(r.entryId)!)).length;
+  const sum = { total: withTarget.length, practice: n("ok-practice"), course: n("ok-course"), partial: n("partial"), self: n("self"), open: n("open") };
+  const pct = (x: number) => (sum.total ? `${(x / sum.total) * 100}%` : "0%");
+  const current = v.profiles.filter((p) => p.kind === "CURRENT");
+  const target = v.profiles.filter((p) => p.kind === "TARGET");
+
+  const profileLine = (p: (typeof v.profiles)[number]) => (
+    <div key={p.assignmentId} className="profile-line">
+      <span className={p.kind === "TARGET" ? "status status-info" : "status"}>{p.kind === "TARGET" ? "Ziel" : "aktuell"}</span>
+      <span className="profile-line-main"><Link href={`/kompetenzen/profile/${p.profileId}`} className="link"><strong>{p.name}</strong></Link><span className="muted text-xs" style={{ display: "block" }}>{p.code} · Version {p.version}{p.status === "RETIRED" ? " · stillgelegt" : ""}</span></span>
+      {v.caps["person.assignProfile"] && (
+        <form action={skillsUnassignProfileAction} data-inline>
+          <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="assignmentId" value={p.assignmentId} />
+          <PendingButton className="btn btn-secondary btn-small" busy="…" title={`Zuordnung ${p.name} entfernen`}>Entfernen</PendingButton>
+        </form>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-5">
-      <section className="card">
-        <h2 className="font-semibold">{self ? "Meine Stammdaten" : v.name}</h2>
-        <p className="text-sm">{v.name} · {v.email}</p>
-        <p className="text-sm">{v.teams.length ? v.teams.map((t) => `${t.name}${t.lead.length ? ` (Leitung: ${t.lead.join(", ")})` : ""}`).join(" · ") : "Kein Team zugeordnet"}</p>
-        <p className="muted text-xs mt-2">Diesen Bereich sehen: {self ? "du" : v.name}{leads.length ? `, die Teamleitung (${leads.join(", ")})` : ""} und die Geschäftsführung. Sonst niemand. Jeder Zugriff von Teamleitung oder Geschäftsführung wird festgehalten.</p>
-        {!v.linked && <p className="muted text-xs mt-1">Noch keine Entra-Kennung hinterlegt – Angaben aus der Academy erscheinen nach der ersten Anmeldung mit dem Firmenkonto.</p>}
-      </section>
-
-      <section className="card">
-        <h2 className="font-semibold mb-2">Skillprofile</h2>
-        {v.profiles.length === 0 ? <p className="empty">Noch kein Profil zugeordnet.{v.caps["person.assignProfile"] ? "" : " Das macht die Teamleitung oder die Geschäftsführung."}</p> : (
-          <ul className="space-y-1 text-sm">
-            {v.profiles.map((p) => (
-              <li key={p.assignmentId} className="flex items-center gap-2 flex-wrap">
-                <span className="chip">{p.kind === "TARGET" ? "Zielprofil" : "aktuelles Profil"}</span>
-                <Link href={`/kompetenzen/profile/${p.profileId}`} className="link"><strong>{p.code}</strong> {p.name}</Link>
-                <span className="muted text-xs">Version {p.version}{p.status === "RETIRED" ? " · stillgelegt" : ""}</span>
-                {v.caps["person.assignProfile"] && (
-                  <form action={skillsUnassignProfileAction} data-inline>
-                    <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="assignmentId" value={p.assignmentId} />
-                    <PendingButton className="btn btn-secondary btn-small" busy="…">Entfernen</PendingButton>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {v.caps["person.assignProfile"] && (v.assignable.length === 0 ? <p className="muted text-xs mt-2">Es gibt noch kein freigegebenes Profil.</p> : (
-          <form action={skillsAssignProfileAction} className="flex items-center gap-2 flex-wrap mt-3">
-            <input type="hidden" name="userId" value={v.userId} />
-            <select name="profileId" className="input" style={{ width: "auto" }} aria-label="Profil" required>{v.assignable.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select>
-            <select name="kind" className="input" style={{ width: "auto" }} aria-label="Art der Zuordnung"><option value="CURRENT">als aktuelles Profil</option><option value="TARGET">als Zielprofil</option></select>
-            <PendingButton className="btn btn-small" busy="Ordne zu …">Zuordnen</PendingButton>
-          </form>
-        ))}
-      </section>
-
-      <section className="card">
-        <h2 className="font-semibold mb-2">Vereinbarte Entwicklungsziele</h2>
-        {v.caps["person.goals"] ? (
-          <form action={skillsGoalsAction} className="space-y-2">
-            <input type="hidden" name="userId" value={v.userId} />
-            <textarea name="goals" className="input" rows={4} maxLength={4000} defaultValue={v.goals.text} aria-label="Entwicklungsziele" />
-            <div className="flex items-center gap-2"><PendingButton className="btn btn-small" busy="Speichere …">Speichern</PendingButton>{v.goals.updatedAt && <span className="muted text-xs">zuletzt geändert am {day(v.goals.updatedAt)}</span>}</div>
-          </form>
-        ) : v.goals.text ? <p className="text-sm" style={{ whiteSpace: "pre-wrap" }}>{v.goals.text}</p> : <p className="empty">Noch nichts festgehalten. Die Ziele trägt die Teamleitung nach dem gemeinsamen Gespräch ein.</p>}
-      </section>
-
-      <section className="card">
-        <h2 className="font-semibold mb-1">Kompetenzen</h2>
-        <p className="muted text-xs mb-2">Ziel: höchste Stufe aus den zugeordneten Profilen. Selbsteinschätzung und Kursbeleg kommen aus der Academy, die Praxis bestätigt die Teamleitung. „offen“ heißt: Die Zielstufe ist weder durch einen Kurs noch durch die Praxis belegt.{!academyEnabled() && " Der Austausch mit der Academy ist noch nicht eingeschaltet."}</p>
-        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben.</p> : (AREAS as readonly Area[]).filter((a) => v.rows.some((r) => r.area === a)).map((a) => (
-          <div key={a} className="mb-3">
-            <h3 className="font-semibold text-sm mb-1">{AREA_LABEL[a]}</h3>
-            <div className="table-wrap"><table className="list text-sm">
-              <thead><tr><th>Eintrag</th><th>Ziel</th><th>Selbsteinschätzung</th><th>Kurs</th><th>Praxis</th></tr></thead>
-              <tbody>{v.rows.filter((r) => r.area === a).map((r) => (
-                <tr key={r.entryId}>
-                  <td><strong>{r.code}</strong> {r.name}{r.entryStatus === "RETIRED" && <span className="chip" style={{ marginLeft: 6 }}>stillgelegt</span>}</td>
-                  <td>{r.target ? <>{levelText(r.target.level)} <span className="muted text-xs">{r.target.from.join(", ")}</span>{r.open && <span className="chip" style={{ marginLeft: 6 }}>offen</span>}</> : "–"}</td>
-                  <td>{r.self ? <>{levelText(r.self.level)} <span className="muted text-xs">{day(r.self.at)}{r.self.lastUsed ? ` · zuletzt ${r.self.lastUsed}` : ""}</span></> : "–"}</td>
-                  <td>{r.course ? <>{levelText(r.course.level)} <span className="muted text-xs">{r.course.courses.join(", ")} · {day(r.course.at)}</span></> : "–"}</td>
-                  <td>{r.practice ? (
-                    <div>
-                      {levelText(r.practice.level)} <span className="muted text-xs">{r.practice.by} · {day(r.practice.at)}</span>
-                      <div className="muted text-xs">{r.practice.note}</div>
-                      {v.caps["person.confirm"] && (
-                        <form action={skillsRevokeAction} data-inline>
-                          <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="confirmationId" value={r.practice.id} />
-                          <PendingButton className="btn btn-secondary btn-small" busy="…">Zurücknehmen</PendingButton>
-                        </form>
-                      )}
-                    </div>
-                  ) : "–"}</td>
-                </tr>
-              ))}</tbody>
-            </table></div>
+      <div className="card person-head">
+        <section>
+          <div className="eyebrow">{self ? "Meine Stammdaten" : "Person"}</div>
+          <div className="person-name">
+            <span className="avatar" aria-hidden="true">{initials(v.name)}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="font-semibold" style={{ fontSize: "1.02rem", lineHeight: 1.25 }}>{v.name}</div>
+              <div className="muted text-xs" style={{ overflowWrap: "anywhere" }}>{v.email}</div>
+            </div>
           </div>
-        ))}
-        {v.caps["person.confirm"] && (entries.length === 0 ? <p className="muted text-xs">Für eine Praxisbestätigung braucht es zuerst den Katalog.</p> : (
-          <details className="mt-2">
-            <summary className="font-semibold cursor-pointer text-sm">Praxis bestätigen</summary>
-            <form action={skillsConfirmAction} className="space-y-2 mt-2">
+          <div className="text-sm" style={{ marginTop: ".7rem" }}>
+            {v.teams.length ? v.teams.map((t) => (
+              <div key={t.name}><strong>{t.name}</strong>{t.lead.length ? <span className="muted"> · Leitung: {t.lead.join(", ")}</span> : null}</div>
+            )) : <span className="muted">Kein Team zugeordnet</span>}
+          </div>
+        </section>
+
+        <section>
+          <div className="eyebrow">Skillprofile</div>
+          {v.profiles.length === 0 ? <p className="muted text-sm">Noch kein Profil zugeordnet.{v.caps["person.assignProfile"] ? "" : " Das macht die Teamleitung oder die Geschäftsführung."}</p> : (
+            <div className="profile-path">{current.map(profileLine)}{target.map(profileLine)}</div>
+          )}
+          {v.caps["person.assignProfile"] && (v.assignable.length === 0 ? <p className="muted text-xs mt-2">Es gibt noch kein freigegebenes Profil.</p> : (
+            <details data-inline className="row-action" style={{ marginTop: ".6rem" }}>
+              <summary>+ Profil zuordnen</summary>
+              <form action={skillsAssignProfileAction}>
+                <input type="hidden" name="userId" value={v.userId} />
+                <select name="profileId" className="input" aria-label="Profil" required>{v.assignable.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}</select>
+                <select name="kind" className="input" aria-label="Art der Zuordnung"><option value="CURRENT">als aktuelles Profil</option><option value="TARGET">als Zielprofil</option></select>
+                <div><PendingButton className="btn btn-small" busy="Ordne zu …">Zuordnen</PendingButton></div>
+              </form>
+            </details>
+          ))}
+        </section>
+
+        <section>
+          <div className="eyebrow">Vereinbarte Entwicklungsziele</div>
+          {v.caps["person.goals"] ? (
+            <form action={skillsGoalsAction} className="space-y-2">
               <input type="hidden" name="userId" value={v.userId} />
-              <p className="muted text-xs">Du bezeugst, dass du die Fähigkeit bei {v.name} in der Praxis erlebt hast. Eine neue Bestätigung ersetzt die bisherige zum selben Eintrag.</p>
+              <textarea name="goals" className="input" rows={4} maxLength={4000} defaultValue={v.goals.text} aria-label="Entwicklungsziele" placeholder="Was habt ihr vereinbart, und was ist der nächste Schritt?" />
+              <div className="flex items-center gap-2 flex-wrap"><PendingButton className="btn btn-secondary btn-small" busy="Speichere …">Speichern</PendingButton>{v.goals.updatedAt && <span className="muted text-xs">zuletzt geändert am {day(v.goals.updatedAt)}</span>}</div>
+            </form>
+          ) : v.goals.text ? (
+            <><p className="text-sm" style={{ whiteSpace: "pre-wrap" }}>{v.goals.text}</p>{v.goals.updatedAt && <p className="muted text-xs mt-2">Stand {day(v.goals.updatedAt)}</p>}</>
+          ) : <p className="muted text-sm">Noch nichts festgehalten. Die Ziele trägt die Teamleitung nach dem gemeinsamen Gespräch ein.</p>}
+        </section>
+
+        <div className="person-head-foot">
+          <span style={{ display: "inline-flex", gap: ".45rem", alignItems: "flex-start" }}><Icon name="info" size={14} className="mt-0.5" /><span>Diesen Bereich sehen nur {self ? "du" : v.name}{leads.length ? `, die Teamleitung (${leads.join(", ")})` : ""} und die Geschäftsführung. Jeder Zugriff von Teamleitung oder Geschäftsführung wird festgehalten.</span></span>
+          {!v.linked && <span>Noch keine Entra-Kennung – Angaben aus der Academy erscheinen nach der ersten Anmeldung mit dem Firmenkonto.</span>}
+          {v.accessLog && (
+            <details data-inline className="row-action" style={{ margin: 0 }}>
+              <summary>Wer hat diesen Bereich geöffnet ({v.accessLog.length})</summary>
+              {v.accessLog.length === 0 ? <p style={{ marginTop: ".3rem" }}>Bisher niemand außer {self ? "dir" : "der Person selbst"}.</p> : (
+                <ul style={{ marginTop: ".3rem" }}>{v.accessLog.map((l, i) => <li key={i}>{new Date(`${l.day}T12:00:00Z`).toLocaleDateString("de-DE")} · {l.name} ({l.relation})</li>)}</ul>
+              )}
+            </details>
+          )}
+        </div>
+      </div>
+
+      <section className="card">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="font-semibold">Kompetenzen</h2>
+            <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Die Zielstufe kommt aus den zugeordneten Profilen. Selbsteinschätzung und Kursbeleg liefert die Academy, die Praxis bestätigt die Teamleitung. Es gibt keinen Gesamtwert.{!academyEnabled() && " Der Austausch mit der Academy ist noch nicht eingeschaltet."}</p>
+          </div>
+          {v.caps["person.confirm"] && entries.length > 0 && <a href="#praxis" className="btn btn-secondary btn-small">Praxis bestätigen</a>}
+        </div>
+
+        {sum.total > 0 && (
+          <div style={{ margin: "1rem 0 1.1rem" }}>
+            <div className="summary" role="group" aria-label="Stand der Anforderungen">
+              <div className="summary-item"><div className="summary-value">{sum.total}</div><div className="summary-label summary-label-plain">Anforderungen aus den Profilen</div></div>
+              <div className="summary-item"><div className="summary-value">{sum.practice + sum.course}</div><div className="summary-label" style={{ ["--dot" as string]: "#2f8a4a" }}>belegt ({sum.practice} Praxis, {sum.course} Kurs)</div></div>
+              <div className="summary-item"><div className="summary-value">{sum.partial}</div><div className="summary-label" style={{ ["--dot" as string]: "#c98a1b" }}>teilweise belegt</div></div>
+              <div className="summary-item"><div className="summary-value">{sum.self}</div><div className="summary-label" style={{ ["--dot" as string]: "#2453c7" }}>nur selbst eingeschätzt</div></div>
+              <div className="summary-item"><div className="summary-value">{sum.open}</div><div className="summary-label" style={{ ["--dot" as string]: "#cfd4dc" }}>offen</div></div>
+            </div>
+            <div className="progress" role="img" aria-label={`${sum.practice + sum.course} von ${sum.total} Anforderungen belegt`}>
+              <i style={{ width: pct(sum.practice + sum.course), background: "#2f8a4a" }} /><i style={{ width: pct(sum.partial), background: "#e0b252" }} /><i style={{ width: pct(sum.self), background: "#8fa9e8" }} />
+            </div>
+          </div>
+        )}
+
+        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben. Sobald ein Profil zugeordnet ist, stehen hier die Anforderungen mit ihrem Stand.</p> : (
+          <>
+            <div className="legend" style={{ marginBottom: ".4rem" }}>
+              <span><span className="origin" data-kind="CURRENT">A</span> Zielstufe aus dem aktuellen Profil</span>
+              <span><span className="origin" data-kind="TARGET">Z</span> aus dem Zielprofil</span>
+              <span>Stufen: 1 Kennen · 2 Anwenden · 3 Beherrschen · 4 Gestalten</span>
+            </div>
+            {(AREAS as readonly Area[]).filter((a) => v.rows.some((r) => r.area === a)).map((a) => {
+              const rows = v.rows.filter((r) => r.area === a);
+              const done = rows.filter((r) => ["ok-practice", "ok-course"].includes(states.get(r.entryId)!)).length;
+              return (
+                <details key={a} className="skill-group" open>
+                  <summary>{AREA_LABEL[a]} <span className="count">{rows.length} {rows.length === 1 ? "Eintrag" : "Einträge"}{done ? ` · ${done} belegt` : ""}</span></summary>
+                  <div className="table-wrap"><table className="list skill text-sm">
+                    <colgroup><col style={{ width: "26%" }} /><col style={{ width: "20%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /></colgroup>
+                    <thead><tr><th>Eintrag</th><th>Ziel</th><th>Selbst</th><th>Kurs</th><th>Praxis</th><th>Stand</th></tr></thead>
+                    <tbody>{rows.map((r) => {
+                      const st = states.get(r.entryId)!;
+                      return (
+                        <tr key={r.entryId} data-state={st.startsWith("ok") ? "ok" : st}>
+                          <td><Link href={`/kompetenzen/katalog/${r.entryId}`} className="entry-name" style={{ color: "inherit" }}><span className="entry-code">{r.code}</span>{r.name}</Link>{r.entryStatus === "RETIRED" && <span className="status" style={{ marginLeft: 6 }}>stillgelegt</span>}</td>
+                          <td data-label="Ziel">{r.target ? <span className="target-cell"><Level level={r.target.level} tone="target" /><span>{r.target.from.map((f) => <span key={`${f.code}${f.kind}`} className="origin" data-kind={f.kind} title={`${f.kind === "TARGET" ? "Zielprofil" : "Aktuelles Profil"}: ${f.name} (${f.code})`}>{f.kind === "TARGET" ? "Z" : "A"}</span>)}</span></span> : <span className="muted">–</span>}</td>
+                          <td data-label="Selbst"><Level level={r.self?.level} sub={r.self ? `${day(r.self.at)}${r.self.lastUsed ? ` · zuletzt ${r.self.lastUsed}` : ""}` : null} /></td>
+                          <td data-label="Kurs"><Level level={r.course?.level} tone="ok" sub={r.course ? `${r.course.courses.join(", ")} · ${day(r.course.at)}` : null} /></td>
+                          <td data-label="Praxis">
+                            <Level level={r.practice?.level} tone="ok" sub={r.practice ? <>{r.practice.by} · {day(r.practice.at)}<br />{r.practice.note}</> : null} />
+                            {v.caps["person.confirm"] && r.entryStatus === "VALID" && (
+                              <details data-inline className="row-action">
+                                <summary>{r.practice ? "neu bestätigen" : "bestätigen"}</summary>
+                                <form action={skillsConfirmAction}>
+                                  <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="entryId" value={r.entryId} />
+                                  <select name="level" className="input" aria-label={`Stufe für ${r.name}`} required defaultValue={r.target?.level ?? ""}>{levelsOf(r.scale).map((l) => <option key={l} value={l}>{levelText(l)}</option>)}</select>
+                                  <input name="note" className="input" minLength={10} maxLength={300} required placeholder="Anlass in einem Satz (ohne Kundennamen)" aria-label="Anlass" />
+                                  <div><PendingButton className="btn btn-small" busy="Trage ein …">Bestätigen</PendingButton></div>
+                                </form>
+                              </details>
+                            )}
+                            {v.caps["person.confirm"] && r.practice && (
+                              <form action={skillsRevokeAction} data-inline style={{ marginTop: ".25rem" }}>
+                                <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="confirmationId" value={r.practice.id} />
+                                <PendingButton className="btn btn-secondary btn-small" busy="…">Zurücknehmen</PendingButton>
+                              </form>
+                            )}
+                          </td>
+                          <td data-label="Stand" className="col-state"><span className={STATE[st].cls}>{STATE[st].label}</span></td>
+                        </tr>
+                      );
+                    })}</tbody>
+                  </table></div>
+                </details>
+              );
+            })}
+          </>
+        )}
+
+        {v.caps["person.confirm"] && (entries.length === 0 ? <p className="muted text-xs mt-2">Für eine Praxisbestätigung braucht es zuerst den Katalog.</p> : (
+          <details className="skill-group" id="praxis">
+            <summary>Praxis für einen weiteren Eintrag bestätigen</summary>
+            <form action={skillsConfirmAction} className="space-y-2" style={{ maxWidth: "46rem", paddingBottom: ".5rem" }}>
+              <input type="hidden" name="userId" value={v.userId} />
+              <p className="muted text-xs">Du bezeugst, dass du die Fähigkeit bei {v.name} in der Praxis erlebt hast. Für Einträge aus den Profilen geht das direkt in der Zeile; hier wählst du jeden gültigen Katalogeintrag. Eine neue Bestätigung ersetzt die bisherige zum selben Eintrag.</p>
               <div className="flex gap-2 flex-wrap">
                 <select name="entryId" className="input" style={{ width: "auto", maxWidth: "100%" }} aria-label="Katalogeintrag" required>{entries.map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}</select>
                 <select name="level" className="input" style={{ width: "auto" }} aria-label="Stufe" required>
@@ -118,15 +223,6 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
           </details>
         ))}
       </section>
-
-      {v.accessLog && (
-        <section className="card">
-          <h2 className="font-semibold mb-2">Wer hat diesen Bereich geöffnet</h2>
-          {v.accessLog.length === 0 ? <p className="empty">Bisher niemand außer {self ? "dir" : "der Person selbst"}.</p> : (
-            <ul className="text-sm space-y-1">{v.accessLog.map((l, i) => <li key={i}>{new Date(`${l.day}T12:00:00Z`).toLocaleDateString("de-DE")} · {l.name} <span className="muted text-xs">({l.relation})</span></li>)}</ul>
-          )}
-        </section>
-      )}
     </div>
   );
 }

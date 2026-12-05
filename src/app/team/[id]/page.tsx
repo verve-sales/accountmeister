@@ -94,7 +94,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
               <li key={m.userId}>{m.name}{m.role === "LEITUNG" ? " · Leitung" : ""} <span className="muted">· {load.get(m.userId) ?? 0} in Arbeit</span></li>
             ))}
           </ul>
-          <p className="muted text-xs mt-2">Inhaber:innen der Rolle Sales Operations gehören automatisch dazu. Mitglieder, Leitung und Anfragearten: {t.lead ? <Link href="/verwaltung/teams">Verwaltung → Teams</Link> : "Verwaltung → Teams"}.</p>
+          <p className="muted text-xs mt-2">Inhaber:innen der Rolle Sales Operations gehören automatisch dazu. Mitglieder, Leitung und Anfragearten: {actor.roles.has("ADMIN") ? <Link href="/verwaltung/teams">Verwaltung → Teams</Link> : "Verwaltung → Teams (Betriebsverwaltung)"}.</p>
         </div>
         <div>
           <h2 className="font-semibold mb-2">Leistungskatalog</h2>

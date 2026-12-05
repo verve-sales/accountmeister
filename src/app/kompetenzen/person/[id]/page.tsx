@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { getCurrentActor } from "@/modules/identity/session";
 import { canPerson } from "@/modules/skills/policy";
+import { roster } from "@/modules/skills/persons";
 import { PersonArea } from "../../PersonArea";
 import { SkillTabs } from "../../Tabs";
 
@@ -14,9 +16,12 @@ export default async function PersonSkillsPage({ params, searchParams }: { param
   if (!actor) redirect("/anmelden");
   if (id === actor.userId) redirect("/kompetenzen");
   if (!(await canPerson(actor, "person.view", id))) notFound();
+  // Name für Überschrift und Pfad – aus der Liste, die der Akteur ohnehin sehen darf
+  const name = (await roster(actor).catch(() => [])).find((r) => r.userId === id)?.name ?? "Person";
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/kompetenzen/team">Personen</Link><span>{name}</span></nav>
+      <h1 className="text-2xl font-semibold">{name}</h1>
       <SkillTabs actor={actor} active="team" />
       <Feedback params={sp} />
       <PersonArea actor={actor} userId={id} />

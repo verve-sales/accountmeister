@@ -196,7 +196,7 @@ export async function seedStandardProfiles(actor: Actor): Promise<SeedResult> {
           else reqs.push({ entryId: e.id, level });
         }
         const code = `VP-${String(++next).padStart(4, "0")}`;
-        const [row] = await tx.insert(schema.skillProfiles).values({ workspaceId: actor.workspaceId, code, name, description: `Vorschlag für die Standardrolle „${sp.role}“ (${sp.family}), Ausprägung ${grade}. Entwurf – bitte prüfen, anpassen und freigeben.`, createdBy: actor.userId, updatedBy: actor.userId }).returning({ id: schema.skillProfiles.id });
+        const [row] = await tx.insert(schema.skillProfiles).values({ workspaceId: actor.workspaceId, code, name, description: `Standardrolle „${sp.role}“ (${sp.family}), Ausprägung ${grade}.`, createdBy: actor.userId, updatedBy: actor.userId }).returning({ id: schema.skillProfiles.id });
         if (reqs.length) await tx.insert(schema.skillProfileRequirements).values(reqs.map((r) => ({ profileId: row!.id, ...r })));
         names.add(name.toLowerCase());
         out.angelegt++;

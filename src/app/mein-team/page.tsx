@@ -46,6 +46,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
   const card = await listRateCard(actor).catch(() => null);
   const revSync = (await loadTsSettings(actor.workspaceId)).revenueSync ?? null;
   const mayLoad = mocoEnabled() && hasRole(actor, "CEO");
+  const soon = new Date(Date.parse(`${f.today}T00:00:00Z`) + 56 * 86400000).toISOString().slice(0, 10);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -57,7 +58,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           </nav>
         )}
       </div>
-      <p className="muted text-sm">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz, geleisteter Umsatz und Credits im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.all ? "Alle Personen aus allen Teams in einer Liste." : f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
+      <p className="page-lead">Fakten zu deinen Teammitgliedern – Einsätze, Timesheets, Ratecard, VK-Satz, geleisteter Umsatz und Credits im laufenden Jahr. Keine Bewertungen, keine Inhalte aus den Kunden. {f.team.all ? "Alle Personen aus allen Teams in einer Liste." : f.team.fromMoco ? "Team und Leitung kommen aus Moco." : "Team von Hand gepflegt."}</p>
 
       <Feedback params={sp} />
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -67,11 +68,12 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
       </div>
 
       <KpiRow>
+        {/* e132: nur Hervorhebung – dieselben Zahlen */}
         <KpiTile value={f.summary.members} label="Teammitglieder" />
         <KpiTile value={f.summary.inEngagement} label="im Einsatz" />
         <KpiTile value={f.summary.withoutEngagement} label="ohne laufenden Einsatz" />
-        <KpiTile value={f.summary.endingSoon} label="Einsatz endet in 8 Wochen" />
-        <KpiTile value={f.summary.timesheetsMissing} label={`Timesheets ${monthLabel(f.month)} fehlen`} />
+        <KpiTile value={f.summary.endingSoon} label={f.summary.endingSoon === 1 ? "Einsatz endet in 8 Wochen" : "Einsätze enden in 8 Wochen"} tone={f.summary.endingSoon ? "warn" : null} />
+        <KpiTile value={f.summary.timesheetsMissing} label={`Timesheets ${monthLabel(f.month)} fehlen`} tone={f.summary.timesheetsMissing ? "warn" : null} />
       </KpiRow>
 
       <section className="card">
@@ -91,14 +93,14 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
           <tbody>
             {f.rows.map((r) => (
               <tr key={r.userId}>
-                <td><strong>{r.name}</strong>{r.lead && <div className="muted text-xs">Leitung</div>}</td>
+                <td style={{ minWidth: 170, whiteSpace: "nowrap" }}><strong>{r.name}</strong>{r.lead && <div className="muted text-xs">Leitung</div>}</td>
                 {f.team.all && <td className="text-xs">{r.teams.length ? r.teams.join(", ") : <span className="muted">–</span>}</td>}
-                <td>
+                <td style={{ minWidth: 270 }}>
                   {r.engagements.length === 0 ? <span className="muted">kein laufender Einsatz{r.freeSince ? ` · zuletzt bis ${fmtDate(r.freeSince)}` : ""}</span> : (
-                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? ` bis ${fmtDate(e.end)}` : " · offenes Ende"}</span></li>)}</ul>
+                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? <> bis <span className={!e.future && e.end <= soon ? "tone-warn font-semibold" : undefined}>{fmtDate(e.end)}</span></> : " · offenes Ende"}</span></li>)}</ul>
                   )}
                 </td>
-                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}{r.timesheets.missing.length > 0 && (r.timesheets.expected > 1 || r.timesheets.missing.length !== r.engagements.length) ? <div className="muted text-xs">fehlt: {r.timesheets.missing.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/einsaetze/${x.id}`} className="link">{x.label}</Link></span>)}</div> : null}</>}</td>
+                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <><span className={r.timesheets.uploaded < r.timesheets.expected ? "status status-warn" : "status status-ok"}>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen</span>{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}{r.timesheets.missing.length > 0 && (r.timesheets.expected > 1 || r.timesheets.missing.length !== r.engagements.length) ? <div className="muted text-xs">fehlt: {r.timesheets.missing.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/einsaetze/${x.id}`} className="link">{x.label}</Link></span>)}</div> : null}</>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {!r.rate.visible ? <span className="muted text-xs">{r.lead ? "pflegt die GF" : "–"}</span> : (
                     <>

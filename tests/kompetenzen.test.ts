@@ -224,7 +224,7 @@ describe("e129 Kompetenzen – Bereich je Person", () => {
     expect(v.profiles.map((p) => `${p.code}:${p.kind}`).sort()).toEqual([`${p1.code}:CURRENT`, `${p2.code}:TARGET`].sort());
     const r27 = v.rows.find((r) => r.code === "VK-0027")!;
     expect(r27.target?.level).toBe("3");
-    expect(r27.target?.from).toEqual([`${p2.code} (Ziel)`]);
+    expect(r27.target?.from.map((f) => `${f.code}:${f.kind}`)).toEqual([`${p2.code}:TARGET`]);
     expect(r27.open).toBe(true);
     expect(v.rows.find((r) => r.code === "VK-0001")!.open).toBe(false);
     expect(v.assignable).toEqual([]); // die Person selbst bekommt keine Auswahl

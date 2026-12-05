@@ -13,9 +13,9 @@ export async function SkillTabs({ actor, active }: { actor: Actor; active: "ich"
     ...(exchange ? [{ key: "austausch", href: "/kompetenzen/austausch", label: "Austausch Academy" }] : []),
   ];
   return (
-    <nav className="flex gap-2 flex-wrap" aria-label="Kompetenzen">
+    <nav className="tabs" aria-label="Kompetenzen">
       {tabs.map((t) => (
-        <Link key={t.key} href={t.href} className={t.key === active ? "btn btn-small" : "btn btn-secondary btn-small"} aria-current={t.key === active ? "page" : undefined}>{t.label}</Link>
+        <Link key={t.key} href={t.href} className="tab" aria-current={t.key === active ? "page" : undefined}>{t.label}</Link>
       ))}
     </nav>
   );

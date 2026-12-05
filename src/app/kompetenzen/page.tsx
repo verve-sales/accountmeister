@@ -13,7 +13,7 @@ export default async function MySkillsPage({ searchParams }: { searchParams: Sea
   if (!actor) redirect("/anmelden");
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <h1 className="text-2xl font-semibold">Mein Kompetenzbereich</h1>
       <SkillTabs actor={actor} active="ich" />
       <Feedback params={sp} />
       <PersonArea actor={actor} userId={actor.userId} />

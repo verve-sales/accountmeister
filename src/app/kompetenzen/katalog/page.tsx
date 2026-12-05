@@ -22,10 +22,17 @@ export default async function SkillCatalogPage({ searchParams }: { searchParams:
   const json = cat.canImport && cat.entries.length > 0 ? JSON.stringify(await exportCatalog(actor), null, 1) : null;
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <h1 className="text-2xl font-semibold">Katalog</h1>
       <SkillTabs actor={actor} active="katalog" />
       <Feedback params={sp} />
-      <p className="muted text-sm">{cat.version ? `Katalogstand ${cat.version}, ${cat.entries.length} Einträge.` : "Der Katalog ist noch leer."} {cat.canEdit ? "Du pflegst den Katalog hier, bis der Austausch mit der Academy eingeschaltet ist. Danach führt ihn die Academy." : cat.canImport ? "Der Austausch mit der Academy ist eingeschaltet – den Katalog führt die Academy, hier ist er nur lesbar." : "Den Katalog pflegt die Geschäftsführung."} Eine Nummer wird nie neu vergeben. Stufen: 1 Kennen · 2 Anwenden · 3 Beherrschen · 4 Gestalten; Sprachen A1 bis C2.</p>
+      <p className="page-lead">{cat.version ? `Katalogstand ${cat.version}, ${cat.entries.length} Einträge.` : "Der Katalog ist noch leer."} {cat.canEdit ? "Du pflegst den Katalog hier, bis der Austausch mit der Academy eingeschaltet ist. Danach führt ihn die Academy." : cat.canImport ? "Der Austausch mit der Academy ist eingeschaltet – den Katalog führt die Academy, hier ist er nur lesbar." : "Den Katalog pflegt die Geschäftsführung."} Eine Nummer wird nie neu vergeben.</p>
+      {cat.entries.length > 0 && (
+        <div className="legend">
+          {[["1", "Kennen"], ["2", "Anwenden"], ["3", "Beherrschen"], ["4", "Gestalten"]].map(([l, n]) => <span key={l} className="status">{l} · {n}</span>)}
+          <span>Sprachen: A1 bis C2</span>
+          {cat.entries.every((e) => !e.anchors) && <span>· Die Stufenanker je Eintrag werden derzeit erarbeitet.</span>}
+        </div>
+      )}
 
       {cat.entries.length === 0 && cat.canImport && (
         <section className="card">
@@ -44,11 +51,11 @@ export default async function SkillCatalogPage({ searchParams }: { searchParams:
               const n = e.anchors ? Object.values(e.anchors).filter(Boolean).length : 0;
               return (
                 <tr key={e.id}>
-                  <td><strong>{e.code}</strong></td>
-                  <td><Link href={`/kompetenzen/katalog/${e.id}`} className="link">{e.name}</Link>{e.status !== "VALID" && <span className="chip" style={{ marginLeft: 6 }}>{e.status === "RETIRED" ? "stillgelegt" : "Entwurf"}</span>}</td>
+                  <td><span className="muted" style={{ fontVariantNumeric: "tabular-nums", fontWeight: 650, fontSize: ".8rem" }}>{e.code}</span></td>
+                  <td><Link href={`/kompetenzen/katalog/${e.id}`} className="link">{e.name}</Link>{e.status !== "VALID" && <span className="status" style={{ marginLeft: 6 }}>{e.status === "RETIRED" ? "stillgelegt" : "Entwurf"}</span>}</td>
                   <td>{e.group ?? "–"}</td>
                   <td className="muted">{e.description ?? ""}</td>
-                  <td>{e.scale === "CEFR" ? <span className="muted">A1 bis C2</span> : n === 4 ? "vollständig" : n > 0 ? `${n} von 4` : <span className="muted">fehlen</span>}</td>
+                  <td>{e.scale === "CEFR" ? <span className="muted">A1 bis C2</span> : n === 4 ? <span className="status status-ok">vollständig</span> : n > 0 ? <span className="status status-warn">{n} von 4</span> : <span className="muted">–</span>}</td>
                 </tr>
               );
             })}</tbody>

@@ -21,10 +21,10 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
   const on = s.mode !== "off";
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <h1 className="text-2xl font-semibold">Austausch mit der Academy</h1>
       <SkillTabs actor={actor} active="austausch" />
       <Feedback params={sp} />
-      <p className="muted text-sm">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden nur die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen, E-Mail-Adressen oder Teams.</p>
+      <p className="page-lead">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden nur die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen, E-Mail-Adressen oder Teams.</p>
       <section className="card">
         <table className="list text-sm"><tbody>
           <tr><td>Austausch</td><td><strong>{on ? (s.mode === "fixture" ? "Testdaten" : "eingeschaltet") : "ausgeschaltet"}</strong>{!on && <span className="muted"> – auf dem Server ACADEMY_MODE, ACADEMY_BASE_URL und ACADEMY_API_KEY setzen</span>}</td></tr>

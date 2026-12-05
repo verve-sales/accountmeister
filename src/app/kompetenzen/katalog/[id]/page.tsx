@@ -23,17 +23,17 @@ export default async function SkillEntryPage({ params, searchParams }: { params:
   const four = e.scale === "LEVEL_4";
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/kompetenzen/katalog">Katalog</Link><span>{AREA_LABEL[e.area]}</span><span>{e.code}</span></nav>
+      <h1 className="text-2xl font-semibold">{e.name}</h1>
       <SkillTabs actor={actor} active="katalog" />
       <Feedback params={sp} />
-      <p className="text-sm"><Link href="/kompetenzen/katalog" className="link">← Katalog</Link></p>
       <section className="card">
-        <h2 className="font-semibold">{e.code} · {e.name}</h2>
-        <p className="muted text-sm">{AREA_LABEL[e.area]}{e.group ? ` · ${e.group}` : ""} · {STATUS[e.status] ?? e.status} · {four ? "vier Stufen" : "Sprachniveau A1 bis C2"}{e.legacyRef ? ` · alt ${e.legacyRef}` : ""} · in {e.profiles} {e.profiles === 1 ? "Skillprofil" : "Skillprofilen"}</p>
+        <p className="text-sm flex items-center gap-2 flex-wrap"><span className={e.status === "VALID" ? "status status-ok" : "status"}>{STATUS[e.status] ?? e.status}</span><span className="muted">{e.code} · {AREA_LABEL[e.area]}{e.group ? ` · ${e.group}` : ""} · {four ? "vier Stufen" : "Sprachniveau A1 bis C2"} · verwendet in {e.profiles} {e.profiles === 1 ? "Skillprofil" : "Skillprofilen"}{e.legacyRef ? ` · Nummer im alten Katalog: ${e.legacyRef}` : ""}</span></p>
         {e.description && <p className="text-sm mt-2">{e.description}</p>}
+        {four && !e.anchors && <p className="muted text-xs mt-2">Die Stufenanker für diesen Eintrag werden derzeit erarbeitet. Bis dahin gelten die allgemeinen Stufen.</p>}
         {four && (
           <div className="table-wrap mt-3"><table className="list text-sm"><tbody>
-            {["1", "2", "3", "4"].map((l) => <tr key={l}><td style={{ width: 150 }}><strong>{l} · {LEVEL_NAME[l]}</strong></td><td>{e.anchors?.[l] || <span className="muted">noch kein Stufenanker</span>}</td></tr>)}
+            {["1", "2", "3", "4"].map((l) => <tr key={l}><td style={{ width: 150 }}><strong>{l} · {LEVEL_NAME[l]}</strong></td><td>{e.anchors?.[l] || <span className="muted">–</span>}</td></tr>)}
           </tbody></table></div>
         )}
       </section>

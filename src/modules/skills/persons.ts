@@ -40,7 +40,7 @@ export async function roster(actor: Actor): Promise<RosterRow[]> {
 export type SkillRow = {
   entryId: string; code: string; name: string; area: string; group: string | null; scale: string; entryStatus: string; anchors: Record<string, string | null> | null;
   /** höchste Zielstufe aus den zugeordneten Profilen, mit Herkunft */
-  target: { level: string; from: string[] } | null;
+  target: { level: string; from: { code: string; name: string; kind: "CURRENT" | "TARGET" }[] } | null;
   self: { level: string; at: Date; lastUsed: number | null } | null;
   course: { level: string; at: Date; courses: string[] } | null;
   practice: { id: string; level: string; at: Date; note: string; by: string } | null;
@@ -110,9 +110,9 @@ export async function personView(actor: Actor, userId: string): Promise<PersonVi
         const p = pById.get(a.profileId);
         const r = reqs.find((x) => x.profileId === a.profileId && x.entryId === e.id);
         if (!p || !r || p.status === "RETIRED") continue;
-        const label = `${p.code} (${a.kind === "TARGET" ? "Ziel" : "aktuell"})`;
-        if (!target || rank(r.level) > rank(target.level)) target = { level: r.level, from: [label] };
-        else if (rank(r.level) === rank(target.level)) target.from.push(label);
+        const origin = { code: p.code, name: p.name, kind: a.kind as "CURRENT" | "TARGET" };
+        if (!target || rank(r.level) > rank(target.level)) target = { level: r.level, from: [origin] };
+        else if (rank(r.level) === rank(target.level)) target.from.push(origin);
       }
       const selfRow = assessments.filter((a) => a.entryId === e.id && a.kind === "SELF").sort((a, b) => b.at.getTime() - a.at.getTime())[0];
       const courseRows = assessments.filter((a) => a.entryId === e.id && a.kind === "COURSE");

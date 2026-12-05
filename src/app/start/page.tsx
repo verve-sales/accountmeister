@@ -250,12 +250,13 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {wins}
       <MyCredits actor={actor} />
       <AsksCard actor={actor} />
+      {/* e132: Teamleitungen sehen ihr Team zuerst – dieselben Angaben, nur weiter oben */}
+      {leads.length > 0 && <TeamLeadArea actor={actor} />}
       {!readOnly ? arbeitsliste : null}
       {timeline}
       {work.myTeams.length > 0 && (
-        <p className="text-sm muted">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="mr-3">{work.queue.filter((q) => q.teamId === t.id).length} im Eingang {t.name}</Link>)}</p>
+        <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>
       )}
-      {leads.length > 0 && <TeamLeadArea actor={actor} />}
       {backoffice && <BackofficeArea actor={actor} />}
       {views.map((v, i) => views.length === 1 ? (
         <RoleArea key={v} view={v} {...props} />
@@ -301,13 +302,15 @@ async function TeamLeadArea({ actor }: { actor: Actor }) {
         <Link href="/mein-team" className="text-sm ml-auto">Alle Fakten je Person</Link>
       </div>
       {facts.filter((f): f is NonNullable<typeof f> => !!f).map((f) => (
-        <div key={f.team.id} className="flex flex-wrap gap-2 mt-2 text-sm">
-          <Link href={`/mein-team?team=${f.team.id}`} className="font-medium mr-2">{f.team.name}</Link>
-          <span className="chip">{f.summary.members} Mitglieder</span>
-          <span className="chip">{f.summary.inEngagement} im Einsatz</span>
-          {f.summary.withoutEngagement > 0 && <span className="chip">{f.summary.withoutEngagement} ohne Einsatz</span>}
-          {f.summary.endingSoon > 0 && <span className="chip">{f.summary.endingSoon} Einsatz endet in 8 Wochen</span>}
-          {f.summary.timesheetsMissing > 0 && <span className="chip">{f.summary.timesheetsMissing} Timesheets fehlen</span>}
+        <div key={f.team.id} className="mt-3">
+          <Link href={`/mein-team?team=${f.team.id}`} className="font-medium text-sm">{f.team.name}</Link>
+          <div className="kpi-row mt-2">
+            <Link href={`/mein-team?team=${f.team.id}`} className="kpi kpi-compact"><div className="kpi-value">{f.summary.members}</div><div className="kpi-label">Mitglieder</div></Link>
+            <Link href={`/mein-team?team=${f.team.id}`} className="kpi kpi-compact"><div className="kpi-value">{f.summary.inEngagement}</div><div className="kpi-label">im Einsatz</div></Link>
+            {f.summary.withoutEngagement > 0 && <Link href={`/mein-team?team=${f.team.id}`} className="kpi kpi-compact"><div className="kpi-value">{f.summary.withoutEngagement}</div><div className="kpi-label">ohne Einsatz</div></Link>}
+            {f.summary.endingSoon > 0 && <Link href={`/mein-team?team=${f.team.id}`} className="kpi kpi-compact kpi-warn"><div className="kpi-value tone-warn">{f.summary.endingSoon}</div><div className="kpi-label">{f.summary.endingSoon === 1 ? "Einsatz endet" : "Einsätze enden"} in 8 Wochen</div></Link>}
+            {f.summary.timesheetsMissing > 0 && <Link href={`/mein-team?team=${f.team.id}`} className="kpi kpi-compact kpi-warn"><div className="kpi-value tone-warn">{f.summary.timesheetsMissing}</div><div className="kpi-label">Timesheets fehlen</div></Link>}
+          </div>
         </div>
       ))}
     </section>
@@ -396,14 +399,17 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
   return (
     <div className="space-y-6">
       {d.view === "SALES_OPS" ? <SalesOpsKpis actor={actor} /> : (
+        <div>
+        {d.view === "ANKER" && <h2 className="eyebrow" style={{ marginBottom: ".5rem" }}>Meine Kunden als Kontaktpate</h2>}
         <KpiRow>
           {personal && <KpiTile value={personal.headsTrend[12]?.value ?? 0} label={<>Köpfe im Einsatz{pt("koepfe", personal.headsTrend[12]?.value ?? 0, true)}</>} href="#koepfe" />}
           <KpiTile value={d.accounts.length} label={<>{d.view === "BD" ? "meine Kunden" : visibleAccounts > d.accounts.length ? `Kunden mit Projekt · ${visibleAccounts} in der Kundenliste` : "Kunden im Blick"}{pt("kunden", d.accounts.length, true)}</>} href="/kunden" />
           <KpiTile value={openChances} label={<>offene Chancen{pt("chancen", openChances, true)}</>} href="/chancen" />
-          <KpiTile value={endingSoon} label={<>Einsätze enden in 8 Wochen{pt("enden", endingSoon, false)}</>} href="/einsaetze?f=enden_8w" tone={endingSoon ? "warn" : null} />
+          <KpiTile value={endingSoon} label={<>{d.view === "ANKER" ? "Einsätze bei meinen Kunden enden in 8 Wochen" : "Einsätze enden in 8 Wochen"}{pt("enden", endingSoon, false)}</>} href="/einsaetze?f=enden_8w" tone={endingSoon ? "warn" : null} />
           <KpiTile value={healthGaps.length} label={<>Kunden mit fehlenden Health-Angaben{pt("health", healthGaps.length, false)}</>} href="#uebersicht-health" tone={healthGaps.length ? "warn" : null} />
           <KpiTile value={overdueMine} label={<>überfällige Aufgaben{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
         </KpiRow>
+        </div>
       )}
       {!leader && headsTrendCard}
       {readOnly ? (

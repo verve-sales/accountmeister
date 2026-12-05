@@ -115,7 +115,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="user-chip-text">
               <span className="user-chip-name">{actor.displayName}</span>
-              {hat ? <span className="user-chip-role">{viewLabel[hat]}{available.length > 1 ? ` +${available.length - 1}` : ""}</span> : null}
+              {hat || teamLead ? <span className="user-chip-role">{[teamLead && !actor.roles.has("CEO") ? "Teamleitung" : null, hat ? viewLabel[hat] : null].filter(Boolean).join(" · ")}{available.length > 1 ? ` +${available.length - 1}` : ""}</span> : null}
             </span>
           </summary>
           <div className="nav-more-menu" style={{ minWidth: 260 }}>
