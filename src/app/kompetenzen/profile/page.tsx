@@ -6,7 +6,7 @@ import { listCatalog } from "@/modules/skills/catalog";
 import { PROFILE_STATUS_LABEL } from "@/modules/skills/levels";
 import { listProfiles } from "@/modules/skills/profiles";
 import { PendingButton } from "@/components/PendingButton";
-import { skillsSeedStandardProfilesAction } from "../../actions";
+import { skillsReleaseDraftsAction, skillsSeedStandardProfilesAction } from "../../actions";
 import { ProfileForm } from "../ProfileForm";
 import { SkillTabs } from "../Tabs";
 
@@ -45,7 +45,10 @@ export default async function SkillProfilesPage({ searchParams }: { searchParams
         <section className="card">
           <h2 className="font-semibold mb-1">Vorschläge für die Standardrollen</h2>
           <p className="muted text-xs mb-2">Legt für die 23 Standardrollen je ein Profil „Junior“ und „Senior“ als Entwurf an (46 Profile). Vorhandene Profile mit gleichem Namen bleiben unberührt. Entwürfe lassen sich bearbeiten; zuordnen lässt sich ein Profil erst nach der Freigabe.</p>
-          <form action={skillsSeedStandardProfilesAction}><PendingButton className="btn btn-secondary btn-small" busy="Lege an …">Vorschläge anlegen</PendingButton></form>
+          <div className="flex gap-2 flex-wrap">
+            <form action={skillsSeedStandardProfilesAction} data-inline><PendingButton className="btn btn-secondary btn-small" busy="Lege an …">Vorschläge anlegen</PendingButton></form>
+            {lib.rows.some((r) => r.status === "DRAFT") && <form action={skillsReleaseDraftsAction} data-inline><PendingButton className="btn btn-secondary btn-small" busy="Gebe frei …" title="Gibt alle Entwürfe mit mindestens einer Anforderung frei">Alle Entwürfe freigeben</PendingButton></form>}
+          </div>
         </section>
       )}
       {lib.canManage && catalog && (

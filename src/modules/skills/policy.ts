@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
+import { getConfig } from "@/lib/config";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 
@@ -18,7 +19,7 @@ export type Relation = "SELF" | "LEAD" | "CEO" | "NONE";
 
 export const PERSON_CAPS = ["person.view", "person.assignProfile", "person.confirm", "person.goals", "person.accessLog"] as const;
 export type PersonCap = (typeof PERSON_CAPS)[number];
-export const AREA_CAPS = ["catalog.view", "catalog.import", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run"] as const;
+export const AREA_CAPS = ["catalog.view", "catalog.import", "catalog.edit", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run"] as const;
 export type AreaCap = (typeof AREA_CAPS)[number];
 
 /** Erlaubnisse je Beziehung. Was hier nicht steht, ist verboten. */
@@ -101,6 +102,14 @@ const DENIED: Record<PersonCap, string> = {
   "person.accessLog": "Das Zugriffsprotokoll sehen die Person selbst und die Geschäftsführung.",
 };
 
+/**
+ * e131: Solange der Austausch mit der Academy ausgeschaltet ist, führt die Geschäftsführung den Katalog hier. Sobald er
+ * eingeschaltet ist, führt die Academy – dann ist der Katalog im Accountmeister schreibgeschützt.
+ */
+export function catalogEditable(actor: Actor, mode: string = getConfig().ACADEMY_MODE): boolean {
+  return isCeo(actor) && mode === "off";
+}
+
 export async function canArea(actor: Actor, cap: AreaCap): Promise<boolean> {
   switch (cap) {
     case "catalog.view":
@@ -108,6 +117,8 @@ export async function canArea(actor: Actor, cap: AreaCap): Promise<boolean> {
     case "catalog.import":
     case "profiles.manage":
       return isCeo(actor);
+    case "catalog.edit":
+      return catalogEditable(actor);
     case "profiles.viewAll":
     case "roster.view":
       return isCeo(actor) || (await isTeamLead(actor));
@@ -121,6 +132,7 @@ export async function canArea(actor: Actor, cap: AreaCap): Promise<boolean> {
 const AREA_DENIED: Record<AreaCap, string> = {
   "catalog.view": "Kein Zugriff auf den Katalog.",
   "catalog.import": "Den Katalog übernimmt die Geschäftsführung.",
+  "catalog.edit": "Den Katalog bearbeitet die Geschäftsführung – und nur, solange der Austausch mit der Academy ausgeschaltet ist. Danach führt ihn die Academy.",
   "profiles.viewAll": "Die Profilbibliothek sehen Teamleitungen und die Geschäftsführung.",
   "profiles.manage": "Skillprofile pflegt und gibt die Geschäftsführung frei.",
   "roster.view": "Die Personenliste sehen Teamleitungen und die Geschäftsführung.",

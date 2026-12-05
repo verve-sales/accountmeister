@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
-import { ValidationError } from "@/lib/errors";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { AREAS, ENTRY_CODE, ENTRY_STATUS, SCALES, type Area } from "./levels";
+import { STANDARD_CATALOG } from "./standard-catalog";
 import { canArea, requireArea } from "./policy";
 
 /**
@@ -38,7 +39,7 @@ export type CatalogPayload = z.infer<typeof catalogSchema>;
 
 export type CatalogEntry = { id: string; code: string; area: Area; group: string | null; name: string; description: string | null; scale: string; anchors: Record<string, string | null> | null; status: string; legacyRef: string | null };
 
-export async function listCatalog(actor: Actor): Promise<{ version: string | null; syncedAt: Date | null; entries: CatalogEntry[]; canImport: boolean }> {
+export async function listCatalog(actor: Actor): Promise<{ version: string | null; syncedAt: Date | null; entries: CatalogEntry[]; canImport: boolean; canEdit: boolean }> {
   await requireArea(actor, "catalog.view");
   const [rows, state] = await Promise.all([
     db.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId) }),
@@ -47,7 +48,7 @@ export async function listCatalog(actor: Actor): Promise<{ version: string | nul
   const entries = rows
     .sort((a, b) => a.code.localeCompare(b.code))
     .map((r) => ({ id: r.id, code: r.code, area: r.area as Area, group: r.groupName, name: r.name, description: r.description, scale: r.scale, anchors: r.anchors ?? null, status: r.status, legacyRef: r.legacyRef }));
-  return { version: state?.catalogVersion ?? null, syncedAt: state?.catalogSyncedAt ?? null, entries, canImport: await canArea(actor, "catalog.import") };
+  return { version: state?.catalogVersion ?? null, syncedAt: state?.catalogSyncedAt ?? null, entries, canImport: await canArea(actor, "catalog.import"), canEdit: await canArea(actor, "catalog.edit") };
 }
 
 export type CatalogResult = { version: string; neu: number; geaendert: number; unveraendert: number; fehlen: string[] };
@@ -110,4 +111,91 @@ export async function importCatalogJson(actor: Actor, text: string): Promise<Cat
   const r = await applyCatalog(actor.workspaceId, parsed.data);
   await recordAudit(db, actor, "skills.catalog_imported", "WORKSPACE", actor.workspaceId, { stand: r.version, neu: r.neu, geaendert: r.geaendert, fehlen: r.fehlen.length });
   return r;
+}
+
+// --- e131: Startbestand und Pflege durch die Geschäftsführung (solange der Austausch mit der Academy aus ist) ----------
+
+/** Katalogstand 2027.1 aus dem Konzept laden – nur in einen leeren Katalog, damit keine Pflege überschrieben wird. */
+export async function loadStandardCatalog(actor: Actor): Promise<CatalogResult> {
+  await requireArea(actor, "catalog.import");
+  const any = await db.query.skillEntries.findFirst({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId), columns: { id: true } });
+  if (any) throw new ValidationError("Der Katalog ist schon gefüllt. Der Startbestand lässt sich nur in einen leeren Katalog laden.");
+  const r = await applyCatalog(actor.workspaceId, STANDARD_CATALOG);
+  await recordAudit(db, actor, "skills.catalog_loaded", "WORKSPACE", actor.workspaceId, { stand: r.version, neu: r.neu });
+  return r;
+}
+
+export type EntryDetail = CatalogEntry & { tracksLastUsed: boolean; successors: string[]; profiles: number; canEdit: boolean };
+
+export async function getEntry(actor: Actor, entryId: string): Promise<EntryDetail> {
+  await requireArea(actor, "catalog.view");
+  const e = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, entryId), eq(schema.skillEntries.workspaceId, actor.workspaceId)) });
+  if (!e) throw new NotFoundError("Katalogeintrag");
+  const used = await db.query.skillProfileRequirements.findMany({ where: eq(schema.skillProfileRequirements.entryId, e.id), columns: { profileId: true } });
+  return { id: e.id, code: e.code, area: e.area as Area, group: e.groupName, name: e.name, description: e.description, scale: e.scale, anchors: e.anchors ?? null, status: e.status, legacyRef: e.legacyRef, tracksLastUsed: e.tracksLastUsed, successors: e.successors, profiles: new Set(used.map((u) => u.profileId)).size, canEdit: await canArea(actor, "catalog.edit") };
+}
+
+const clean = (s: string | null | undefined, max: number) => (s ?? "").trim().replace(/\s+/g, " ").slice(0, max) || null;
+
+/** Kennzeichnen, dass der Stand hier bearbeitet wurde – so sieht die Academy bei der Übergabe, dass er vom Konzept abweicht. */
+async function markEdited(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], workspaceId: string): Promise<void> {
+  const st = await tx.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, workspaceId) });
+  const base = (st?.catalogVersion ?? "lokal").replace(/ \(bearbeitet\)$/, "");
+  const v = `${base} (bearbeitet)`;
+  await tx.insert(schema.skillSyncState).values({ workspaceId, catalogVersion: v, catalogSyncedAt: new Date() }).onConflictDoUpdate({ target: schema.skillSyncState.workspaceId, set: { catalogVersion: v } });
+}
+
+export type EntryInput = { name: string; group?: string | null; description?: string | null; anchors?: Record<string, string | null | undefined>; status?: string };
+
+/** Eintrag ändern: Name, Gruppe, Beschreibung, Stufenanker, Status. Nummer, Bereich und Skala bleiben für immer. */
+export async function saveEntry(actor: Actor, entryId: string, input: EntryInput): Promise<void> {
+  await requireArea(actor, "catalog.edit");
+  const e = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, entryId), eq(schema.skillEntries.workspaceId, actor.workspaceId)) });
+  if (!e) throw new NotFoundError("Katalogeintrag");
+  const name = clean(input.name, 200);
+  if (!name || name.length < 2) throw new ValidationError("Bitte einen Namen mit mindestens 2 Zeichen angeben.");
+  const status = input.status ?? e.status;
+  if (!(ENTRY_STATUS as readonly string[]).includes(status)) throw new ValidationError("Unbekannter Status.");
+  if (e.status === "RETIRED" && status !== "RETIRED") throw new ValidationError("Ein stillgelegter Eintrag bleibt stillgelegt – die Nummer wird nicht wieder verwendet.");
+  // Stufenanker nur für die vier Stufen; Sprachen folgen dem Europäischen Referenzrahmen und haben keine eigenen Anker
+  let anchors: Record<string, string | null> | null = e.anchors ?? null;
+  if (input.anchors && e.scale === "LEVEL_4") {
+    const a = Object.fromEntries(["1", "2", "3", "4"].map((k) => [k, clean(input.anchors![k], 1000)]));
+    anchors = Object.values(a).some(Boolean) ? a : null;
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(schema.skillEntries).set({ name, groupName: clean(input.group, 120), description: clean(input.description, 1000), anchors, status, catalogVersion: "lokal", updatedAt: new Date() }).where(and(eq(schema.skillEntries.id, e.id), eq(schema.skillEntries.workspaceId, actor.workspaceId)));
+    await markEdited(tx, actor.workspaceId);
+    await recordAudit(tx, actor, "skills.entry_changed", "SKILL_ENTRY", e.id, { nummer: e.code, status: e.status === status ? undefined : `${e.status} → ${status}` });
+  });
+}
+
+/** Neuen Eintrag anlegen. Die Nummer vergibt die Anwendung: die nächste freie, nie eine schon einmal vergebene. */
+export async function createEntry(actor: Actor, input: { area: string; name: string; group?: string | null; description?: string | null }): Promise<{ id: string; code: string }> {
+  await requireArea(actor, "catalog.edit");
+  if (!(AREAS as readonly string[]).includes(input.area)) throw new ValidationError("Bitte einen Bereich wählen.");
+  const name = clean(input.name, 200);
+  if (!name || name.length < 2) throw new ValidationError("Bitte einen Namen mit mindestens 2 Zeichen angeben.");
+  return db.transaction(async (tx) => {
+    const all = await tx.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId), columns: { code: true, name: true, area: true } });
+    if (all.some((x) => x.area === input.area && x.name.trim().toLowerCase() === name.toLowerCase())) throw new ValidationError("Einen Eintrag mit diesem Namen gibt es in dem Bereich schon.");
+    const code = `VK-${String(all.reduce((m, x) => Math.max(m, Number(x.code.slice(3)) || 0), 0) + 1).padStart(4, "0")}`;
+    const [row] = await tx.insert(schema.skillEntries).values({ workspaceId: actor.workspaceId, code, area: input.area, groupName: clean(input.group, 120), name, description: clean(input.description, 1000), scale: input.area === "LANGUAGE" ? "CEFR" : "LEVEL_4", tracksLastUsed: input.area === "TOOL" || input.area === "TECHNOLOGY", status: "VALID", catalogVersion: "lokal" }).returning({ id: schema.skillEntries.id });
+    await markEdited(tx, actor.workspaceId);
+    await recordAudit(tx, actor, "skills.entry_created", "SKILL_ENTRY", row!.id, { nummer: code, bereich: input.area });
+    return { id: row!.id, code };
+  });
+}
+
+/** Katalog in der Form von Abruf 1 – zur Übergabe an die Academy, bevor sie die Führung übernimmt. */
+export async function exportCatalog(actor: Actor): Promise<CatalogPayload> {
+  await requireArea(actor, "catalog.import");
+  const [rows, st] = await Promise.all([
+    db.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId) }),
+    db.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, actor.workspaceId) }),
+  ]);
+  return {
+    catalogVersion: st?.catalogVersion ?? "lokal",
+    entries: rows.sort((a, b) => a.code.localeCompare(b.code)).map((r) => ({ id: r.code, area: r.area as Area, group: r.groupName, name: r.name, description: r.description, scale: r.scale as "LEVEL_4" | "CEFR", anchors: r.anchors ?? null, tracksLastUsed: r.tracksLastUsed, status: r.status as "VALID" | "DRAFT" | "RETIRED", successors: r.successors, legacyRef: r.legacyRef })),
+  };
 }

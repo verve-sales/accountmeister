@@ -1,44 +1,92 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
-import { listCatalog } from "@/modules/skills/catalog";
+import { exportCatalog, listCatalog } from "@/modules/skills/catalog";
 import { AREAS, AREA_LABEL, type Area } from "@/modules/skills/levels";
-import { skillsImportCatalogAction } from "../../actions";
+import { skillsCreateEntryAction, skillsImportCatalogAction, skillsLoadStandardCatalogAction } from "../../actions";
 import { SkillTabs } from "../Tabs";
 
 export const metadata = { title: "Kompetenzen – Katalog" };
 
-/** e129: Katalog der Academy (nur lesen). Die Geschäftsführung kann einen Katalogstand als Datei übernehmen. */
+/**
+ * e129/e131: Katalog. Solange der Austausch mit der Academy ausgeschaltet ist, pflegt ihn die Geschäftsführung hier;
+ * danach führt die Academy und der Katalog ist hier nur lesbar.
+ */
 export default async function SkillCatalogPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   const cat = await listCatalog(actor);
+  const json = cat.canImport && cat.entries.length > 0 ? JSON.stringify(await exportCatalog(actor), null, 1) : null;
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Kompetenzen</h1>
       <SkillTabs actor={actor} active="katalog" />
       <Feedback params={sp} />
-      <p className="muted text-sm">Den Katalog führt die Academy. Sie vergibt die Nummern; eine Nummer wird nie neu vergeben. {cat.version ? `Katalogstand ${cat.version}, ${cat.entries.length} Einträge${cat.syncedAt ? `, übernommen am ${cat.syncedAt.toLocaleDateString("de-DE")}` : ""}.` : "Es ist noch kein Katalog übernommen."} Stufen: 1 Kennen · 2 Anwenden · 3 Beherrschen · 4 Gestalten; Sprachen A1 bis C2.</p>
+      <p className="muted text-sm">{cat.version ? `Katalogstand ${cat.version}, ${cat.entries.length} Einträge.` : "Der Katalog ist noch leer."} {cat.canEdit ? "Du pflegst den Katalog hier, bis der Austausch mit der Academy eingeschaltet ist. Danach führt ihn die Academy." : cat.canImport ? "Der Austausch mit der Academy ist eingeschaltet – den Katalog führt die Academy, hier ist er nur lesbar." : "Den Katalog pflegt die Geschäftsführung."} Eine Nummer wird nie neu vergeben. Stufen: 1 Kennen · 2 Anwenden · 3 Beherrschen · 4 Gestalten; Sprachen A1 bis C2.</p>
+
+      {cat.entries.length === 0 && cat.canImport && (
+        <section className="card">
+          <h2 className="font-semibold mb-1">Startbestand laden</h2>
+          <p className="muted text-xs mb-2">Lädt den Katalogstand 2027.1 aus dem Konzept: 119 Einträge in Core, Craft, Werkzeugen, Technologien, Methoden, Branchen und Sprachen.</p>
+          <form action={skillsLoadStandardCatalogAction}><PendingButton className="btn" busy="Lade …">Katalog 2027.1 laden</PendingButton></form>
+        </section>
+      )}
+
       {(AREAS as readonly Area[]).filter((a) => cat.entries.some((e) => e.area === a)).map((a) => (
         <details key={a} className="card" open={a === "CORE"}>
           <summary className="font-semibold cursor-pointer">{AREA_LABEL[a]} <span className="muted text-xs">({cat.entries.filter((e) => e.area === a).length})</span></summary>
           <div className="table-wrap mt-2"><table className="list text-sm">
-            <thead><tr><th>Nr.</th><th>Eintrag</th><th>Gruppe</th><th>Beschreibung</th></tr></thead>
-            <tbody>{cat.entries.filter((e) => e.area === a).map((e) => (
-              <tr key={e.id}><td><strong>{e.code}</strong></td><td>{e.name}{e.status !== "VALID" && <span className="chip" style={{ marginLeft: 6 }}>{e.status === "RETIRED" ? "stillgelegt" : "Entwurf"}</span>}</td><td>{e.group ?? "–"}</td><td className="muted">{e.description ?? ""}</td></tr>
-            ))}</tbody>
+            <thead><tr><th>Nr.</th><th>Eintrag</th><th>Gruppe</th><th>Beschreibung</th><th>Stufenanker</th></tr></thead>
+            <tbody>{cat.entries.filter((e) => e.area === a).map((e) => {
+              const n = e.anchors ? Object.values(e.anchors).filter(Boolean).length : 0;
+              return (
+                <tr key={e.id}>
+                  <td><strong>{e.code}</strong></td>
+                  <td><Link href={`/kompetenzen/katalog/${e.id}`} className="link">{e.name}</Link>{e.status !== "VALID" && <span className="chip" style={{ marginLeft: 6 }}>{e.status === "RETIRED" ? "stillgelegt" : "Entwurf"}</span>}</td>
+                  <td>{e.group ?? "–"}</td>
+                  <td className="muted">{e.description ?? ""}</td>
+                  <td>{e.scale === "CEFR" ? <span className="muted">A1 bis C2</span> : n === 4 ? "vollständig" : n > 0 ? `${n} von 4` : <span className="muted">fehlen</span>}</td>
+                </tr>
+              );
+            })}</tbody>
           </table></div>
         </details>
       ))}
+
+      {cat.canEdit && cat.entries.length > 0 && (
+        <details className="card">
+          <summary className="font-semibold cursor-pointer">Neuen Eintrag anlegen</summary>
+          <form action={skillsCreateEntryAction} className="space-y-2 mt-2">
+            <p className="muted text-xs">Die Nummer vergibt die Anwendung. Stimme neue Einträge mit dem Academy-Team ab, damit dort keine andere Bedeutung unter derselben Nummer entsteht.</p>
+            <div className="flex gap-2 flex-wrap">
+              <select name="area" className="input" style={{ width: "auto" }} aria-label="Bereich" required>{(AREAS as readonly Area[]).map((a) => <option key={a} value={a}>{AREA_LABEL[a]}</option>)}</select>
+              <input name="group" className="input" style={{ width: 260 }} maxLength={120} placeholder="Gruppe (optional)" aria-label="Gruppe" />
+            </div>
+            <input name="name" className="input" required minLength={2} maxLength={200} placeholder="Name" aria-label="Name" />
+            <input name="description" className="input" maxLength={1000} placeholder="Beschreibung in einem Satz" aria-label="Beschreibung" />
+            <PendingButton className="btn btn-small" busy="Lege an …">Anlegen</PendingButton>
+          </form>
+        </details>
+      )}
+
+      {json && (
+        <details className="card">
+          <summary className="font-semibold cursor-pointer">Katalog für die Academy (JSON)</summary>
+          <p className="muted text-xs mt-2">Der aktuelle Stand in der Form von Abruf 1 – zum Kopieren und Übergeben an das Academy-Team, bevor die Academy die Führung übernimmt.</p>
+          <textarea className="input" rows={8} readOnly defaultValue={json} style={{ fontFamily: "monospace", fontSize: 12 }} aria-label="Katalog als JSON" />
+        </details>
+      )}
+
       {cat.canImport && (
-        <details className="card" open={cat.entries.length === 0}>
+        <details className="card">
           <summary className="font-semibold cursor-pointer">Katalogstand als Datei übernehmen</summary>
           <form action={skillsImportCatalogAction} className="space-y-2 mt-2">
-            <p className="muted text-xs">Für die Zeit, bis die Schnittstelle der Academy steht: Inhalt der Katalogdatei (JSON, Form wie Abruf 1) einfügen. Einträge werden angelegt oder aktualisiert, nie gelöscht.</p>
-            <textarea name="json" className="input" rows={8} required style={{ fontFamily: "monospace", fontSize: 12 }} aria-label="Katalog als JSON" />
-            <PendingButton className="btn" busy="Übernehme …">Übernehmen</PendingButton>
+            <p className="muted text-xs">Inhalt einer Katalogdatei der Academy (JSON, Form wie Abruf 1) einfügen. Einträge werden angelegt oder überschrieben, nie gelöscht – eigene Änderungen an denselben Nummern gehen dabei verloren.</p>
+            <textarea name="json" className="input" rows={6} required style={{ fontFamily: "monospace", fontSize: 12 }} aria-label="Katalog als JSON einfügen" />
+            <PendingButton className="btn btn-secondary btn-small" busy="Übernehme …">Übernehmen</PendingButton>
           </form>
         </details>
       )}

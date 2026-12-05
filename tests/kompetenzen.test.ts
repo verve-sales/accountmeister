@@ -6,11 +6,12 @@ import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import { AcademyError, academyFixture, buildConfirmations, buildTargets, exchangeStatus, fixtureClient, pullAssessments, pullCatalog, pullPerson, pushPending, type AcademyClient } from "@/modules/skills/academy";
-import { applyCatalog, importCatalogJson, listCatalog, type CatalogPayload } from "@/modules/skills/catalog";
+import { applyCatalog, catalogSchema, createEntry, exportCatalog, getEntry, importCatalogJson, listCatalog, loadStandardCatalog, saveEntry, type CatalogPayload } from "@/modules/skills/catalog";
+import { STANDARD_CATALOG } from "@/modules/skills/standard-catalog";
 import { normalizeLevel, rank, validLevel } from "@/modules/skills/levels";
 import { assignProfile, confirmPractice, personView, revokeConfirmation, roster, saveGoals, unassignProfile } from "@/modules/skills/persons";
-import { AREA_CAPS, PERSON_CAPS, canArea, canPerson, relationAllows, relationTo, visibleUserIds, type AreaCap, type PersonCap, type Relation } from "@/modules/skills/policy";
-import { getProfile, listProfiles, parseRequirementLines, saveProfile, seedStandardProfiles, setProfileStatus } from "@/modules/skills/profiles";
+import { AREA_CAPS, PERSON_CAPS, catalogEditable, canArea, canPerson, relationAllows, relationTo, visibleUserIds, type AreaCap, type PersonCap, type Relation } from "@/modules/skills/policy";
+import { getProfile, listProfiles, parseRequirementLines, releaseAllDrafts, saveProfile, seedStandardProfiles, setProfileStatus } from "@/modules/skills/profiles";
 import { STANDARD_PROFILES, juniorLevels } from "@/modules/skills/standard-profiles";
 import { actorFor, ensureSeed } from "./helpers";
 
@@ -118,6 +119,7 @@ describe("e129 Kompetenzen – Rechte: Beziehung zur Person", () => {
     const expected: Record<AreaCap, [boolean, boolean, boolean, boolean, boolean]> = {
       "catalog.view": [true, true, true, true, true],
       "catalog.import": [false, false, true, false, false],
+      "catalog.edit": [false, false, true, false, false], // solange der Austausch mit der Academy aus ist
       "profiles.viewAll": [false, true, true, false, false],
       "profiles.manage": [false, false, true, false, false],
       "roster.view": [false, true, true, false, false],
@@ -340,12 +342,75 @@ describe("e130 Kompetenzen – Vorschläge für die Standardrollen", () => {
     const lib = await listProfiles(w.ceo);
     const pl = lib.rows.filter((r) => r.name.startsWith("Projektleitung – "));
     expect(pl.map((r) => r.name).sort()).toEqual(["Projektleitung – Junior", "Projektleitung – Senior"]);
-    expect(pl.every((r) => r.status === "DRAFT")).toBe(true);
+    expect(pl.every((r) => r.status === "DRAFT" || r.status === "VALID")).toBe(true); // die Testdatenbank bleibt zwischen Läufen bestehen
     // als Entwurf bearbeitbar
     const senior = await getProfile(w.ceo, pl.find((r) => r.name.endsWith("Senior"))!.id);
     expect(["3", "4"]).toContain(senior.requirements.find((r) => r.code === "VK-0001")?.level); // die Testdatenbank bleibt zwischen Läufen bestehen
     await saveProfile(w.ceo, { id: senior.id, name: senior.name, levels: { [w.e("VK-0001")]: "4" } });
     expect((await getProfile(w.ceo, senior.id)).requirements.map((r) => `${r.code}=${r.level}`)).toEqual(["VK-0001=4"]);
+  });
+});
+
+describe("e131 Kompetenzen – Startbestand und Pflege des Katalogs durch die Geschäftsführung", () => {
+  it("der Startbestand ist gültig: 119 Einträge, lückenlose Nummern, alle Nummern der Rollenvorschläge kommen vor", () => {
+    const c = catalogSchema.parse(STANDARD_CATALOG);
+    expect(c.entries).toHaveLength(119);
+    expect(c.entries.map((e) => e.id)).toEqual(Array.from({ length: 119 }, (_, i) => `VK-${String(i + 1).padStart(4, "0")}`));
+    const byId = new Map(c.entries.map((e) => [e.id, e]));
+    expect(c.entries.filter((e) => e.scale === "CEFR").map((e) => e.id)).toEqual(["VK-0118", "VK-0119"]);
+    for (const p of STANDARD_PROFILES) for (const [code, level] of Object.entries(p.levels)) {
+      const e = byId.get(code);
+      expect(e, `${p.role}: ${code} fehlt im Katalog`).toBeTruthy();
+      expect(validLevel(e!.scale, level), `${p.role}: ${code} Stufe ${level}`).toBe(true);
+    }
+  });
+
+  it("bearbeiten und anlegen nur Geschäftsführung, nur solange der Austausch aus ist; Nummer, Bereich und Skala bleiben", async () => {
+    const w = await world();
+    expect(catalogEditable(w.ceo, "off")).toBe(true);
+    expect(catalogEditable(w.ceo, "http")).toBe(false);
+    expect(catalogEditable(w.ceo, "fixture")).toBe(false);
+    expect(catalogEditable(w.la, "off")).toBe(false);
+    await expect(loadStandardCatalog(w.la)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(loadStandardCatalog(w.ceo)).rejects.toBeInstanceOf(ValidationError); // der Katalog ist nicht leer
+    for (const a of [w.m1, w.la, w.so, w.admin]) {
+      await expect(saveEntry(a, w.e("VK-0027"), { name: "Versuch (fiktiv)" })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(createEntry(a, { area: "METHOD", name: "Versuch (fiktiv)" })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(exportCatalog(a)).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    const name = `Prüfmethode ${u()} (fiktiv)`;
+    const made = await createEntry(w.ceo, { area: "METHOD", name, group: " Tests ", description: "Ein Satz (fiktiv)" });
+    expect(made.code).toMatch(/^VK-\d{4}$/);
+    await expect(createEntry(w.ceo, { area: "METHOD", name })).rejects.toBeInstanceOf(ValidationError);
+    await expect(createEntry(w.ceo, { area: "ANDERS", name: "x y" })).rejects.toBeInstanceOf(ValidationError);
+    const lang = await createEntry(w.ceo, { area: "LANGUAGE", name: `Sprache ${u()} (fiktiv)` });
+    expect((await getEntry(w.m1, lang.id)).scale).toBe("CEFR");
+    await saveEntry(w.ceo, made.id, { name: `${name} neu`, group: "Tests", description: "Geändert (fiktiv)", anchors: { "1": "kennt die Begriffe", "2": "", "3": "löst schwierige Fälle", "4": null } });
+    const e = await getEntry(w.m1, made.id);
+    expect(e).toMatchObject({ code: made.code, area: "METHOD", scale: "LEVEL_4", name: `${name} neu`, canEdit: false });
+    expect(e.anchors).toEqual({ "1": "kennt die Begriffe", "2": null, "3": "löst schwierige Fälle", "4": null });
+    expect((await listCatalog(w.ceo)).version).toMatch(/\(bearbeitet\)$/);
+    await saveEntry(w.ceo, made.id, { name: `${name} neu`, status: "RETIRED" });
+    await expect(saveEntry(w.ceo, made.id, { name: `${name} neu`, status: "VALID" })).rejects.toBeInstanceOf(ValidationError);
+    const next = await createEntry(w.ceo, { area: "METHOD", name: `Danach ${u()} (fiktiv)` });
+    expect(Number(next.code.slice(3))).toBeGreaterThan(Number(lang.code.slice(3))); // stillgelegte Nummern werden nicht wieder vergeben
+    await expect(getEntry(w.ceo, "gibt-es-nicht")).rejects.toBeInstanceOf(NotFoundError);
+    const out = await exportCatalog(w.ceo);
+    expect(catalogSchema.safeParse(out).success).toBe(true);
+    expect(out.entries.find((x) => x.id === made.code)?.status).toBe("RETIRED");
+    await applyCatalog(w.ws, CATALOG());
+  });
+
+  it("alle Entwürfe freigeben: nur Geschäftsführung, leere bleiben Entwurf", async () => {
+    const w = await world();
+    await expect(releaseAllDrafts(w.la)).rejects.toBeInstanceOf(ForbiddenError);
+    const full = await saveProfile(w.ceo, { name: `Voll ${u()} (fiktiv)`, levels: { [w.e("VK-0001")]: "2" } });
+    const empty = await saveProfile(w.ceo, { name: `Leer ${u()} (fiktiv)`, levels: {} });
+    const r = await releaseAllDrafts(w.ceo);
+    expect(r.freigegeben).toBeGreaterThanOrEqual(1);
+    expect((await getProfile(w.ceo, full.id)).status).toBe("VALID");
+    expect((await getProfile(w.ceo, empty.id)).status).toBe("DRAFT");
+    await setProfileStatus(w.ceo, empty.id, "RETIRED");
   });
 });
 
@@ -524,7 +589,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(18);
+    expect(checked).toBe(24);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

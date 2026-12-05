@@ -3149,3 +3149,35 @@ export async function skillsSeedStandardProfilesAction() {
     throw new PendingInfo(`${r.angelegt} Entwürfe angelegt${r.vorhanden ? `, ${r.vorhanden} gab es schon` : ""}.${r.fehlendeEintraege.length ? ` Nicht im Katalog und deshalb ausgelassen: ${r.fehlendeEintraege.slice(0, 10).join(", ")}${r.fehlendeEintraege.length > 10 ? " …" : ""}.` : ""} Die Entwürfe kannst du jetzt bearbeiten und freigeben.`);
   }, "");
 }
+
+export async function skillsLoadStandardCatalogAction() {
+  return run("/kompetenzen/katalog", async (actor) => {
+    const { loadStandardCatalog } = await import("@/modules/skills/catalog");
+    const r = await loadStandardCatalog(actor);
+    throw new PendingInfo(`Katalog ${r.version} geladen: ${r.neu} Einträge.`);
+  }, "");
+}
+
+export async function skillsSaveEntryAction(fd: FormData) {
+  const id = fdId(fd, "id");
+  return run(id ? `/kompetenzen/katalog/${id}` : "/kompetenzen/katalog", async (actor) => {
+    const { saveEntry } = await import("@/modules/skills/catalog");
+    await saveEntry(actor, id, { name: fdText(fd, "name", 220), group: fdText(fd, "group", 140), description: fdText(fd, "description", 1100), status: fdText(fd, "status", 10) || undefined, anchors: { "1": fdText(fd, "a1", 1100), "2": fdText(fd, "a2", 1100), "3": fdText(fd, "a3", 1100), "4": fdText(fd, "a4", 1100) } });
+  }, "Eintrag gespeichert.");
+}
+
+export async function skillsCreateEntryAction(fd: FormData) {
+  return run("/kompetenzen/katalog", async (actor) => {
+    const { createEntry } = await import("@/modules/skills/catalog");
+    const r = await createEntry(actor, { area: fdText(fd, "area", 12), name: fdText(fd, "name", 220), group: fdText(fd, "group", 140), description: fdText(fd, "description", 1100) });
+    throw new PendingInfo(`${r.code} angelegt. Hier kannst du die Stufenanker ergänzen.`, `/kompetenzen/katalog/${r.id}`);
+  }, "");
+}
+
+export async function skillsReleaseDraftsAction() {
+  return run("/kompetenzen/profile", async (actor) => {
+    const { releaseAllDrafts } = await import("@/modules/skills/profiles");
+    const r = await releaseAllDrafts(actor);
+    throw new PendingInfo(`${r.freigegeben} ${r.freigegeben === 1 ? "Profil" : "Profile"} freigegeben.${r.leer ? ` ${r.leer} ohne Anforderungen bleiben Entwurf.` : ""}`);
+  }, "");
+}

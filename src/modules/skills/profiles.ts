@@ -207,3 +207,20 @@ export async function seedStandardProfiles(actor: Actor): Promise<SeedResult> {
   out.fehlendeEintraege = [...missing].sort();
   return out;
 }
+
+/** e131: Alle Entwürfe mit mindestens einer Anforderung freigeben – damit sie sich Personen zuordnen lassen. */
+export async function releaseAllDrafts(actor: Actor): Promise<{ freigegeben: number; leer: number }> {
+  await requireArea(actor, "profiles.manage");
+  const drafts = await db.query.skillProfiles.findMany({ where: and(eq(schema.skillProfiles.workspaceId, actor.workspaceId), eq(schema.skillProfiles.status, "DRAFT")), columns: { id: true } });
+  if (!drafts.length) return { freigegeben: 0, leer: 0 };
+  const reqs = await db.query.skillProfileRequirements.findMany({ where: inArray(schema.skillProfileRequirements.profileId, drafts.map((d) => d.id)), columns: { profileId: true } });
+  const filled = new Set(reqs.map((r) => r.profileId));
+  const ids = drafts.filter((d) => filled.has(d.id)).map((d) => d.id);
+  if (ids.length) {
+    await db.transaction(async (tx) => {
+      await tx.update(schema.skillProfiles).set({ status: "VALID", updatedBy: actor.userId, updatedAt: new Date() }).where(and(eq(schema.skillProfiles.workspaceId, actor.workspaceId), inArray(schema.skillProfiles.id, ids)));
+      await recordAudit(tx, actor, "skills.profiles_released", "WORKSPACE", actor.workspaceId, { anzahl: ids.length });
+    });
+  }
+  return { freigegeben: ids.length, leer: drafts.length - ids.length };
+}
