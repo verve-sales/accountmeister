@@ -1,0 +1,51 @@
+import { notFound, redirect } from "next/navigation";
+import { Feedback, type SearchParams } from "@/components/Feedback";
+import { PendingButton } from "@/components/PendingButton";
+import { getCurrentActor } from "@/modules/identity/session";
+import { exchangeStatus } from "@/modules/skills/academy";
+import { canArea } from "@/modules/skills/policy";
+import { skillsExchangeAction } from "../../actions";
+import { SkillTabs } from "../Tabs";
+
+export const metadata = { title: "Kompetenzen – Austausch Academy" };
+
+const when = (d: Date | null) => (d ? d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "noch nie");
+
+/** e129: Stand des Austauschs mit der Academy – Zahlen, keine Inhalte. Geschäftsführung und Verwaltung. */
+export default async function SkillExchangePage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const actor = await getCurrentActor();
+  if (!actor) redirect("/anmelden");
+  if (!(await canArea(actor, "exchange.run"))) notFound();
+  const s = await exchangeStatus(actor);
+  const on = s.mode !== "off";
+  return (
+    <div className="space-y-5">
+      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <SkillTabs actor={actor} active="austausch" />
+      <Feedback params={sp} />
+      <p className="muted text-sm">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden nur die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen, E-Mail-Adressen oder Teams.</p>
+      <section className="card">
+        <table className="list text-sm"><tbody>
+          <tr><td>Austausch</td><td><strong>{on ? (s.mode === "fixture" ? "Testdaten" : "eingeschaltet") : "ausgeschaltet"}</strong>{!on && <span className="muted"> – auf dem Server ACADEMY_MODE, ACADEMY_BASE_URL und ACADEMY_API_KEY setzen</span>}</td></tr>
+          <tr><td>Katalog</td><td>{s.catalogVersion ? `Stand ${s.catalogVersion}, übernommen ${when(s.catalogSyncedAt)}` : "noch nicht übernommen"}</td></tr>
+          <tr><td>Selbsteinschätzungen und Kursbelege</td><td>zuletzt abgeholt: {when(s.assessmentsSyncedAt)}</td></tr>
+          <tr><td>Ausstehende Sendungen</td><td>{s.pending}{s.failed ? ` (davon ${s.failed} nach einem Fehler)` : ""}</td></tr>
+          <tr><td>Personen ohne Entra-Kennung</td><td>{s.withoutId} von {s.persons}<span className="muted"> – sie bekommen die Kennung bei der ersten Anmeldung mit dem Firmenkonto</span></td></tr>
+          {s.lastError && <tr><td>Letzter Fehler</td><td>{s.lastError} <span className="muted">({when(s.lastErrorAt)})</span></td></tr>}
+        </tbody></table>
+      </section>
+      {on && (
+        <section className="card">
+          <h2 className="font-semibold mb-2">Jetzt ausführen</h2>
+          <p className="muted text-xs mb-2">Der Austausch läuft einmal täglich von selbst; Ziel-Skills und Bestätigungen gehen sofort bei jeder Änderung hinaus.</p>
+          <div className="flex gap-2 flex-wrap">
+            {[["catalog", "Katalog abholen"], ["assessments", "Angaben abholen"], ["push", "Ausstehendes senden"]].map(([what, label]) => (
+              <form key={what} action={skillsExchangeAction} data-inline><input type="hidden" name="what" value={what} /><PendingButton className="btn btn-secondary btn-small" busy="Läuft …">{label}</PendingButton></form>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

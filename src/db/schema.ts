@@ -7,6 +7,7 @@
  * Fälligkeiten sind reine Datumswerte (date), Zeitpunkte sind timestamptz.
  */
 import {
+  check,
   pgTable,
   pgEnum,
   text,
@@ -3021,4 +3022,189 @@ export const creditBudgets = pgTable(
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("credit_budgets_uq").on(t.workspaceId, t.mocoProjectId, t.mocoUserId)],
+);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// e129: Kompetenzen (eigener Bereich). Der Katalog kommt aus der Academy (führend dort), Skillprofile, Zuordnungen und
+// Praxisbestätigungen führt der Accountmeister. Sichtbarkeit: die Person selbst, ihre Teamleitung, die Geschäftsführung.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Katalogeintrag (VK-0001 …) – Abbild des Academy-Katalogs; Nummern werden nie neu vergeben. */
+export const skillEntries = pgTable(
+  "skill_entries",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    code: text("code").notNull(),
+    area: text("area").notNull(), // CORE | CRAFT | TOOL | TECHNOLOGY | METHOD | INDUSTRY | LANGUAGE
+    groupName: text("group_name"),
+    name: text("name").notNull(),
+    description: text("description"),
+    scale: text("scale").notNull().default("LEVEL_4"), // LEVEL_4 | CEFR
+    anchors: jsonb("anchors").$type<Record<string, string | null> | null>(),
+    tracksLastUsed: boolean("tracks_last_used").notNull().default(false),
+    status: text("status").notNull().default("VALID"), // VALID | DRAFT | RETIRED
+    successors: jsonb("successors").$type<string[]>().notNull().default([]),
+    legacyRef: text("legacy_ref"),
+    catalogVersion: text("catalog_version").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("skill_entries_ws_code_uq").on(t.workspaceId, t.code),
+    check("skill_entries_code_ck", sql`${t.code} ~ '^VK-[0-9]{4}$'`),
+    check("skill_entries_scale_ck", sql`${t.scale} in ('LEVEL_4','CEFR')`),
+    check("skill_entries_status_ck", sql`${t.status} in ('VALID','DRAFT','RETIRED')`),
+    check("skill_entries_area_ck", sql`${t.area} in ('CORE','CRAFT','TOOL','TECHNOLOGY','METHOD','INDUSTRY','LANGUAGE')`),
+  ],
+);
+
+/** Skillprofil (VP-0001 …): Zielstufen je Katalogeintrag. Gepflegt und freigegeben von der Geschäftsführung. */
+export const skillProfiles = pgTable(
+  "skill_profiles",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    status: text("status").notNull().default("DRAFT"), // DRAFT | VALID | RETIRED
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by").references(() => users.id),
+    updatedBy: text("updated_by").references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("skill_profiles_ws_code_uq").on(t.workspaceId, t.code),
+    check("skill_profiles_code_ck", sql`${t.code} ~ '^VP-[0-9]{4}$'`),
+    check("skill_profiles_status_ck", sql`${t.status} in ('DRAFT','VALID','RETIRED')`),
+  ],
+);
+
+export const skillProfileRequirements = pgTable(
+  "skill_profile_requirements",
+  {
+    id: id(),
+    profileId: text("profile_id").notNull().references(() => skillProfiles.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull().references(() => skillEntries.id),
+    level: text("level").notNull(), // "1".."4" oder "A1".."C2"
+  },
+  (t) => [uniqueIndex("skill_profile_requirements_uq").on(t.profileId, t.entryId), check("skill_profile_requirements_level_ck", sql`${t.level} in ('1','2','3','4','A1','A2','B1','B2','C1','C2')`)],
+);
+
+/** Zuordnung Person ↔ Profil: CURRENT (hat das Profil) oder TARGET (Zielprofil). Mehrere je Person möglich. */
+export const personSkillProfiles = pgTable(
+  "person_skill_profiles",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    profileId: text("profile_id").notNull().references(() => skillProfiles.id),
+    kind: text("kind").notNull(), // CURRENT | TARGET
+    assignedBy: text("assigned_by").references(() => users.id),
+    assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("person_skill_profiles_uq").on(t.userId, t.profileId, t.kind), index("person_skill_profiles_ws_idx").on(t.workspaceId), check("person_skill_profiles_kind_ck", sql`${t.kind} in ('CURRENT','TARGET')`)],
+);
+
+/** Angaben aus der Academy: Selbsteinschätzung (SELF) und Kursbeleg (COURSE). Nur gelesen, nie hier geändert. */
+export const personSkillAssessments = pgTable(
+  "person_skill_assessments",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull().references(() => skillEntries.id),
+    kind: text("kind").notNull(), // SELF | COURSE
+    level: text("level").notNull(),
+    course: text("course").notNull().default(""), // VC-Nummer bei COURSE, sonst leer
+    lastUsed: integer("last_used"),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("person_skill_assessments_uq").on(t.userId, t.entryId, t.kind, t.course),
+    index("person_skill_assessments_ws_idx").on(t.workspaceId),
+    check("person_skill_assessments_kind_ck", sql`${t.kind} in ('SELF','COURSE')`),
+    check("person_skill_assessments_level_ck", sql`${t.level} in ('1','2','3','4','A1','A2','B1','B2','C1','C2')`),
+  ],
+);
+
+/** Praxisbestätigung: Die Teamleitung (oder Geschäftsführung) bezeugt eine Stufe. Zurücknahme bleibt als Historie stehen. */
+export const personSkillConfirmations = pgTable(
+  "person_skill_confirmations",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull().references(() => skillEntries.id),
+    level: text("level").notNull(),
+    note: text("note").notNull(),
+    confirmedBy: text("confirmed_by").notNull().references(() => users.id),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedBy: text("revoked_by").references(() => users.id),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("person_skill_confirmations_user_idx").on(t.userId, t.entryId),
+    // höchstens eine gültige Bestätigung je Person und Eintrag
+    uniqueIndex("person_skill_confirmations_active_uq").on(t.userId, t.entryId).where(sql`${t.revokedAt} is null`),
+    // niemand bestätigt sich selbst – auch dann nicht, wenn ein Fehler im Programm die Prüfung umginge
+    check("person_skill_confirmations_not_self_ck", sql`${t.confirmedBy} <> ${t.userId}`),
+    check("person_skill_confirmations_level_ck", sql`${t.level} in ('1','2','3','4','A1','A2','B1','B2','C1','C2')`),
+  ],
+);
+
+/** Vereinbarte Entwicklungsziele je Person (Freitext, gepflegt von Teamleitung oder Geschäftsführung). */
+export const personDevelopment = pgTable("person_development", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  goals: text("goals").notNull().default(""),
+  updatedBy: text("updated_by").references(() => users.id),
+  updatedAt: updatedAt(),
+});
+
+/** Zugriffsprotokoll: wer hat wann den Bereich einer anderen Person geöffnet (ein Eintrag je Tag). Die Person sieht es. */
+export const skillAccessLog = pgTable(
+  "skill_access_log",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    actorUserId: text("actor_user_id").notNull().references(() => users.id),
+    subjectUserId: text("subject_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    relation: text("relation").notNull(), // LEAD | CEO
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("skill_access_log_uq").on(t.actorUserId, t.subjectUserId, t.day),
+    index("skill_access_log_subject_idx").on(t.subjectUserId),
+    check("skill_access_log_relation_ck", sql`${t.relation} in ('LEAD','CEO')`),
+    check("skill_access_log_not_self_ck", sql`${t.actorUserId} <> ${t.subjectUserId}`),
+  ],
+);
+
+/** Stand des Austauschs mit der Academy je Arbeitsraum. */
+export const skillSyncState = pgTable("skill_sync_state", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id),
+  catalogVersion: text("catalog_version"),
+  catalogSyncedAt: timestamp("catalog_synced_at", { withTimezone: true }),
+  assessmentsSyncedAt: timestamp("assessments_synced_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+});
+
+/** Ausstehende Sendungen an die Academy (Ziel-Skills, Bestätigungen) je Person – vollständige Liste, wiederholbar. */
+export const skillOutbox = pgTable(
+  "skill_outbox",
+  {
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    kind: text("kind").notNull(), // TARGETS | CONFIRMATIONS
+    dirtyAt: timestamp("dirty_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+  },
+  (t) => [uniqueIndex("skill_outbox_uq").on(t.userId, t.kind), check("skill_outbox_kind_ck", sql`${t.kind} in ('TARGETS','CONFIRMATIONS')`)],
 );

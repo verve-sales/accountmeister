@@ -526,6 +526,20 @@
       "when": 1796224560074,
       "tag": "0074_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796477841035,
+      "tag": "0075_kompetenzen",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796478684819,
+      "tag": "0076_kompetenzen_regeln",
+      "breakpoints": true
     }
   ]
 }

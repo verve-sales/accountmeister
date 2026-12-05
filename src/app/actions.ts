@@ -3047,3 +3047,97 @@ export async function setAccountGroupAction(fd: FormData) {
     await setAccountGroup(actor, data.accountId ?? "", data.parentAccountId || null);
   }, data.parentAccountId ? "Konzern gespeichert – die Stränge sind neu zugeordnet." : "Kunde ist jetzt eigenständig.");
 }
+
+// --- e129: Kompetenzen (eigener Bereich) -------------------------------------------------------------------------------
+// Die Rechte prüft jeder Dienst selbst über modules/skills/policy; hier werden nur Eingaben entgegengenommen und begrenzt.
+
+const skillsPersonPath = (actor: Actor, userId: string) => (userId === actor.userId ? "/kompetenzen" : `/kompetenzen/person/${encodeURIComponent(userId)}`);
+const fdText = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? "").slice(0, max);
+const fdId = (fd: FormData, key: string) => { const v = String(fd.get(key) ?? ""); return /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : ""; };
+
+export async function skillsImportCatalogAction(fd: FormData) {
+  return run("/kompetenzen/katalog", async (actor) => {
+    const { importCatalogJson } = await import("@/modules/skills/catalog");
+    const r = await importCatalogJson(actor, fdText(fd, "json", 2_000_001));
+    throw new PendingInfo(`Katalog ${r.version} übernommen: ${r.neu} neu, ${r.geaendert} geändert, ${r.unveraendert} unverändert.${r.fehlen.length ? ` Im neuen Stand nicht mehr enthalten (bleiben stehen): ${r.fehlen.slice(0, 8).join(", ")}${r.fehlen.length > 8 ? " …" : ""}.` : ""}`);
+  }, "");
+}
+
+export async function skillsSaveProfileAction(fd: FormData) {
+  const id = fdId(fd, "id");
+  return run(id ? `/kompetenzen/profile/${id}` : "/kompetenzen/profile", async (actor) => {
+    const { saveProfile } = await import("@/modules/skills/profiles");
+    const levels: Record<string, string> = {};
+    for (const [k, v] of fd.entries()) if (k.startsWith("lvl:") && typeof v === "string" && v) levels[k.slice(4, 68)] = v.slice(0, 2);
+    const r = await saveProfile(actor, { id: id || null, name: fdText(fd, "name", 200), description: fdText(fd, "description", 2100), levels, pasted: fdText(fd, "pasted", 20_000) });
+    throw new PendingInfo(`${r.code} gespeichert (Version ${r.version}).`, `/kompetenzen/profile/${r.id}`);
+  }, "");
+}
+
+export async function skillsProfileStatusAction(fd: FormData) {
+  const id = fdId(fd, "id");
+  return run(id ? `/kompetenzen/profile/${id}` : "/kompetenzen/profile", async (actor) => {
+    const { setProfileStatus } = await import("@/modules/skills/profiles");
+    const status = fdText(fd, "status", 10);
+    await setProfileStatus(actor, id, status);
+    after(async () => { await (await import("@/modules/skills/academy")).pushPending(actor.workspaceId).catch(() => null); });
+  }, "Status geändert.");
+}
+
+export async function skillsAssignProfileAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { assignProfile } = await import("@/modules/skills/persons");
+    await assignProfile(actor, userId, fdId(fd, "profileId"), fdText(fd, "kind", 10));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, userId); });
+  }, "Profil zugeordnet.");
+}
+
+export async function skillsUnassignProfileAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { unassignProfile } = await import("@/modules/skills/persons");
+    const subject = await unassignProfile(actor, fdId(fd, "assignmentId"));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, subject); });
+  }, "Zuordnung entfernt.");
+}
+
+export async function skillsConfirmAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { confirmPractice } = await import("@/modules/skills/persons");
+    await confirmPractice(actor, userId, fdId(fd, "entryId"), fdText(fd, "level", 2), fdText(fd, "note", 400));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, userId); });
+  }, "Praxisbestätigung eingetragen.");
+}
+
+export async function skillsRevokeAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { revokeConfirmation } = await import("@/modules/skills/persons");
+    const subject = await revokeConfirmation(actor, fdId(fd, "confirmationId"));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, subject); });
+  }, "Praxisbestätigung zurückgenommen.");
+}
+
+export async function skillsGoalsAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { saveGoals } = await import("@/modules/skills/persons");
+    await saveGoals(actor, userId, fdText(fd, "goals", 4100));
+  }, "Entwicklungsziele gespeichert.");
+}
+
+export async function skillsExchangeAction(fd: FormData) {
+  return run("/kompetenzen/austausch", async (actor) => {
+    const { runExchange } = await import("@/modules/skills/academy");
+    const what = fdText(fd, "what", 12);
+    if (what !== "catalog" && what !== "assessments" && what !== "push") throw new ValidationError("Unbekannter Abruf.");
+    throw new PendingInfo(await runExchange(actor, what));
+  }, "");
+}

@@ -88,6 +88,14 @@ const envSchema = z.object({
   MOCO_INTERNAL_COMPANIES: z.string().default("Verve Consulting"),
   /** Verzeichnis der Fixture-Dateien im Modus fixture */
   MOCO_FIXTURE_DIR: z.string().default("./tests/fixtures/moco"),
+  /**
+   * e129: Austausch mit der Verve Academy – off (Standard) | http (Schnittstelle der Academy) | fixture (Tests).
+   * Der Accountmeister ruft auf, er bietet selbst keine Schnittstelle an. ACADEMY_BASE_URL muss https sein.
+   */
+  ACADEMY_MODE: z.enum(["off", "http", "fixture"]).default("off"),
+  ACADEMY_BASE_URL: z.string().url().refine((u) => u.startsWith("https://"), "ACADEMY_BASE_URL muss mit https:// beginnen").optional(),
+  /** Schlüssel für „Authorization: Bearer …“ – mindestens 32 Zeichen, nur auf dem Server */
+  ACADEMY_API_KEY: z.string().min(32).optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

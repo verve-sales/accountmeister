@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Feedback, type SearchParams } from "@/components/Feedback";
+import { getCurrentActor } from "@/modules/identity/session";
+import { listCatalog } from "@/modules/skills/catalog";
+import { PROFILE_STATUS_LABEL } from "@/modules/skills/levels";
+import { listProfiles } from "@/modules/skills/profiles";
+import { ProfileForm } from "../ProfileForm";
+import { SkillTabs } from "../Tabs";
+
+export const metadata = { title: "Kompetenzen – Skillprofile" };
+
+/** e129: Skillprofile – Bibliothek für Teamleitung und Geschäftsführung, für Mitarbeitende nur die eigenen Profile. */
+export default async function SkillProfilesPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const actor = await getCurrentActor();
+  if (!actor) redirect("/anmelden");
+  const lib = await listProfiles(actor);
+  const catalog = lib.canManage ? await listCatalog(actor) : null;
+  return (
+    <div className="space-y-5">
+      <h1 className="text-2xl font-semibold">Kompetenzen</h1>
+      <SkillTabs actor={actor} active="profile" />
+      <Feedback params={sp} />
+      <p className="muted text-sm">{lib.all ? "Ein Skillprofil nennt je Katalogeintrag die Zielstufe. Die Geschäftsführung pflegt die Profile und gibt sie frei; zuordnen lässt sich nur ein freigegebenes Profil." : "Hier stehen die Profile, die dir zugeordnet sind."}</p>
+      <section className="card">
+        {lib.rows.length === 0 ? <p className="empty">{lib.all ? "Noch kein Profil angelegt." : "Dir ist noch kein Profil zugeordnet."}</p> : (
+          <div className="table-wrap"><table className="list text-sm">
+            <thead><tr><th>Nr.</th><th>Profil</th><th>Stand</th><th style={{ textAlign: "right" }}>Anforderungen</th>{lib.all && <th style={{ textAlign: "right" }}>Personen</th>}</tr></thead>
+            <tbody>{lib.rows.map((p) => (
+              <tr key={p.id}>
+                <td><strong>{p.code}</strong></td>
+                <td><Link href={`/kompetenzen/profile/${p.id}`} className="link">{p.name}</Link></td>
+                <td>{PROFILE_STATUS_LABEL[p.status]} · Version {p.version}</td>
+                <td style={{ textAlign: "right" }}>{p.requirements}</td>
+                {lib.all && <td style={{ textAlign: "right" }}>{p.persons}</td>}
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
+      {lib.canManage && catalog && (
+        <details className="card">
+          <summary className="font-semibold cursor-pointer">Neues Profil anlegen</summary>
+          <div className="mt-2">{catalog.entries.length === 0 ? <p className="empty">Zuerst den Katalog übernehmen (Reiter „Katalog“).</p> : <ProfileForm profile={null} entries={catalog.entries} />}</div>
+        </details>
+      )}
+    </div>
+  );
+}
