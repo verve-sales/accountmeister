@@ -10,7 +10,8 @@ import { applyCatalog, importCatalogJson, listCatalog, type CatalogPayload } fro
 import { normalizeLevel, rank, validLevel } from "@/modules/skills/levels";
 import { assignProfile, confirmPractice, personView, revokeConfirmation, roster, saveGoals, unassignProfile } from "@/modules/skills/persons";
 import { AREA_CAPS, PERSON_CAPS, canArea, canPerson, relationAllows, relationTo, visibleUserIds, type AreaCap, type PersonCap, type Relation } from "@/modules/skills/policy";
-import { getProfile, listProfiles, parseRequirementLines, saveProfile, setProfileStatus } from "@/modules/skills/profiles";
+import { getProfile, listProfiles, parseRequirementLines, saveProfile, seedStandardProfiles, setProfileStatus } from "@/modules/skills/profiles";
+import { STANDARD_PROFILES, juniorLevels } from "@/modules/skills/standard-profiles";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten.
@@ -318,6 +319,36 @@ describe("e129 Kompetenzen – Skillprofile", () => {
   });
 });
 
+describe("e130 Kompetenzen – Vorschläge für die Standardrollen", () => {
+  it("23 Rollen, je Junior und Senior, als Entwürfe; wiederholbar; nur Geschäftsführung", async () => {
+    const w = await world();
+    expect(STANDARD_PROFILES).toHaveLength(23);
+    expect(new Set(STANDARD_PROFILES.map((p) => p.role)).size).toBe(23);
+    for (const p of STANDARD_PROFILES) {
+      expect(p.levels["VK-0118"], p.role).toBe("C1");
+      expect(["B2", "C1"], p.role).toContain(p.levels["VK-0119"]);
+      for (let i = 1; i <= 10; i++) expect(Number(p.levels[`VK-${String(i).padStart(4, "0")}`]), `${p.role} Core ${i}`).toBeGreaterThanOrEqual(2);
+      for (const [code, level] of Object.entries(p.levels)) expect(/^VK-\d{4}$/.test(code) && /^([1-4]|[ABC][12])$/.test(level), `${p.role} ${code}`).toBe(true);
+    }
+    expect(juniorLevels({ "VK-0001": "4", "VK-0002": "2", "VK-0033": "3", "VK-0106": "1", "VK-0052": "3", "VK-0119": "B2" })).toEqual({ "VK-0001": "3", "VK-0002": "2", "VK-0033": "2", "VK-0052": "3", "VK-0119": "B2" });
+    for (const a of [w.m1, w.la, w.so, w.admin]) await expect(seedStandardProfiles(a)).rejects.toBeInstanceOf(ForbiddenError);
+    const first = await seedStandardProfiles(w.ceo);
+    expect(first.angelegt + first.vorhanden).toBe(46);
+    expect(first.fehlendeEintraege.length).toBeGreaterThan(0); // der Testkatalog ist klein
+    const again = await seedStandardProfiles(w.ceo);
+    expect(again).toMatchObject({ angelegt: 0, vorhanden: 46 });
+    const lib = await listProfiles(w.ceo);
+    const pl = lib.rows.filter((r) => r.name.startsWith("Projektleitung – "));
+    expect(pl.map((r) => r.name).sort()).toEqual(["Projektleitung – Junior", "Projektleitung – Senior"]);
+    expect(pl.every((r) => r.status === "DRAFT")).toBe(true);
+    // als Entwurf bearbeitbar
+    const senior = await getProfile(w.ceo, pl.find((r) => r.name.endsWith("Senior"))!.id);
+    expect(["3", "4"]).toContain(senior.requirements.find((r) => r.code === "VK-0001")?.level); // die Testdatenbank bleibt zwischen Läufen bestehen
+    await saveProfile(w.ceo, { id: senior.id, name: senior.name, levels: { [w.e("VK-0001")]: "4" } });
+    expect((await getProfile(w.ceo, senior.id)).requirements.map((r) => `${r.code}=${r.level}`)).toEqual(["VK-0001=4"]);
+  });
+});
+
 describe("e129 Kompetenzen – Katalog", () => {
   it("übernehmen: anlegen, ändern, nie löschen; Skala bleibt; nur die Geschäftsführung", async () => {
     const w = await world();
@@ -493,7 +524,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(17);
+    expect(checked).toBe(18);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

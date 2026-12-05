@@ -5,6 +5,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { ENTRY_CODE, PROFILE_STATUS, validLevel, type ProfileStatus } from "./levels";
 import { canArea, requireArea } from "./policy";
+import { STANDARD_PROFILES, juniorLevels } from "./standard-profiles";
 
 /**
  * e129 Skillprofile (VP-0001 …): Zielstufen je Katalogeintrag. Die Geschäftsführung pflegt und gibt frei, Teamleitungen
@@ -161,4 +162,48 @@ export async function markDirty(tx: TxLike | typeof db, workspaceId: string, use
     .insert(schema.skillOutbox)
     .values({ workspaceId, userId, kind })
     .onConflictDoUpdate({ target: [schema.skillOutbox.userId, schema.skillOutbox.kind], set: { dirtyAt: new Date(), lastError: null } });
+}
+
+export type SeedResult = { angelegt: number; vorhanden: number; fehlendeEintraege: string[] };
+
+/**
+ * e130: Vorschläge für die Standardrollen als Entwürfe anlegen – je Rolle „Junior“ und „Senior“. Ein Profil, dessen Name
+ * es schon gibt, bleibt unberührt (der Knopf lässt sich gefahrlos wiederholen). Katalognummern, die es im übernommenen
+ * Katalog nicht gibt oder die stillgelegt sind, werden ausgelassen und gemeldet.
+ */
+export async function seedStandardProfiles(actor: Actor): Promise<SeedResult> {
+  await requireArea(actor, "profiles.manage");
+  const entries = await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, actor.workspaceId), eq(schema.skillEntries.status, "VALID")), columns: { id: true, code: true, scale: true } });
+  if (!entries.length) throw new ValidationError("Zuerst den Katalog übernehmen (Reiter „Katalog“).");
+  const byCode = new Map(entries.map((e) => [e.code, e]));
+  const out: SeedResult = { angelegt: 0, vorhanden: 0, fehlendeEintraege: [] };
+  const missing = new Set<string>();
+  await db.transaction(async (tx) => {
+    const existing = await tx.query.skillProfiles.findMany({ where: eq(schema.skillProfiles.workspaceId, actor.workspaceId), columns: { code: true, name: true } });
+    const names = new Set(existing.map((p) => p.name.trim().toLowerCase()));
+    let next = existing.reduce((m, r) => Math.max(m, Number(r.code.slice(3)) || 0), 0);
+    for (const sp of STANDARD_PROFILES) {
+      for (const [grade, levels] of [["Junior", juniorLevels(sp.levels)], ["Senior", sp.levels]] as const) {
+        const name = `${sp.role} – ${grade}`;
+        if (names.has(name.toLowerCase())) {
+          out.vorhanden++;
+          continue;
+        }
+        const reqs: { entryId: string; level: string }[] = [];
+        for (const [code, level] of Object.entries(levels)) {
+          const e = byCode.get(code);
+          if (!e || !validLevel(e.scale, level)) missing.add(code);
+          else reqs.push({ entryId: e.id, level });
+        }
+        const code = `VP-${String(++next).padStart(4, "0")}`;
+        const [row] = await tx.insert(schema.skillProfiles).values({ workspaceId: actor.workspaceId, code, name, description: `Vorschlag für die Standardrolle „${sp.role}“ (${sp.family}), Ausprägung ${grade}. Entwurf – bitte prüfen, anpassen und freigeben.`, createdBy: actor.userId, updatedBy: actor.userId }).returning({ id: schema.skillProfiles.id });
+        if (reqs.length) await tx.insert(schema.skillProfileRequirements).values(reqs.map((r) => ({ profileId: row!.id, ...r })));
+        names.add(name.toLowerCase());
+        out.angelegt++;
+      }
+    }
+    await recordAudit(tx, actor, "skills.standard_profiles_seeded", "WORKSPACE", actor.workspaceId, { angelegt: out.angelegt, vorhanden: out.vorhanden });
+  });
+  out.fehlendeEintraege = [...missing].sort();
+  return out;
 }

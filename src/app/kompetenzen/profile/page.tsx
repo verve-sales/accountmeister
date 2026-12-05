@@ -5,6 +5,8 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { listCatalog } from "@/modules/skills/catalog";
 import { PROFILE_STATUS_LABEL } from "@/modules/skills/levels";
 import { listProfiles } from "@/modules/skills/profiles";
+import { PendingButton } from "@/components/PendingButton";
+import { skillsSeedStandardProfilesAction } from "../../actions";
 import { ProfileForm } from "../ProfileForm";
 import { SkillTabs } from "../Tabs";
 
@@ -39,6 +41,13 @@ export default async function SkillProfilesPage({ searchParams }: { searchParams
           </table></div>
         )}
       </section>
+      {lib.canManage && catalog && catalog.entries.length > 0 && (
+        <section className="card">
+          <h2 className="font-semibold mb-1">Vorschläge für die Standardrollen</h2>
+          <p className="muted text-xs mb-2">Legt für die 23 Standardrollen je ein Profil „Junior“ und „Senior“ als Entwurf an (46 Profile). Vorhandene Profile mit gleichem Namen bleiben unberührt. Entwürfe lassen sich bearbeiten; zuordnen lässt sich ein Profil erst nach der Freigabe.</p>
+          <form action={skillsSeedStandardProfilesAction}><PendingButton className="btn btn-secondary btn-small" busy="Lege an …">Vorschläge anlegen</PendingButton></form>
+        </section>
+      )}
       {lib.canManage && catalog && (
         <details className="card">
           <summary className="font-semibold cursor-pointer">Neues Profil anlegen</summary>

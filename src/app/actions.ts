@@ -3141,3 +3141,11 @@ export async function skillsExchangeAction(fd: FormData) {
     throw new PendingInfo(await runExchange(actor, what));
   }, "");
 }
+
+export async function skillsSeedStandardProfilesAction() {
+  return run("/kompetenzen/profile", async (actor) => {
+    const { seedStandardProfiles } = await import("@/modules/skills/profiles");
+    const r = await seedStandardProfiles(actor);
+    throw new PendingInfo(`${r.angelegt} Entwürfe angelegt${r.vorhanden ? `, ${r.vorhanden} gab es schon` : ""}.${r.fehlendeEintraege.length ? ` Nicht im Katalog und deshalb ausgelassen: ${r.fehlendeEintraege.slice(0, 10).join(", ")}${r.fehlendeEintraege.length > 10 ? " …" : ""}.` : ""} Die Entwürfe kannst du jetzt bearbeiten und freigeben.`);
+  }, "");
+}
