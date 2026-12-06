@@ -46,6 +46,8 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
   const card = await listRateCard(actor).catch(() => null);
   const revSync = (await loadTsSettings(actor.workspaceId)).revenueSync ?? null;
   const mayLoad = mocoEnabled() && hasRole(actor, "CEO");
+  // e134: verlinkt wird nur, was die Person als Akte öffnen darf
+  const openable = await (await import("@/modules/engagements/authz")).openableEngagementIds(actor, f.rows.flatMap((r) => [...r.engagements.map((e) => e.id), ...r.timesheets.missing.map((x) => x.id)]));
   const soon = new Date(Date.parse(`${f.today}T00:00:00Z`) + 56 * 86400000).toISOString().slice(0, 10);
   return (
     <div className="space-y-5">
@@ -97,10 +99,10 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                 {f.team.all && <td className="text-xs">{r.teams.length ? r.teams.join(", ") : <span className="muted">–</span>}</td>}
                 <td style={{ minWidth: 270 }}>
                   {r.engagements.length === 0 ? <span className="muted">kein laufender Einsatz{r.freeSince ? ` · zuletzt bis ${fmtDate(r.freeSince)}` : ""}</span> : (
-                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? <> bis <span className={!e.future && e.end <= soon ? "tone-warn font-semibold" : undefined}>{fmtDate(e.end)}</span></> : " · offenes Ende"}</span></li>)}</ul>
+                    <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}>{openable.has(e.id) ? <Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> : <span className="font-medium">{e.accountName}</span>} <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? <> bis <span className={!e.future && e.end <= soon ? "tone-warn font-semibold" : undefined}>{fmtDate(e.end)}</span></> : " · offenes Ende"}</span></li>)}</ul>
                   )}
                 </td>
-                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <><span className={r.timesheets.uploaded < r.timesheets.expected ? "status status-warn" : "status status-ok"}>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen</span>{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}{r.timesheets.missing.length > 0 && (r.timesheets.expected > 1 || r.timesheets.missing.length !== r.engagements.length) ? <div className="muted text-xs">fehlt: {r.timesheets.missing.map((x, i) => <span key={x.id}>{i ? ", " : ""}<Link href={`/einsaetze/${x.id}`} className="link">{x.label}</Link></span>)}</div> : null}</>}</td>
+                <td>{r.timesheets.expected === 0 ? <span className="muted">–</span> : <><span className={r.timesheets.uploaded < r.timesheets.expected ? "status status-warn" : "status status-ok"}>{r.timesheets.uploaded} von {r.timesheets.expected} hochgeladen</span>{r.timesheets.confirmed < r.timesheets.uploaded ? <span className="muted"> · {r.timesheets.uploaded - r.timesheets.confirmed} unbestätigt</span> : null}{r.timesheets.missing.length > 0 && (r.timesheets.expected > 1 || r.timesheets.missing.length !== r.engagements.length) ? <div className="muted text-xs">fehlt: {r.timesheets.missing.map((x, i) => <span key={x.id}>{i ? ", " : ""}{openable.has(x.id) ? <Link href={`/einsaetze/${x.id}`} className="link">{x.label}</Link> : <span className="font-medium">{x.label}</span>}</span>)}</div> : null}</>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {!r.rate.visible ? <span className="muted text-xs">{r.lead ? "pflegt die GF" : "–"}</span> : (
                     <>

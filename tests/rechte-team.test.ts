@@ -222,3 +222,19 @@ describe("e126 Gesamtübersicht für die Geschäftsführung", () => {
     await expect(teamFacts(a.lead, "alle")).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
+
+describe("e134 Verweise auf Einsatzakten", () => {
+  it("verlinkt wird nur, was die Person öffnen darf; eigene Einsätze nur die eigenen", async () => {
+    const { openableEngagementIds, ownEngagements } = await import("@/modules/engagements/authz");
+    const x = await team();
+    const all = await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, x.s.workspaceId), columns: { id: true, internalUserId: true } });
+    const ids = all.map((e) => e.id);
+    const gf = await actorFor("clemens");
+    expect((await openableEngagementIds(gf, ids)).size).toBe(ids.length);
+    // eine frisch angelegte Teamleitung ohne Kundenrolle öffnet keine Akte – und bekommt deshalb keinen Verweis
+    expect((await openableEngagementIds(x.lead, ids)).size).toBe(0);
+    expect((await openableEngagementIds(x.zora, [null, undefined, "gibt-es-nicht"])).size).toBe(0);
+    expect(await ownEngagements(x.zora)).toEqual([]);
+    for (const e of await ownEngagements(gf)) expect(all.find((a) => a.id === e.id)?.internalUserId).toBe(gf.userId);
+  });
+});

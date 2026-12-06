@@ -51,6 +51,7 @@ export default async function HealthPage({ params, searchParams }: { params: Pro
   // Interview ist der Standard, solange Fragen offen sind; sonst die Einsätze (Score steht immer darüber)
   const rq = (sp as { reiter?: string }).reiter ?? "";
   const initialTab = ["interview", "einsaetze", "verlauf"].includes(rq) ? rq : (sp as { f?: string }).f != null || h.questions.length > 0 ? "interview" : "einsaetze";
+  const openable = await (await import("@/modules/engagements/authz")).openableEngagementIds(actor, h.engagements.map((e) => e.engagementId));
   return (
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/kunden">Kunden</Link><Link href={`/kunden/${id}`}>{account.name}</Link><span>Health-Check</span></nav>
@@ -156,12 +157,12 @@ export default async function HealthPage({ params, searchParams }: { params: Pro
               {h.engagements.map((e) => (
                 e.engagementId ? (
                   <tr key={e.orderId}>
-                    <td><Link href={`/einsaetze/${e.engagementId}`}>{e.title}</Link><div className="muted text-xs">{e.setupName}</div></td>
+                    <td>{openable.has(e.engagementId) ? <Link href={`/einsaetze/${e.engagementId}`}>{e.title}</Link> : <span className="font-medium">{e.title}</span>}<div className="muted text-xs">{e.setupName}</div></td>
                     <td className="text-sm">{e.consultantName ?? <span className="muted">–</span>}</td>
                     <td className="text-sm">{e.orderReference ? <div className="muted text-xs">Ref. {e.orderReference}</div> : <span className="muted text-xs">Unterlagen am Einsatz</span>}</td>
                     <td className="text-sm">{e.daysToEnd !== null && e.daysToEnd < 0 ? <span style={{ color: "var(--danger)", fontWeight: 600 }}>Ende überschritten ({-e.daysToEnd} Tage)</span> : <>{e.status === "GESTARTET" ? "läuft" : "geplant"}{e.daysToEnd !== null && e.daysToEnd >= 0 ? ` · noch ${e.daysToEnd} Tage` : ""}</>}</td>
                     <td className="text-sm">{fmtDate(e.plannedStart)}</td>
-                    <td className="text-sm">{e.plannedEnd ? fmtDate(e.plannedEnd) : <Link href={`/einsaetze/${e.engagementId}`}>Ende am Einsatz eintragen</Link>}</td>
+                    <td className="text-sm">{e.plannedEnd ? fmtDate(e.plannedEnd) : openable.has(e.engagementId) ? <Link href={`/einsaetze/${e.engagementId}`}>Ende am Einsatz eintragen</Link> : <span className="muted">Ende fehlt – trägt der zuständige BD ein</span>}</td>
                     <td className="text-sm">{e.triggerDate ? fmtDate(e.triggerDate) : <span className="muted">Ende fehlt</span>}</td>
                   </tr>
                 ) : (

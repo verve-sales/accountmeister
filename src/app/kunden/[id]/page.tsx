@@ -141,6 +141,8 @@ export default async function KundePage({ params, searchParams }: { params: Prom
     { key: "operativ", label: "Operativ", hint: `${people.length} Personen${openSos.length ? ` · ${openSos.length} SOS offen` : ""} · Beschaffung, Projekte` },
   ];
 
+  // e134: verlinkt wird nur, was die Person als Akte öffnen darf
+  const openableEng = await (await import("@/modules/engagements/authz")).openableEngagementIds(actor, deployed.map((e) => e.id));
   return (
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/kunden">Kunden</Link><span>{account.name}</span></nav>
@@ -150,7 +152,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
         {account.status === "ARCHIVED" && <Status label={accountStatusLabel.ARCHIVED!} />}
         <span className="muted text-sm">{orgTypeLabel[account.orgType] ?? account.orgType}{currentBdName ? ` · BD ${currentBdName}` : ""}{responsible ? ` · ${levelLabel[responsible.level]} ${responsible.name}` : ""}</span>
         <span className="text-sm flex flex-wrap items-center gap-2">
-          <Status label={account.sideBusiness ? "Nebengeschäft" : accountKindLabel[kind]} />
+          <Status label={`Kundenart: ${account.sideBusiness ? "Nebengeschäft" : accountKindLabel[kind]}`} />
           {kind === "BESTAND" && !account.sideBusiness && (canSeeRound(actor) ? <Link href="/kundenrunde" className="muted text-xs">in der Kundenrunde</Link> : <span className="muted text-xs">in der Kundenrunde</span>)}
           {account.onRadar && kind !== "BESTAND" && !account.sideBusiness && <span className="text-xs" style={{ color: "#b7791f" }}>auf dem Radar</span>}
           {mayFlags && (
@@ -214,10 +216,10 @@ export default async function KundePage({ params, searchParams }: { params: Prom
                 const soon = e.daysToEnd !== null && e.daysToEnd <= EXPIRY_WINDOW_DAYS;
                 return (
                   <tr key={e.id}>
-                    <td><Link href={`/einsaetze/${e.id}`}><strong>{e.personName}</strong></Link>{e.internalUserId ? <span className="muted text-xs"> (intern)</span> : null}</td>
+                    <td>{openableEng.has(e.id) ? <Link href={`/einsaetze/${e.id}`}><strong>{e.personName}</strong></Link> : <strong>{e.personName}</strong>}{e.internalUserId ? <span className="muted text-xs"> (intern)</span> : null}</td>
                     <td className="muted">{titleWithoutPerson(e.title, e.personName)}</td>
                     <td style={{ whiteSpace: "nowrap", color: soon ? "#b7791f" : undefined, fontWeight: soon ? 600 : undefined }}>{e.plannedEnd ? `bis ${fmtDate(e.plannedEnd)}${e.daysToEnd !== null && e.daysToEnd <= 365 ? ` · ${e.daysToEnd} Tage` : ""}` : "Ende offen"}</td>
-                    <td className="text-xs">{e.renewalStatus && e.renewalStatus !== "ZU_KLAEREN" ? `Verlängerung ${renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}${e.renewalTo ? ` bis ${fmtDate(e.renewalTo)}` : ""}` : soon ? <Link href={`/einsaetze/${e.id}#verlaengerung`}>verlängern</Link> : null}</td>
+                    <td className="text-xs">{e.renewalStatus && e.renewalStatus !== "ZU_KLAEREN" ? `Verlängerung ${renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}${e.renewalTo ? ` bis ${fmtDate(e.renewalTo)}` : ""}` : soon && openableEng.has(e.id) ? <Link href={`/einsaetze/${e.id}#verlaengerung`}>verlängern</Link> : null}</td>
                   </tr>
                 );
               })}

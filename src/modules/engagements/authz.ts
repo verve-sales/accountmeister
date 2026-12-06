@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "@/db/client";
 import { NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
@@ -70,4 +70,30 @@ export async function requireManagedEngagement(actor: Actor, id: string, tx: Tx 
   const a = await requireEngagement(actor, id, tx);
   if (!a.manage) throw new NotFoundError("Einsatz");
   return a;
+}
+
+/**
+ * e134: Welche dieser Einsätze darf der Akteur als Akte öffnen? Seiten verlinken nur diese – so führt kein Verweis
+ * mehr auf „nicht gefunden“. Dieselbe Regel wie beim Öffnen selbst (engagementAccess).
+ */
+export async function openableEngagementIds(actor: Actor, ids: Array<string | null | undefined>): Promise<Set<string>> {
+  const wanted = [...new Set(ids.filter((x): x is string => !!x))];
+  const out = new Set<string>();
+  if (!wanted.length) return out;
+  const rows = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.id, wanted)) });
+  for (const r of rows) if (await engagementAccess(actor, r)) out.add(r.id);
+  return out;
+}
+
+export type OwnEngagement = { id: string; title: string; accountName: string; status: string; start: string | null; end: string | null; openable: boolean };
+
+/** e134: Die eigenen Einsätze der Person (sie ist die eingesetzte Person) – dieselben, zu denen sie ihr Timesheet hochlädt. */
+export async function ownEngagements(actor: Actor): Promise<OwnEngagement[]> {
+  const rows = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => !["ABGEBROCHEN", "ABGESCHLOSSEN"].includes(e.status));
+  if (!rows.length) return [];
+  const accs = await db.query.accounts.findMany({ where: and(eq(schema.accounts.workspaceId, actor.workspaceId), inArray(schema.accounts.id, rows.map((r) => r.accountId))), columns: { id: true, name: true } });
+  const name = new Map(accs.map((a) => [a.id, a.name]));
+  const out: OwnEngagement[] = [];
+  for (const r of rows) out.push({ id: r.id, title: r.title, accountName: name.get(r.accountId) ?? "?", status: r.status, start: r.actualStart ?? r.plannedStart, end: r.actualEnd ?? r.plannedEnd, openable: !!(await engagementAccess(actor, r)) });
+  return out.sort((a, b) => (a.end ?? "9999").localeCompare(b.end ?? "9999"));
 }

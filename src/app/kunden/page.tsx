@@ -71,7 +71,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
           {(oneBd || oneStatus) && <p className="text-xs muted mb-2">Für alle {shown.length} Kunden gleich: {[oneBd ? `BD ${oneBd}` : null, oneStatus ? `Status ${oneStatus}` : null].filter(Boolean).join(" · ")}</p>}
           <div className="table-wrap">
           <table className="list">
-            <thead><tr><th>Kunde</th>{!oneBd && <th>Zuständiger BD</th>}{!oneStatus && <th>Status</th>}<th>Health-Check</th>{portfolio && <><th style={{ textAlign: "right" }}>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th></>}</tr></thead>
+            <thead><tr><th>Kunde</th>{!oneBd && <th>Zuständiger BD</th>}{!oneStatus && <th title="Stand der Akte: aktiv, ruhend oder archiviert. Die Kundenart (Bestandskunde, Prospect, Ex-Kunde) steht in der Akte.">Akte</th>}<th>Health-Check</th>{portfolio && <><th style={{ textAlign: "right" }}>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th></>}</tr></thead>
             <tbody>
               {shown.map((a) => (
                 <tr key={a.id}>

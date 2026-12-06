@@ -73,6 +73,12 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const careOf = (e: (typeof items)[number]) => e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ");
   const oneBd = items.length >= 3 && new Set(items.map((e) => e.bdName)).size === 1 ? items[0]!.bdName : null;
   const oneCare = items.length >= 3 && new Set(items.map(careOf)).size === 1 && careOf(items[0]!) ? careOf(items[0]!) : null;
+  const { ownEngagements } = await import("@/modules/engagements/authz");
+  const own = await ownEngagements(actor).catch(() => []);
+  const ledFacts = !asg ? await (async () => { const tl = await import("@/modules/teamlead/service"); const teams = await tl.ledTeams(actor, { own: true }).catch(() => []); const facts = await Promise.all(teams.map((t) => tl.teamFacts(actor, t.id).catch(() => null))); return facts.reduce((n, f) => n + (f?.summary.inEngagement ?? 0), 0); })() : 0;
+  const ledCount = ledFacts;
+  // der Hinweis erscheint, wenn eigene Einsätze oder Team-Einsätze in der Liste fehlen können
+  const scope = !asg && (own.some((e) => !items.some((i) => i.id === e.id)) || ledCount > 0);
   const mayIntake = await (await import("@/modules/o2o/service")).canUseOrderIntake(actor).catch(() => false);
   return (
     <div className="space-y-5">
@@ -88,6 +94,24 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
       </div>
 
       <Feedback params={sp} />
+      {/* e134: sagt, was die Liste zählt – und wo die eigenen Einsätze und die des Teams stehen */}
+      {scope && (
+        <section className="card text-sm">
+          <p><strong>Was diese Liste zeigt:</strong> Einsätze bei Kunden, die du betreust oder für die du zuständig bist.{ledCount > 0 && <> Deshalb können die Zahlen hier kleiner sein als unter „Mein Team“: Die Einsätze deines Teams ({ledCount} {ledCount === 1 ? "Person" : "Personen"} im Einsatz) stehen unter <Link href="/mein-team">Mein Team</Link>.</>}{own.length > 0 && " Dein eigener Einsatz steht hier darunter."}</p>
+          {own.length > 0 && (
+            <div style={{ marginTop: ".6rem" }}>
+              <div className="eyebrow">Meine eigenen Einsätze</div>
+              <ul className="space-y-1">{own.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center gap-2">
+                  {e.openable ? <Link href={`/einsaetze/${e.id}`}><strong>{e.accountName}</strong></Link> : <strong>{e.accountName}</strong>}
+                  <span className="muted">· {e.title}{e.start ? ` · ab ${e.start.split("-").reverse().join(".")}` : ""}{e.end ? ` bis ${e.end.split("-").reverse().join(".")}` : " · offenes Ende"}</span>
+                  <Link href="/timesheets" className="muted text-xs">Timesheet</Link>
+                </li>
+              ))}</ul>
+            </div>
+          )}
+        </section>
+      )}
       {(toStartShare >= 0.4 || noContactShare >= 0.6) && (
         <p className="text-sm muted">Sammelhinweis: {[toStartShare >= 0.4 ? `bei ${toStart} ist die Verlängerung zu klären` : null, noContactShare >= 0.6 ? `bei ${noContact} fehlt der Verlängerungs-Ansprechpartner (AP offen)` : null].filter(Boolean).join(", ")} – eingrenzen über die Filter darunter.</p>
       )}
