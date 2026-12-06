@@ -200,7 +200,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
                                 <form action={skillsConfirmAction}>
                                   <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="entryId" value={r.entryId} />
                                   <select name="level" className="input" aria-label={`Stufe für ${r.name}`} required defaultValue={r.target?.level ?? ""}>{levelsOf(r.scale).map((l) => <option key={l} value={l}>{levelText(l)}</option>)}</select>
-                                  <input name="note" className="input" minLength={10} maxLength={300} required placeholder="Anlass in einem Satz (ohne Kundennamen)" aria-label="Anlass" />
+                                  <input name="note" className="input" maxLength={300} placeholder="Anlass (freiwillig, ohne Kundennamen)" aria-label="Anlass (freiwillig)" />
                                   <div><PendingButton className="btn btn-small" busy="Trage ein …">Bestätigen</PendingButton></div>
                                 </form>
                               </details>
@@ -236,7 +236,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
                   <optgroup label="Sprachen">{["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l} value={l}>{l}</option>)}</optgroup>
                 </select>
               </div>
-              <input name="note" className="input" minLength={10} maxLength={300} required placeholder="Ein Satz zum Anlass, z. B. Anforderungsreview im Projekt (ohne Kundennamen)" aria-label="Anlass" />
+              <input name="note" className="input" maxLength={300} placeholder="Anlass, z. B. Anforderungsreview im Projekt (freiwillig, ohne Kundennamen)" aria-label="Anlass (freiwillig)" />
               <PendingButton className="btn btn-small" busy="Trage ein …">Bestätigen</PendingButton>
             </form>
           </details>

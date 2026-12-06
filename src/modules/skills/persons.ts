@@ -187,7 +187,7 @@ export async function unassignProfile(actor: Actor, assignmentId: string): Promi
   return a.userId;
 }
 
-/** Praxisbestätigung: die Teamleitung bezeugt eine Stufe mit einem Satz zum Anlass. Eine neue ersetzt die bisherige. */
+/** Praxisbestätigung: die Teamleitung bezeugt eine Stufe, auf Wunsch mit einem Satz zum Anlass. Eine neue ersetzt die bisherige. */
 export async function confirmPractice(actor: Actor, userId: string, entryId: string, level: string, note: string): Promise<void> {
   await requirePerson(actor, "person.confirm", userId);
   const e = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, entryId), eq(schema.skillEntries.workspaceId, actor.workspaceId)) });
@@ -195,7 +195,8 @@ export async function confirmPractice(actor: Actor, userId: string, entryId: str
   if (e.status !== "VALID") throw new ValidationError("Für diesen Eintrag lässt sich nichts mehr bestätigen – er ist nicht gültig.");
   if (!validLevel(e.scale, level)) throw new ValidationError("Bitte eine Stufe wählen, die zur Skala des Eintrags passt.");
   const text = note.trim().replace(/\s+/g, " ");
-  if (text.length < 10 || text.length > 300) throw new ValidationError("Bitte in einem Satz (10 bis 300 Zeichen) den Anlass nennen, bei dem du die Fähigkeit erlebt hast.");
+  // e135: der Anlass ist freiwillig – ein Satz hilft der Person, die Bestätigung einzuordnen
+  if (text.length > 300) throw new ValidationError("Der Anlass darf höchstens 300 Zeichen lang sein.");
   await db.transaction(async (tx) => {
     await tx.update(schema.personSkillConfirmations).set({ revokedAt: new Date(), revokedBy: actor.userId }).where(and(eq(schema.personSkillConfirmations.userId, userId), eq(schema.personSkillConfirmations.entryId, e.id), eq(schema.personSkillConfirmations.workspaceId, actor.workspaceId), isNull(schema.personSkillConfirmations.revokedAt)));
     await tx.insert(schema.personSkillConfirmations).values({ workspaceId: actor.workspaceId, userId, entryId: e.id, level, note: text, confirmedBy: actor.userId });

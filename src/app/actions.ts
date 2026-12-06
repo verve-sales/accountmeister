@@ -3181,3 +3181,11 @@ export async function skillsReleaseDraftsAction() {
     throw new PendingInfo(`${r.freigegeben} ${r.freigegeben === 1 ? "Profil" : "Profile"} freigegeben.${r.leer ? ` ${r.leer} ohne Anforderungen bleiben Entwurf.` : ""}`);
   }, "");
 }
+
+export async function skillsFillAnchorsAction() {
+  return run("/kompetenzen/katalog", async (actor) => {
+    const { fillSuggestedAnchors } = await import("@/modules/skills/catalog");
+    const r = await fillSuggestedAnchors(actor);
+    throw new PendingInfo(`Vorschläge in ${r.gefuellt} ${r.gefuellt === 1 ? "Eintrag" : "Einträge"} übernommen.${r.vorhanden ? ` ${r.vorhanden} hatten schon eigene Stufenanker und bleiben unverändert.` : ""} Du kannst jeden Text am Eintrag bearbeiten.`);
+  }, "");
+}

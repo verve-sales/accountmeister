@@ -5,7 +5,7 @@ import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
 import { exportCatalog, listCatalog } from "@/modules/skills/catalog";
 import { AREAS, AREA_LABEL, type Area } from "@/modules/skills/levels";
-import { skillsCreateEntryAction, skillsImportCatalogAction, skillsLoadStandardCatalogAction } from "../../actions";
+import { skillsCreateEntryAction, skillsFillAnchorsAction, skillsImportCatalogAction, skillsLoadStandardCatalogAction } from "../../actions";
 import { SkillTabs } from "../Tabs";
 
 export const metadata = { title: "Kompetenzen – Katalog" };
@@ -39,6 +39,14 @@ export default async function SkillCatalogPage({ searchParams }: { searchParams:
           <h2 className="font-semibold mb-1">Startbestand laden</h2>
           <p className="muted text-xs mb-2">Lädt den Katalogstand 2027.1 aus dem Konzept: 119 Einträge in Core, Craft, Werkzeugen, Technologien, Methoden, Branchen und Sprachen.</p>
           <form action={skillsLoadStandardCatalogAction}><PendingButton className="btn" busy="Lade …">Katalog 2027.1 laden</PendingButton></form>
+        </section>
+      )}
+
+      {cat.canEdit && cat.entries.some((e) => e.scale === "LEVEL_4" && !e.anchors && e.status !== "RETIRED") && (
+        <section className="card">
+          <h2 className="font-semibold mb-1">Vorschläge für Stufenanker</h2>
+          <p className="muted text-xs mb-2">Trägt in jeden Eintrag ohne eigene Stufenanker einen Vorschlag ein: je Stufe ein Satz mit beobachtbarem Verhalten. Core und Craft sind je Eintrag formuliert, Werkzeuge, Technologien, Methoden und Branchen nach einem Muster. Schon gepflegte Anker bleiben unverändert.</p>
+          <form action={skillsFillAnchorsAction}><PendingButton className="btn btn-secondary btn-small" busy="Übernehme …">Vorschläge übernehmen</PendingButton></form>
         </section>
       )}
 

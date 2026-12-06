@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { AREAS, ENTRY_CODE, ENTRY_STATUS, SCALES, type Area } from "./levels";
+import { suggestedAnchors } from "./standard-anchors";
 import { STANDARD_CATALOG } from "./standard-catalog";
 import { canArea, requireArea } from "./policy";
 
@@ -198,4 +199,27 @@ export async function exportCatalog(actor: Actor): Promise<CatalogPayload> {
     catalogVersion: st?.catalogVersion ?? "lokal",
     entries: rows.sort((a, b) => a.code.localeCompare(b.code)).map((r) => ({ id: r.code, area: r.area as Area, group: r.groupName, name: r.name, description: r.description, scale: r.scale as "LEVEL_4" | "CEFR", anchors: r.anchors ?? null, tracksLastUsed: r.tracksLastUsed, status: r.status as "VALID" | "DRAFT" | "RETIRED", successors: r.successors, legacyRef: r.legacyRef })),
   };
+}
+
+/**
+ * e135: Vorschläge für Stufenanker in alle Einträge übernehmen, die noch keinen eigenen Anker haben. Gepflegte Anker
+ * bleiben unberührt; danach bearbeitet die Geschäftsführung die Texte am Eintrag.
+ */
+export async function fillSuggestedAnchors(actor: Actor): Promise<{ gefuellt: number; vorhanden: number; ohneVorschlag: number }> {
+  await requireArea(actor, "catalog.edit");
+  const rows = await db.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId) });
+  const out = { gefuellt: 0, vorhanden: 0, ohneVorschlag: 0 };
+  await db.transaction(async (tx) => {
+    for (const e of rows) {
+      if (e.scale !== "LEVEL_4" || e.status === "RETIRED") continue;
+      if (e.anchors && Object.values(e.anchors).some(Boolean)) { out.vorhanden++; continue; }
+      const a = suggestedAnchors({ code: e.code, area: e.area, name: e.name, scale: e.scale });
+      if (!a) { out.ohneVorschlag++; continue; }
+      await tx.update(schema.skillEntries).set({ anchors: a, catalogVersion: "lokal", updatedAt: new Date() }).where(and(eq(schema.skillEntries.id, e.id), eq(schema.skillEntries.workspaceId, actor.workspaceId)));
+      out.gefuellt++;
+    }
+    if (out.gefuellt) await markEdited(tx, actor.workspaceId);
+    await recordAudit(tx, actor, "skills.anchors_suggested", "WORKSPACE", actor.workspaceId, out);
+  });
+  return out;
 }

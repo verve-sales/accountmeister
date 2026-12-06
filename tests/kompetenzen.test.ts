@@ -6,7 +6,8 @@ import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import { AcademyError, academyFixture, buildConfirmations, buildTargets, exchangeStatus, fixtureClient, pullAssessments, pullCatalog, pullPerson, pushPending, type AcademyClient } from "@/modules/skills/academy";
-import { applyCatalog, catalogSchema, createEntry, exportCatalog, getEntry, importCatalogJson, listCatalog, loadStandardCatalog, saveEntry, type CatalogPayload } from "@/modules/skills/catalog";
+import { applyCatalog, catalogSchema, createEntry, exportCatalog, fillSuggestedAnchors, getEntry, importCatalogJson, listCatalog, loadStandardCatalog, saveEntry, type CatalogPayload } from "@/modules/skills/catalog";
+import { SPECIFIC_ANCHOR_CODES, suggestedAnchors } from "@/modules/skills/standard-anchors";
 import { STANDARD_CATALOG } from "@/modules/skills/standard-catalog";
 import { normalizeLevel, rank, validLevel } from "@/modules/skills/levels";
 import { assignProfile, confirmPractice, personView, revokeConfirmation, roster, saveGoals, unassignProfile } from "@/modules/skills/persons";
@@ -176,11 +177,11 @@ describe("e129 Kompetenzen – Bereich je Person", () => {
     for (const a of [w.lb, w.m2, w.so, w.admin]) await expect(confirmPractice(a, w.m1.userId, w.e("VK-0027"), "3", note)).rejects.toBeInstanceOf(NotFoundError);
     await expect(confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "5", note)).rejects.toBeInstanceOf(ValidationError);
     await expect(confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "B2", note)).rejects.toBeInstanceOf(ValidationError);
-    await expect(confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "3", "kurz")).rejects.toBeInstanceOf(ValidationError);
+    await expect(confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "3", "x".repeat(301))).rejects.toBeInstanceOf(ValidationError);
     await expect(confirmPractice(w.la, w.m1.userId, w.e("VK-0900"), "3", note)).rejects.toBeInstanceOf(ValidationError);
     await expect(confirmPractice(w.la, w.m1.userId, "gibt-es-nicht", "3", note)).rejects.toBeInstanceOf(NotFoundError);
 
-    await confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "2", note);
+    await confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "2", ""); // e135: der Anlass ist freiwillig
     await confirmPractice(w.la, w.m1.userId, w.e("VK-0027"), "3", note); // ersetzt die erste
     await confirmPractice(w.ceo, w.m1.userId, w.e("VK-0119"), "B2", note);
     const v = await personView(w.m1, w.m1.userId);
@@ -401,6 +402,26 @@ describe("e131 Kompetenzen – Startbestand und Pflege des Katalogs durch die Ge
     await applyCatalog(w.ws, CATALOG());
   });
 
+  it("Vorschläge für Stufenanker: für jeden Eintrag mit vier Stufen, nur in leere Einträge, nur Geschäftsführung", async () => {
+    const four = STANDARD_CATALOG.entries.filter((e) => e.scale === "LEVEL_4");
+    for (const e of four) {
+      const a = suggestedAnchors({ code: e.id, area: e.area, name: e.name, scale: e.scale });
+      expect(a && Object.keys(a).sort().join(""), e.id).toBe("1234");
+      for (const t of Object.values(a!)) expect(t.length >= 25 && t.length <= 200 && t.endsWith("."), `${e.id}: ${t}`).toBe(true);
+    }
+    expect(SPECIFIC_ANCHOR_CODES).toHaveLength(55); // Core und Craft je Eintrag formuliert
+    expect(suggestedAnchors({ code: "VK-0119", area: "LANGUAGE", name: "Englisch", scale: "CEFR" })).toBeNull();
+    const w = await world();
+    for (const a of [w.m1, w.la, w.so, w.admin]) await expect(fillSuggestedAnchors(a)).rejects.toBeInstanceOf(ForbiddenError);
+    await saveEntry(w.ceo, w.e("VK-0001"), { name: "Beratungskommunikation (fiktiv)", anchors: { "1": "Eigener Text (fiktiv).", "2": "", "3": "", "4": "" } });
+    const r = await fillSuggestedAnchors(w.ceo);
+    expect(r.gefuellt).toBeGreaterThanOrEqual(1);
+    expect((await getEntry(w.m1, w.e("VK-0001"))).anchors?.["1"]).toBe("Eigener Text (fiktiv)."); // gepflegte bleiben
+    expect((await getEntry(w.m1, w.e("VK-0081"))).anchors?.["2"]).toMatch(/React/);
+    expect((await fillSuggestedAnchors(w.ceo)).gefuellt).toBe(0);
+    await applyCatalog(w.ws, CATALOG());
+  });
+
   it("alle Entwürfe freigeben: nur Geschäftsführung, leere bleiben Entwurf", async () => {
     const w = await world();
     await expect(releaseAllDrafts(w.la)).rejects.toBeInstanceOf(ForbiddenError);
@@ -589,7 +610,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(24);
+    expect(checked).toBe(25);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {
