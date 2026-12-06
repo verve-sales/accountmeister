@@ -91,7 +91,7 @@ export async function candidates(workspaceId: string, today = todayIso()): Promi
     const link = `/einsaetze/${e.id}`;
     const left = e.plannedEnd ? daysTo(e.plannedEnd) : null;
     if (left !== null && left >= 0 && left <= 56 && !decided.has(e.id)) add({ userId: who, accountId: a.id, kind: "VERLAENGERUNG_ABSICHT", subjectId: e.id, link, weight: 100 + (56 - left), choices: ["Ja, sicher", "Wahrscheinlich", "Unklar", "Nein"],
-      question: `Will ${a.name} ${name} über den ${fmtDate(e.plannedEnd!)} hinaus behalten?`, why: `Der Einsatz endet in ${left} Tagen, die Verlängerung ist noch nicht entschieden.` });
+      question: `Will ${a.name} ${name} über den ${fmtDate(e.plannedEnd!)} hinaus behalten?`, why: `Der Einsatz endet am ${fmtDate(e.plannedEnd!)}, die Verlängerung ist noch nicht entschieden.` });
     if (!contacts.get(e.id)?.renewal) add({ userId: e.bdUserId, accountId: a.id, kind: "VERLAENGERUNG_ANSPRECHPARTNER", subjectId: e.id, link: `${link}#verlaengerung`, weight: 55 + (left !== null && left <= 90 ? 20 : 0), choices: [],
       question: `Wer entscheidet bei ${a.name} über die Verlängerung von ${name}? (Name und Funktion)`, why: "Am Einsatz ist kein Verlängerungs-Ansprechpartner hinterlegt – ohne ihn kann niemand die Verlängerung anstoßen." });
     const since = lastHeld.has(e.id) ? Math.floor((Date.now() - lastHeld.get(e.id)!) / 86400000) : null;
@@ -170,9 +170,13 @@ async function reportToLeadership(workspaceId: string, week: string) {
 
 export async function myAsks(actor: Actor, today = todayIso()): Promise<{ week: string; label: string; open: (AskRow & { accountName: string })[]; done: number; total: number }> {
   const week = weekStartOf(today);
-  const rows = await db.query.knowledgeAsks.findMany({ where: and(eq(schema.knowledgeAsks.userId, actor.userId), eq(schema.knowledgeAsks.weekStart, week)), orderBy: desc(schema.knowledgeAsks.createdAt) });
+  let rows = await db.query.knowledgeAsks.findMany({ where: and(eq(schema.knowledgeAsks.userId, actor.userId), eq(schema.knowledgeAsks.weekStart, week)), orderBy: desc(schema.knowledgeAsks.createdAt) });
   const accs = rows.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(rows.map((r) => r.accountId))]), columns: { id: true, name: true } }) : [];
   const an = new Map(accs.map((a) => [a.id, a.name]));
+  // e141: die Frage „wird verlängert?“ entfällt, sobald die Verlängerung am Einsatz entschieden ist
+  const askedEngs = rows.filter((r) => r.status === "OFFEN" && r.kind === "VERLAENGERUNG_ABSICHT" && r.subjectId).map((r) => r.subjectId!);
+  const settledEngs = new Set((askedEngs.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, askedEngs), inArray(schema.renewalDecisions.status, ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"])), columns: { engagementId: true } }) : []).map((d) => d.engagementId));
+  rows = rows.filter((r) => !(r.status === "OFFEN" && r.kind === "VERLAENGERUNG_ABSICHT" && r.subjectId && settledEngs.has(r.subjectId)));
   return { week, label: weekLabel(week), open: rows.filter((r) => r.status === "OFFEN").map((r) => ({ ...r, accountName: an.get(r.accountId) ?? "?" })), done: rows.filter((r) => r.status !== "OFFEN").length, total: rows.length };
 }
 

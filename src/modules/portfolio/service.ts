@@ -222,6 +222,7 @@ export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
   ]);
   const accOfSetup = new Map(setups.map((s) => [s.id, s.accountId]));
   const q = quarterOf(today);
+  const runningOppIds = new Set((opps.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, opps.map((o) => o.id)), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
   const out: BdComparison[] = [];
   for (const g of byBd) {
     const ids = new Set(g.rows.map((r) => r.accountId));
@@ -235,7 +236,8 @@ export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
     }
     const overdueTasks = actions.filter((a) => ids.has(accOfSetup.get(a.setupId ?? "") ?? "") && a.dueDate && a.dueDate < today && (!g.bdUserId || a.ownerUserId === g.bdUserId)).length;
     let pipelineWeighted = 0;
-    const mine = opps.filter((o) => ids.has(o.accountId));
+    // e141: wie Pipeline und GF-Start – Chancen, deren Einsatz schon läuft, zählen nicht noch einmal als Pipeline
+    const mine = opps.filter((o) => ids.has(o.accountId) && !runningOppIds.has(o.id));
     for (const o of mine) {
       const ps = positions.filter((p) => p.opportunityId === o.id && p.status !== "ABGEBROCHEN");
       const rates = ps.map((p) => { const lo = p.vkMin != null ? Number(p.vkMin) : null; const hi = p.vkMax != null ? Number(p.vkMax) : null; const mid = lo != null && hi != null ? (lo + hi) / 2 : lo ?? hi; return mid == null ? null : p.rateUnit === "STUNDE" ? mid * 8 : mid; }).filter((x): x is number => x != null);

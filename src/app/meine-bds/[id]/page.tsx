@@ -33,7 +33,7 @@ export default async function MeineBdsKundePage({ params, searchParams }: { para
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/meine-bds" className="text-sm">← Meine BDs</Link>
+        <Link href="/meine-bds" className="text-sm">← Kunden nach BD</Link>
         <span className="muted text-sm">{p.position.index} / {p.position.total}</span>
         <span className="ml-auto flex gap-2 text-sm">
           {p.prev ? <Link href={`/meine-bds/${p.prev.accountId}`} className="btn btn-secondary btn-small">‹ {p.prev.accountName}</Link> : null}

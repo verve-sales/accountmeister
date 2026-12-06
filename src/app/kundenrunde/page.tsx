@@ -67,13 +67,13 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
       <Hint>In der Runde: Kunden mit laufenden Einsätzen, ohne Nebengeschäft. Rot: Health-Check gefährdet oder Einsatz endet in höchstens 4 Wochen ohne Klärung. Gelb: wackelig, zu wenig Daten, Ende in 8 Wochen offen oder weniger Köpfe als bei der letzten Runde. Alles ist aus dem Tool vorbefüllt – die Verantwortlichen bestätigen je Kunde.</Hint>
 
       {r.fallback && (
-        <div className="callout" role="note"><div><strong>Ersatzweise: die Kunden deiner BDs.</strong> Dir ist noch kein Kunde als Principal zugeordnet – bis die Geschäftsführung das unter „Kundenverantwortliche“ nachholt, siehst du hier dieselben Kunden wie unter „Meine BDs“, nur lesend.</div></div>
+        <div className="callout" role="note"><div><strong>Ersatzweise: die Kunden deiner BDs.</strong> Dir ist noch kein Kunde als Principal zugeordnet – bis die Geschäftsführung das unter „Kundenverantwortliche“ nachholt, siehst du hier dieselben Kunden wie unter „Kunden › Nach BD“, nur lesend.</div></div>
       )}
       {r.groups.length === 0 && (
         <section className="card empty-state">
           <div>
             <h2 className="font-semibold">Noch keine Bestandskunden in deiner Verantwortung</h2>
-            <p className="muted text-sm mt-1">Die Kundenrunde zeigt die Kunden, für die du als Principal oder Account Lead eingetragen bist – nicht alle Kunden deiner BDs. Die Zuordnung je Kunde macht die Geschäftsführung unter „Kundenverantwortliche“. Bis dahin findest du deine Kunden unter <Link href="/kunden">Kunden</Link> und <Link href="/meine-bds">Meine BDs</Link>.</p>
+            <p className="muted text-sm mt-1">Die Kundenrunde zeigt die Kunden, für die du als Principal oder Account Lead eingetragen bist – nicht alle Kunden deiner BDs. Die Zuordnung je Kunde macht die Geschäftsführung unter „Kundenverantwortliche“. Bis dahin findest du deine Kunden unter <Link href="/kunden">Kunden</Link> und <Link href="/meine-bds">Kunden nach BD</Link>.</p>
           </div>
         </section>
       )}
@@ -163,7 +163,7 @@ function Interesting({ a }: { a: RoundAccount }) {
     <div>
       <div className="muted text-xs">Interessantes seit der letzten Runde</div>
       {!any && <div className="muted">nichts Neues dokumentiert</div>}
-      {i.newChances.length > 0 && <div>{pl(i.newChances.length, "neue Chance", "neue Chancen")}: {i.newChances.slice(0, 3).map((c, n) => <span key={c.id}>{n ? ", " : ""}<Link href={`/chancen/${c.id}`}>{c.title}</Link></span>)}</div>}
+      {i.newChances.length > 0 && <div>{pl(i.newChances.length, "neue Chance", "neue Chancen")}: {i.newChances.map((c, n) => <span key={c.id}>{n ? ", " : ""}<Link href={`/chancen/${c.id}`}>{c.title}</Link></span>)}</div>}
       {i.openCards > 0 && <div><Link href={`/kunden/${a.accountId}?b=strategie`}>{i.openCards} offene KI-Vorschläge</Link></div>}
       {i.newPersons.length > 0 && <div>Neu beim Kunden: {i.newPersons.slice(0, 3).join(", ")}{i.newPersons.length > 3 ? " …" : ""}</div>}
     </div>

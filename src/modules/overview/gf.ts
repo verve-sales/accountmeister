@@ -161,14 +161,16 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     };
   }).sort((a, b) => b.daysInStage - a.daysInStage);
 
-  // 4) Team – offene und überfällige Aufgaben je Person (Aktionen, Arbeitsaufträge, Übergaben)
+  // 4) Team – offene und überfällige Aufgaben je Person (Aufgaben beim Kunden und intern, Übergaben, Check-ins)
   const [acts, works, hos, lastSeen] = await Promise.all([
     db.query.actions.findMany({ where: and(eq(schema.actions.workspaceId, ws), inArray(schema.actions.status, [...OPEN_ACTION])), columns: { ownerUserId: true, dueDate: true } }),
     db.query.workItems.findMany({ where: and(eq(schema.workItems.workspaceId, ws), inArray(schema.workItems.status, OPEN_WORK), isNotNull(schema.workItems.assigneeUserId)), columns: { assigneeUserId: true, dueDate: true } }),
     db.query.handovers.findMany({ where: and(eq(schema.handovers.workspaceId, ws), eq(schema.handovers.status, "ANGEFRAGT")), columns: { receiverUserId: true, dueDate: true } }),
     db.select({ userId: schema.auditEvents.actorUserId, at: schema.auditEvents.at }).from(schema.auditEvents).where(eq(schema.auditEvents.workspaceId, ws)).orderBy(desc(schema.auditEvents.at)).limit(5000),
   ]);
-  const items = [...acts.map((a) => ({ u: a.ownerUserId, due: a.dueDate })), ...works.map((w) => ({ u: w.assigneeUserId!, due: w.dueDate })), ...hos.map((h) => ({ u: h.receiverUserId, due: h.dueDate }))];
+  // e141: eine Zählung – Check-ins gehören dazu, wie im Wochenplan der Person (dort stand „12 überfällig“, hier „4“)
+  const cis = await db.query.checkins.findMany({ where: and(eq(schema.checkins.workspaceId, ws), inArray(schema.checkins.status, ["FAELLIG", "ANGEFRAGT"])), columns: { ownerUserId: true, dueDate: true } });
+  const items = [...acts.map((a) => ({ u: a.ownerUserId, due: a.dueDate })), ...works.map((w) => ({ u: w.assigneeUserId!, due: w.dueDate })), ...hos.map((h) => ({ u: h.receiverUserId, due: h.dueDate })), ...cis.map((c) => ({ u: c.ownerUserId, due: c.dueDate }))];
   const last = new Map<string, string>();
   for (const e of lastSeen) if (e.userId && !last.has(e.userId)) last.set(e.userId, e.at.toISOString().slice(0, 10));
   const team: GfTeam[] = users

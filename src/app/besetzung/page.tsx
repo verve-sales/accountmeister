@@ -12,6 +12,7 @@ const FILTERS: { key: PositionFilter; label: string }[] = [
   { key: "alle", label: "alle" },
   { key: "meine", label: "meine" },
   { key: "team", label: "Team-Eingang" },
+  { key: "entwurf", label: "Entwurf" },
   { key: "offen", label: "offen" },
   { key: "pausiert", label: "pausiert" },
   { key: "ueberfaellig", label: "überfällig" },

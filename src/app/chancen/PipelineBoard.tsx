@@ -62,12 +62,13 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
           const col = local.filter((c) => c.status === s);
           // e140: Chancen, deren Einsatz schon läuft, zählen nicht in die Summe – ihr Umsatz steht schon im laufenden Umsatz
           const lagN = s === "BEAUFTRAGT" ? 0 : col.filter((c) => c.stageLag).length;
+          const noRate = col.filter((c) => (s === "BEAUFTRAGT" || !c.stageLag) && !c.vkPerDay).length;
           const sum = col.filter((c) => s === "BEAUFTRAGT" || !c.stageLag).reduce((n, c) => n + (c.vkPerDay ?? 0) * c.heads, 0);
           return (
             <section key={s} className="board-col" data-empty={col.length === 0 ? "" : undefined} data-over={over === s ? "true" : undefined} aria-label={LABEL[s]} onDragOver={(e) => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver((o) => (o === s ? null : o))} onDrop={(e) => { e.preventDefault(); drop(s, e.dataTransfer.getData("text/plain")); }}>
               <header className="board-head">
                 <span className="font-semibold text-sm">{LABEL[s]}</span>
-                <span className="muted text-xs">{col.length} {col.length === 1 ? "Chance" : "Chancen"}{col.length > lagN ? ` · ${sum ? `${eur(sum * 20)}/Monat` : "noch ohne Satz"}` : ""}{lagN ? ` · ${lagN} mit laufendem Einsatz (nicht in der Summe)` : ""}</span>
+                <span className="muted text-xs">{col.length} {col.length === 1 ? "Chance" : "Chancen"}{sum ? ` · ${eur(sum * 20)}/Monat` : ""}{noRate ? ` · ${noRate} noch ohne Satz` : ""}{lagN ? ` · ${lagN} mit laufendem Einsatz (nicht in der Summe)` : ""}</span>
                 {/* e140: Wert je Stufe – gewichtet mit der Wahrscheinlichkeit der Stufe */}
                 {col.length > 0 && sum > 0 && STAGE_WEIGHT[s] != null && <span className="board-value" title={`gewichtet mit ${Math.round(STAGE_WEIGHT[s]! * 100)} % für diese Stufe`}>gewichtet {eur(sum * 20 * STAGE_WEIGHT[s]!)}/Monat</span>}
               </header>

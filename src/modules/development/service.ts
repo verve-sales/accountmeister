@@ -82,7 +82,7 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
       if (e.daysToEnd !== null && e.daysToEnd <= 56 && !decided && e.plannedEnd) {
         const talking = ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus ?? "");
         out.push({ ...base, category: "VERLAENGERUNG", source: "Einsatzakte", subject: e.personName, setupId: e.setupId, weight: BASE.VERLAENGERUNG + Math.max(0, 56 - e.daysToEnd), dueInDays: e.daysToEnd <= 21 ? 2 : 5,
-          fact: `Einsatz ${e.personName} bei ${a.name} endet am ${fmtDate(e.plannedEnd)} (in ${e.daysToEnd} Tagen), Verlängerung ${talking ? "in Abstimmung, noch nicht bestätigt" : "noch nicht geklärt"}${e.contacts.renewal ? `; Ansprechpartner ${e.contacts.renewal.name}` : "; kein Verlängerungs-Ansprechpartner hinterlegt"}`,
+          fact: `Einsatz ${e.personName} bei ${a.name} endet am ${fmtDate(e.plannedEnd)}, Verlängerung ${talking ? "in Abstimmung, noch nicht bestätigt" : "noch nicht geklärt"}${e.contacts.renewal ? `; Ansprechpartner ${e.contacts.renewal.name}` : "; kein Verlängerungs-Ansprechpartner hinterlegt"}`,
           step: talking ? `Verlängerung von ${e.personName} mit dem Kunden zum Abschluss bringen` : `Verlängerung von ${e.personName} mit dem Kunden klären` });
       }
     }
@@ -287,7 +287,7 @@ export async function decideMove(actor: Actor, raw: unknown): Promise<AiMoveRow>
   return u!;
 }
 
-export type MoveView = AiMoveRow & { accountName: string; forName: string | null; actionStatus: string | null };
+export type MoveView = AiMoveRow & { accountName: string; forName: string | null; actionStatus: string | null; /** e141: der Sachverhalt gilt nach heutigem Stand nicht mehr (z. B. Verlängerung inzwischen entschieden) */ outdated?: boolean };
 
 /** Für die Prüfseite: offene Vorschläge (eigene; Geschäftsführung alle), jüngst Entschiedenes und die Trefferquote. */
 export async function developmentOverview(actor: Actor) {
@@ -300,7 +300,12 @@ export async function developmentOverview(actor: Actor) {
   const actionIds = all.map((m) => m.actionId).filter((x): x is string => !!x);
   const actionStatus = new Map((actionIds.length ? await db.query.actions.findMany({ where: inArray(schema.actions.id, actionIds), columns: { id: true, status: true } }) : []).map((a) => [a.id, a.status as string]));
   const view = (m: AiMoveRow): MoveView => ({ ...m, accountName: visible.get(m.accountId)?.name ?? "?", forName: m.forUserId ? users.get(m.forUserId) ?? null : null, actionStatus: m.actionId ? actionStatus.get(m.actionId) ?? null : null });
-  const open = all.filter((m) => m.status === "OFFEN").map(view);
+  // e141: ein offener Vorschlag zur Verlängerung wird gegen den heutigen Stand geprüft – ist die Verlängerung
+  // inzwischen entschieden, steht das am Vorschlag, statt dass er dem Einsatz widerspricht
+  const renewalOpenMoves = all.filter((m) => m.status === "OFFEN" && m.category === "VERLAENGERUNG");
+  const lines = renewalOpenMoves.length ? (await situation(actor, [...new Set(renewalOpenMoves.map((m) => m.accountId))])).filter((l) => l.category === "VERLAENGERUNG") : [];
+  const stillTrue = (m: AiMoveRow) => m.category !== "VERLAENGERUNG" || lines.some((l) => l.accountId === m.accountId && (!l.subject || `${m.title} ${m.why} ${m.evidence}`.includes(l.subject)));
+  const open = all.filter((m) => m.status === "OFFEN").map((m) => ({ ...view(m), outdated: !stillTrue(m) }));
   const decided = all.filter((m) => m.status !== "OFFEN").map(view);
   const assigned = decided.filter((m) => m.status === "ZUGEWIESEN");
   const stats = { proposed: all.length, open: open.length, assigned: assigned.length, edited: assigned.filter((m) => m.edited).length, rejected: decided.filter((m) => m.status === "VERWORFEN").length, done: assigned.filter((m) => m.actionStatus === "ERLEDIGT").length };

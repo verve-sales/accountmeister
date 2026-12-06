@@ -4,6 +4,7 @@ import { Feedback } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { getCurrentActor } from "@/modules/identity/session";
+import { getConfig } from "@/lib/config";
 import { canSeeDrift, CEO_AFTER_WORKDAYS, listDrift, OPS_AFTER_WORKDAYS, type DriftRow } from "@/modules/gleichlauf/service";
 import { driftCheckNowAction } from "@/app/actions";
 import { HintButtons } from "@/components/MocoHints";
@@ -22,6 +23,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
   if (!actor) redirect("/anmelden");
   if (!(await canSeeDrift(actor))) notFound();
   const { rows, lastCheckAt, lastCheckError } = await listDrift(actor);
+  const mocoOn = getConfig().MOCO_MODE !== "off";
   const overdue = rows.filter((r) => r.stage !== "NEU").length;
   return (
     <div className="space-y-5">
@@ -60,7 +62,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
 
       <p className="muted text-xs">
         {lastCheckAt ? `Letzter Abgleich mit Moco und SharePoint: ${fmtDate(new Date(lastCheckAt))}.` : "Noch kein Abgleich mit Moco gelaufen."}
-        {lastCheckError ? ` Dabei nicht erreichbar: ${lastCheckError}.` : ""} Der Abgleich läuft täglich; er schreibt nie nach Moco. Quittierte Übergaben stehen unter <Link href="/uebergaben?f=alle">Verlauf der Übergaben</Link>, einzelne Abgleich-Hinweise lassen sich unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> ausblenden.
+        {lastCheckError ? ` Dabei nicht erreichbar: ${lastCheckError}.` : ""} {mocoOn ? "Der Abgleich läuft täglich" : "Die Moco-Anbindung ist in dieser Umgebung ausgeschaltet – verglichen wird nur, was schon hier vorliegt"}; er schreibt nie nach Moco. Quittierte Übergaben stehen unter <Link href="/uebergaben?f=alle">Verlauf der Übergaben</Link>, einzelne Abgleich-Hinweise lassen sich unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> ausblenden.
       </p>
     </div>
   );

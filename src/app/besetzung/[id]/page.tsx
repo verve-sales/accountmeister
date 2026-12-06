@@ -84,7 +84,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
           <span className="status">{resourceKindLabel[p.resourceKind] ?? p.resourceKind}</span>
           <span className="muted text-sm">{v.progress}</span>
           {v.nextDue && <span className="text-sm" style={v.overdue ? { color: "var(--danger)", fontWeight: 600 } : undefined}>nächste Frist {fmtDate(v.nextDue)}{v.overdue ? " (überfällig)" : ""}</span>}
-          <span className="muted text-xs ml-auto">{a.manage ? "Du führst diese Position (BD-Kontext)." : "Du bearbeitest die Suche (Suchbearbeiter:in)."}</span>
+          <span className="muted text-xs ml-auto">{a.manage ? "Du führst diese Position (vertriebliche Verantwortung)." : "Du bearbeitest die Suche (Suchbearbeiter:in)."}</span>
         </div>
       </div>
       <Feedback params={sp} />

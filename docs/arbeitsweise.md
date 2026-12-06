@@ -38,3 +38,10 @@ visuellen und interaktiven Defizite würden einem erfolgreichen Vertrieb des Pro
 
 Umgesetzt werden aus den Vorschlägen nur funktional gleiche Umordnungen und optische Aufwertungen. Die Prüfung läuft
 ausschließlich mit fiktiven Daten der Entwicklungsdatenbank.
+
+## Stand e141 (Kennzahl-Widersprüche)
+
+Blindprüfung: 5,9 gesamt (GF 5,9 · Principal 5,8 · BD 6,1), vorher 5,3. Offen aus der Prüfung, für die nächste Runde:
+Kundenrunde-Farbe und Health-Check sind zwei Maße mit denselben Farben; Arbeitsvorrat auf dem BD-Start dreifach gezählt
+(Zu erledigen, Wochenplan, Glocke); gleiches Startgerüst für alle Rollen; eine Hauptaktion je Detailseite.
+Architektur-Durchlauf: Die Statusliste „laufender Einsatz“ steht wörtlich in 24 Dateien – in eine gemeinsame Konstante ziehen.

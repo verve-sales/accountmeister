@@ -30,3 +30,17 @@ höchstens 4 Wochen ohne Klärung). **Gelb/Orange** = im Blick behalten oder feh
 offen, ab 70 % des Ziels, fehlende Bestellnummer oder fehlender Vertrag). **Grün** = erreicht bzw. nichts offen.
 Wo eine Farbe nicht selbsterklärend ist, steht die Legende daneben. Die Farbe der Kundenrunde ist nicht der Health-Check;
 beide stehen benannt nebeneinander.
+
+## Kennzahlen – je Zahl eine Definition (e141)
+
+| Zahl | Bedeutung | Liste dahinter |
+|---|---|---|
+| läuft aus | laufender Einsatz, dessen Ende im Auslauf-Fenster liegt – gleichgültig, wie weit die Verlängerung ist | Start der Geschäftsführung „Laufen aus“, Einsätze |
+| ohne Entscheidung | Teilmenge von „läuft aus“: Verlängerung weder bestätigt noch abgelehnt | dieselbe Liste, Spalte Verlängerung |
+| Verlängerung anzustoßen | Verlängerung steht auf „zu klären“ – noch niemand hat sie begonnen | Vertragsbüro „anzustoßen“, Einsätze |
+| Verlängerungen offen | anzustoßen plus zu entscheiden (angestoßen, Antwort fehlt) | Start „Verlängerungen offen“ |
+| überfällige Aufgaben und Check-ins | Aufgaben mit Fälligkeit vor heute plus Check-ins, die fällig oder angefragt und nicht erledigt sind, je zuständiger Person | Start „Team“ |
+| Freelancer-Check-in überfällig | je Einsatz der älteste überfällige Check-in der Freelancer-Seite – auch wenn ein Kunden-Check-in früher fällig ist | Check-ins |
+| Pipeline gewichtet | Satz × 20 Tage × Gewicht der Stufe; Chancen, deren Einsatz schon läuft, zählen nicht mit (sie stehen im laufenden Umsatz) | Pipeline, BDs im Vergleich, Start der Geschäftsführung |
+
+Regel: Dieselbe Zahl trägt überall dieselbe Bezeichnung und führt per Klick zu ihrer Liste. Fristen stehen als Datum, nicht als „in N Tagen“ in gespeicherten Texten – die werden sonst mit jedem Tag falsch.

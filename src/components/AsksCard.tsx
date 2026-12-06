@@ -24,7 +24,7 @@ export async function AsksCard({ actor }: { actor: Actor }) {
             <form action={answerAskAction} data-inline>
               <input type="hidden" name="askId" value={a.id} />
               <p className="font-medium">{a.question}</p>
-              <p className="muted text-xs">{a.why} {a.link && <Link href={a.link}>ansehen</Link>}</p>
+              <p className="muted text-xs">{a.why.replace(/endet in \d+ Tagen/, "endet bald")} {a.link && <Link href={a.link}>ansehen</Link>}</p>
               <div className="asks-answer">
                 {a.choices.length > 0
                   ? a.choices.map((c) => <button key={c} type="submit" name="answer" value={c} className="btn btn-secondary btn-small">{c}</button>)

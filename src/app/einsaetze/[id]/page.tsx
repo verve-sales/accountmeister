@@ -173,7 +173,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           <div><dt>Moco</dt><dd>{e.mocoProjectId ? <>Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">öffnen</a></> : null}<div className="muted text-xs">Laufzeit und Zuweisung führt Moco</div></> : <span style={{ color: RED }}>nicht verknüpft</span>}</dd></div>
           <div><dt>Herkunft</dt><dd>{viaCase ? <Link href={`/angebot-bestellung/${viaCase.id}`} title="Vorgang aus Angebot & Bestellung">Vorgang {viaCase.number}</Link> : <span className="muted" title="Vor „Angebot & Bestellung“ angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}</dd></div>
           {travelCase && <div><dt>Reisekosten-Budget</dt><dd><Link href={`/angebot-bestellung/${travelCase.id}`}>{travelCase.travelBudget!.toLocaleString("de-DE", { maximumFractionDigits: 2 })} €</Link></dd></div>}
-          <div><dt>Deine Sicht</dt><dd className="muted">{a.commercial ? "BD-Kontext" : a.ops ? "Sales Operations" : a.readOnly ? "Coach (nur lesen)" : `Betreuung (${a.careRoles.map((r) => careRoleLabel[r]).join(", ")})`}</dd></div>
+          <div><dt>Deine Sicht</dt><dd className="muted">{a.commercial ? "vertriebliche Verantwortung" : a.ops ? "Sales Operations" : a.readOnly ? "Coach (nur lesen)" : `Betreuung (${a.careRoles.map((r) => careRoleLabel[r]).join(", ")})`}</dd></div>
         </dl>
         <div className="head-actions">
         {!final && (a.manage || a.care) && (asgUser || !(openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH")) && (

@@ -177,7 +177,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         {opp.fastTrack && <Status label="Direkte Anfrage (Fast-Track)" />}
         {staffedNames.length > 0 && <span className="text-sm">Besetzt mit: <strong>{staffedNames.join(", ")}</strong>{openSeats > 0 ? <span style={{ color: "#b7791f" }}> · {openSeats} noch offen</span> : null}</span>}
         <span className="muted text-sm">Vertrieblich verantwortlich (BD): {name(opp.ownerUserId)} · angelegt {fmtDateTime(opp.createdAt)}{opp.requestedAt && <> · Anfrage eingegangen {fmtDateTime(opp.requestedAt)}</>}</span>
-        {!canEdit && <span className="muted text-sm">(nur lesend)</span>}
+        {!canEdit && <span className="muted text-sm">({mayReassign ? "Inhalte nur lesend – Verantwortung umstellen ist möglich" : "nur lesend"})</span>}
         {opp.mocoDealId && <span className="muted text-xs">Lead in Moco (#{opp.mocoDealId}){mocoDealUrl(opp.mocoDealId) ? <> · <a href={mocoDealUrl(opp.mocoDealId)!} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}</span>}
         {!opp.mocoDealId && opp.mocoProjectId && <span className="muted text-xs">Projekt in Moco (#{opp.mocoProjectId})</span>}
         {!opp.mocoDealId && !opp.mocoProjectId && canEdit && mocoLeadPossible && (

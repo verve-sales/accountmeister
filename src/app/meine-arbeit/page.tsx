@@ -137,7 +137,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       <RenewalCards cards={renewalCards.filter((c) => c.forMe)} back="/meine-arbeit#entscheidungen" />
       {renewalCards.some((c) => !c.forMe) && (
         <details className="card">
-          <summary className="font-semibold">Verlängerungen im Team ({renewalCards.filter((c) => !c.forMe).length}) <span className="muted text-sm font-normal">– zur Kenntnis, entscheiden die Zuständigen</span></summary>
+          <summary className="font-semibold">Verlängerungen offen im Team ({renewalCards.filter((c) => !c.forMe).length}) <span className="muted text-sm font-normal">– zur Kenntnis, entscheiden die Zuständigen</span></summary>
           <div className="mt-2"><RenewalCards id="entscheidungen-team" cards={renewalCards.filter((c) => !c.forMe)} back="/meine-arbeit#entscheidungen" /></div>
         </details>
       )}
@@ -149,7 +149,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
           <div className="flex flex-wrap gap-2 mt-2">
             <Link href="/meine-arbeit?v=vorgaenge#neu" className="btn btn-secondary btn-small">Neue Aufgabe anlegen</Link>
             {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/kundenrunde" className="btn btn-secondary btn-small">Kundenrunde vorbereiten</Link>}
-            {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/meine-bds" className="btn btn-secondary btn-small">Meine BDs ansehen</Link>}
+            {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/meine-bds" className="btn btn-secondary btn-small">Kunden nach BD ansehen</Link>}
             <Link href="/chancen" className="btn btn-secondary btn-small">Chancen</Link>
           </div>
         </div>
@@ -235,7 +235,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
         return (
           <section className="card" id="checkins">
             <details open={soon.length > 0}>
-              <summary className="font-semibold">Meine Check-ins ({checkins.length}){soon.length ? ` – ${soon.length} fällig bis ${fmtDate(plusDaysIso(today, 7))}` : " – nichts in den nächsten 7 Tagen"}</summary>
+              <summary className="font-semibold">Meine Check-ins ({checkins.length}{new Set(checkins.map((c) => c.engagementId)).size !== checkins.length ? ` bei ${new Set(checkins.map((c) => c.engagementId)).size} Personen` : ""}){soon.length ? ` – ${[checkins.filter((c) => c.overdue).length ? `${checkins.filter((c) => c.overdue).length} überfällig` : "", soon.filter((c) => !c.overdue).length ? `${soon.filter((c) => !c.overdue).length} fällig bis ${fmtDate(plusDaysIso(today, 7))}` : ""].filter(Boolean).join(" · ")}` : " – nichts in den nächsten 7 Tagen"}</summary>
               <Hint>Ein Klick auf die Stimmung erledigt den Check-in mit heutigem Datum; der nächste wird automatisch nach dem eingestellten Abstand (Standard 6 Wochen) fällig. Details (Termin, Ergebnis, Sales-Hinweis) über „mehr“.</Hint>
               <ul className="space-y-2 text-sm">{groupCheckins(soon).map(({ c, follow }) => <CheckinRow key={c.id} c={c} follow={follow} back="/meine-arbeit#checkins" />)}</ul>
               {later.length > 0 && (

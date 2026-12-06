@@ -957,7 +957,7 @@ export function previewOf(v: PositionView) {
   return { id: v.id, title: v.title, accountName: v.accountName, opportunityTitle: v.opportunityTitle, mustHave: v.mustHave, desiredStart: v.desiredStart, scopeAmount: v.scopeAmount, scopeUnit: v.scopeUnit, location: v.location, proposalDue: v.proposalDue, status: v.status, progress: v.progress, nextDue: v.nextDue, overdue: v.overdue, bdName: v.bdName, searchWorkItemId: v.searchWorkItemId, searchStatus: v.searchStatus, access: "preview" as const };
 }
 
-export const positionFilterValues = ["alle", "meine", "team", "offen", "pausiert", "ueberfaellig", "besetzt"] as const;
+export const positionFilterValues = ["alle", "meine", "team", "entwurf", "offen", "pausiert", "ueberfaellig", "besetzt"] as const;
 export type PositionFilter = (typeof positionFilterValues)[number];
 
 /** Alle Positionen, die der Akteur sehen darf – Rechte vor Zählung und Filter. */
@@ -975,6 +975,7 @@ export async function listPositions(actor: Actor, filter: PositionFilter = "alle
     alle: views.length,
     meine: views.filter((v) => v.bdUserId === actor.userId || (v.access === "full" && v.searcherName && v.searchStatus && !WORK_FINAL.includes(v.searchStatus as (typeof WORK_FINAL)[number]) && v.searchWorkItemId && v.searcherName === "")).length,
     team: views.filter((v) => v.access === "preview" || (v.searchStatus === "ANGEFRAGT" && v.access === "full")).length,
+    entwurf: views.filter((v) => v.status === "ENTWURF").length,
     offen: views.filter((v) => v.status === "OFFEN").length,
     pausiert: views.filter((v) => v.status === "PAUSIERT").length,
     ueberfaellig: views.filter((v) => v.overdue).length,
@@ -986,6 +987,7 @@ export async function listPositions(actor: Actor, filter: PositionFilter = "alle
   const filtered =
     filter === "meine" ? views.filter((v) => v.bdUserId === actor.userId || mine.has(v.id))
     : filter === "team" ? views.filter((v) => v.access === "preview" || v.searchStatus === "ANGEFRAGT")
+    : filter === "entwurf" ? views.filter((v) => v.status === "ENTWURF")
     : filter === "offen" ? views.filter((v) => v.status === "OFFEN")
     : filter === "pausiert" ? views.filter((v) => v.status === "PAUSIERT")
     : filter === "ueberfaellig" ? views.filter((v) => v.overdue)

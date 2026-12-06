@@ -25,7 +25,7 @@ export default async function ChancenPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-semibold">Chancen</h1>
-          <span className="muted text-sm">{cards.filter((c) => c.status !== "BEAUFTRAGT").length} offen</span>
+          <span className="muted text-sm">{cards.filter((c) => c.status !== "BEAUFTRAGT").length} offen{cards.some((c) => c.status === "BEAUFTRAGT") ? ` · ${cards.filter((c) => c.status === "BEAUFTRAGT").length} beauftragt` : ""}</span>
           <span className="ml-auto">{switcher}</span>
         </div>
         <PipelineBoard cards={cards} stages={BOARD_STAGES} />

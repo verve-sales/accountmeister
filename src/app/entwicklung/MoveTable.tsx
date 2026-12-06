@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { CheckAll } from "@/components/CheckAll";
+import { fmtDate } from "@/lib/labels";
 import { categoryLabel, rejectReasons, type MoveView } from "@/modules/development/service";
 import { decideMoveAction, decideMovesAction } from "../actions";
 
 /** e140: Prüfliste der Vorschläge – auf „Kundenentwicklung“ und im Reiter „Entwicklung“ des Kunden dieselbe. */
+/** e141: früher gespeicherte Texte nannten „in N Tagen“ – das altert; das Datum daneben stimmt weiter. */
+const fresh = (t: string) => t.replace(/\s*\(in \d+ Tagen\)/g, "");
+
 export function MoveTable({ open, users, back = "/entwicklung#offen" }: { open: MoveView[]; users: { id: string; displayName: string }[]; back?: string }) {
   void back;
   const d = { open };
@@ -28,7 +32,8 @@ export function MoveTable({ open, users, back = "/entwicklung#offen" }: { open: 
                     <td style={{ width: 1 }}><input type="checkbox" name="moveId" value={m.id} form="dev-bulk" data-check="dev-move" aria-label={`„${m.title}“ ankreuzen`} /></td>
                     <td style={{ minWidth: 260 }}>
                       <strong>{m.title}</strong>
-                      <div className="muted text-xs">{m.why}</div>
+                      <div className="muted text-xs">{fresh(m.why)}</div>
+                      {m.outdated && <div className="text-xs" style={{ color: "#8a5a00" }}>Inzwischen geklärt: Die Verlängerung ist heute entschieden – der Vorschlag kann verworfen werden.</div>}
                       {m.evidence && (() => {
                         const i = m.evidence.indexOf(": ");
                         const src = i > 0 && i < 80 ? m.evidence.slice(0, i) : null;
@@ -38,7 +43,7 @@ export function MoveTable({ open, users, back = "/entwicklung#offen" }: { open: 
                     </td>
                     <td><Link href={`/kunden/${m.accountId}`}>{m.accountName}</Link><div className="muted text-xs">{categoryLabel[m.category] ?? m.category} · {m.source === "KI" ? "KI" : "regelbasiert"}</div></td>
                     <td>{m.forName ?? <span className="muted">offen</span>}</td>
-                    <td style={{ whiteSpace: "nowrap", color: m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10) ? "var(--danger)" : undefined, fontWeight: m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10) ? 600 : undefined }}>{m.dueDate ? m.dueDate.split("-").reverse().join(".") : <span className="muted">in 7 Tagen</span>}</td>
+                    <td style={{ whiteSpace: "nowrap", color: m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10) ? "var(--danger)" : undefined, fontWeight: m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10) ? 600 : undefined }}>{m.dueDate ? fmtDate(m.dueDate) : <span className="muted">in 7 Tagen</span>}</td>
                     <td>
                       <details>
                         <summary title="Titel, Person oder Frist ändern und einzeln entscheiden">Ändern</summary>

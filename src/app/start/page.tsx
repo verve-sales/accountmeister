@@ -454,20 +454,20 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
           <KpiTile value={openChances} label={<>offene Chancen{pt("chancen", openChances, true)}</>} href="/chancen" />
           <KpiTile value={endingSoon} label={<>{d.view === "ANKER" ? "Einsätze bei meinen Kunden enden in 8 Wochen" : "Einsätze enden in 8 Wochen"}{pt("enden", endingSoon, false)}</>} href="/einsaetze?f=enden_8w" tone={endingSoon ? "warn" : null} />
           <KpiTile value={healthGaps.length} label={<>Kunden mit fehlenden Health-Angaben{pt("health", healthGaps.length, false)}</>} href="#uebersicht-health" tone={healthGaps.length ? "warn" : null} />
-          <KpiTile value={overdueMine} label={<>überfällige Aufgaben{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
+          <KpiTile value={overdueMine} label={<>meine überfälligen Aufgaben und Check-ins{pt("ueberfaellig", overdueMine, false)}</>} href="#zeitleiste" tone={overdueMine ? "danger" : null} />
         </KpiRow>
         </div>
       )}
       {!leader && headsTrendCard}
       {readOnly ? (
         <section className="card text-sm">
-          <strong>Coach-Zugang (nur lesen).</strong> Zum Durchgehen: <Link href="/meine-bds">Meine BDs</Link> (Kunden je BD mit Stand) · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>. Unten die Übersichten zum Aufklappen. Änderungen sind in diesem Zugang nicht möglich.
+          <strong>Coach-Zugang (nur lesen).</strong> Zum Durchgehen: <Link href="/meine-bds">Kunden nach BD</Link> (Kunden je BD mit Stand) · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>. Unten die Übersichten zum Aufklappen. Änderungen sind in diesem Zugang nicht möglich.
         </section>
       ) : (
         <>
           {view === "COACH" && (isCoach(actor) || [...actor.accountRoles.values()].some((r) => r.has("COACH"))) && (
             <section className="card text-sm">
-              <strong>Coach-Zugang.</strong> Echte Kunden siehst du nur lesend; in deinem Testkunden darfst du alles ausprobieren. Zum Durchgehen: <Link href="/meine-bds">Meine BDs</Link> · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>.
+              <strong>Coach-Zugang.</strong> Echte Kunden siehst du nur lesend; in deinem Testkunden darfst du alles ausprobieren. Zum Durchgehen: <Link href="/meine-bds">Kunden nach BD</Link> · <Link href="/kunden">Kunden</Link> · <Link href="/einsaetze">Einsätze</Link>.
             </section>
           )}
 
@@ -483,7 +483,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
           ) : (
             <div className="grid md:grid-cols-3 gap-4 mt-2 text-sm">
               <div>
-                <div className="font-medium mb-1">Verlängerungen offen ({teamRenewals.length})</div>
+                <div className="font-medium mb-1">Verlängerungen offen ({teamRenewals.length}{teamRenewals.length ? `: ${teamRenewals.filter((c) => c.mode !== "ENTSCHEIDEN").length} anzustoßen, ${teamRenewals.filter((c) => c.mode === "ENTSCHEIDEN").length} zu entscheiden` : ""}) <span className="muted text-xs font-normal">– alle offenen, auch mit Ende nach den 8 Wochen</span></div>
                 {teamRenewals.length === 0 ? <p className="muted">Keine.</p> : (
                   <ul className="space-y-1">
                     {teamRenewals.slice(0, 5).map((c) => (
@@ -946,7 +946,7 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
       <KpiTile value={k.unterlagenOffen} label="Unterlagen offen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
       <KpiTile value={k.endeUeberschritten} label="Ende überschritten" href="/einsaetze?f=ende_ueberschritten" tone={t(k.endeUeberschritten)} />
       <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
-      <KpiTile value={k.laufend} label="laufende Einsätze" href="/einsaetze" />
+      <KpiTile value={k.laufend} label="Einsätze, laufend und geplant" href="/einsaetze" />
     </KpiRow>
   );
 }

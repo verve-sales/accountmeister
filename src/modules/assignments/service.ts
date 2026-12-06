@@ -55,6 +55,7 @@ export type AsgEngagement = {
   orderDoc: boolean;
   bdName: string;
   nextCheckin: { id: string; version: number; side: string; due: string; overdue: boolean; owner: string } | null;
+  overdueFreelancerCheckin?: { id: string; due: string; owner: string } | null;
   checkinDots: string[];
 };
 
@@ -116,6 +117,8 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     const daysToEnd = end ? dayDiff(end, today) : null;
     const ci = checkins.filter((c) => c.engagementId === e.id);
     const next = ci[0] ?? null;
+    // e141: der überfällige Freelancer-Check-in zählt auch dann, wenn der Kunden-Check-in früher fällig ist
+    const flOverdue = ci.find((c) => c.side === "FREELANCER" && c.dueDate < today) ?? null;
     let state: AsgState = "LAEUFT";
     if (["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status)) state = "BEENDET";
     else if (["VORBEREITUNG", "GEPLANT"].includes(e.status)) state = "GEPLANT";
@@ -151,6 +154,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
       contract: e.freelancerId ? contract : null,
       orderDoc: myDocs.some((d) => d.side === "KUNDE" && d.docType === "BESTELLUNG"),
       bdName: un.get(e.bdUserId) ?? "?",
+      overdueFreelancerCheckin: flOverdue ? { id: flOverdue.id, due: flOverdue.dueDate, owner: un.get(flOverdue.ownerUserId) ?? "?" } : null,
       nextCheckin: next ? { id: next.id, version: next.version, side: next.side, due: next.dueDate, overdue: next.dueDate < today, owner: un.get(next.ownerUserId) ?? "?" } : null,
       checkinDots: ci.map((c) => c.dueDate),
     };
@@ -175,7 +179,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
       if (e.kind === "FREELANCER" && e.contract !== "UNTERSCHRIEBEN") tasks.push({ key: `fv:${e.id}`, kind: "VERTRAG", title: e.contract === "VERSENDET" ? "Freelancer-Vertrag: Unterschrift fehlt" : e.contract === "ENTWURF" ? "Freelancer-Vertrag versenden" : "Freelancer-Vertrag erzeugen", detail: e.contract ? `Stand: ${e.contract.toLowerCase()}` : "noch keine Unterlage", ...base, due: null, overdue: false, href: `${href}#vertraege` });
     }
-    if (e.nextCheckin && e.nextCheckin.overdue && e.nextCheckin.side === "FREELANCER") tasks.push({ key: `ci:${e.nextCheckin.id}`, kind: "CHECKIN", title: "Freelancer-Check-in überfällig", detail: `zuständig ${e.nextCheckin.owner}`, ...base, due: e.nextCheckin.due, overdue: true, href: "/assignments/checkins" });
+    if (e.overdueFreelancerCheckin) tasks.push({ key: `ci:${e.overdueFreelancerCheckin.id}`, engagementId: e.id, kind: "CHECKIN", title: "Freelancer-Check-in überfällig", detail: `zuständig ${e.overdueFreelancerCheckin.owner}`, ...base, due: e.overdueFreelancerCheckin.due, overdue: true, href: "/assignments/checkins" });
   }
   const { handoverTask } = await import("@/modules/conversion/handover");
   for (const h of handovers) {

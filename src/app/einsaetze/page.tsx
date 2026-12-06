@@ -17,10 +17,10 @@ import { approachLabel } from "@/modules/engagements/contacts";
 import { canClean, findEngagementDuplicates } from "@/modules/cleanup/service";
 
 const FILTERS: { key: EngagementFilter; label: string }[] = [
-  { key: "laufend", label: "laufend" },
+  { key: "laufend", label: "laufend und geplant" },
   { key: "betreuung", label: "meine Betreuung" },
   { key: "enden_8w", label: "enden in 8 Wochen" },
-  { key: "checkin_ueberfaellig", label: "Check-in überfällig" },
+  { key: "checkin_ueberfaellig", label: "Einsätze mit überfälligem Check-in" },
   { key: "vertrag_offen", label: "Unterlagen offen" },
   { key: "ohne_ansprechpartner", label: "ohne Verlängerungs-Ansprechpartner" },
   { key: "ende_ueberschritten", label: "Ende überschritten" },

@@ -44,7 +44,7 @@ export function GfKpis({ o }: { o: GfOverview }) {
       {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueRunning", true, true)} />}
       <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "ohne Satz"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, 20)} />
       <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span></>} label={`Kunden mit Handlungsbedarf · ${k.yellow} beobachten`} href="#kunden" warn={k.red > 0} trend={t("red", false)} />
-      <Kpi value={k.teamOverdue} label="überfällig im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
+      <Kpi value={k.teamOverdue} label="überfällige Aufgaben und Check-ins im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
     </section>
   );
@@ -54,7 +54,7 @@ export function GfExpiring({ o }: { o: GfOverview }) {
   return (
     <section className="card" id="laeuft-aus">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="font-semibold">Laufen aus in {EXPIRY_WINDOW_LABEL} ({o.expiring.length})</h2>
+        <h2 className="font-semibold">Laufen aus in {EXPIRY_WINDOW_LABEL} ({o.expiring.length}{o.kpis.endingUndecided !== o.expiring.length ? ` · davon ${o.kpis.endingUndecided} ohne Entscheidung` : ""})</h2>
         <Link href="/einsaetze?f=enden_8w" className="text-sm ml-auto">alle Einsätze</Link>
       </div>
       {o.expiring.length === 0 ? <p className="empty">Kein Einsatz endet in den nächsten {EXPIRY_WINDOW_LABEL}.</p> : (
@@ -179,7 +179,7 @@ export function GfTeam({ o }: { o: GfOverview }) {
           </tbody>
         </table></div>
       )}
-      <Hint>Gezählt: angenommene Aufgaben, Arbeitsaufträge und angefragte Übergaben je Person.</Hint>
+      <Hint>Gezählt wie im Wochenplan jeder Person: Check-ins, angenommene Aufgaben, Arbeitsaufträge und angefragte Übergaben je Person.</Hint>
     </section>
   );
 }

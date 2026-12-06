@@ -45,7 +45,7 @@ export default async function VertragsbueroPage({ searchParams }: { searchParams
         <Kpi n={k.endeUeberschritten} label="Ende überschritten" href={canClean(actor) ? "/bereinigung#ende" : "/einsaetze?f=ende_ueberschritten"} warn />
         <Kpi n={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" warn />
         {canClean(actor) && <Kpi n={cleanN} label="in der Bereinigung" href="/bereinigung" warn />}
-        <Kpi n={k.laufend} label="laufende Einsätze" href="/einsaetze" />
+        <Kpi n={k.laufend} label="Einsätze, laufend und geplant" href="/einsaetze" />
       </div>
 
       <section className="card space-y-2" id="enden">
