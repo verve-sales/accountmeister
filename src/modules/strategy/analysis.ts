@@ -30,7 +30,7 @@ export const stageLabel: Record<Stage, string> = {
 
 /** Der nächste große Schritt je Stufe – als Satz, den der BD lesen kann. */
 export const nextBigStep: Record<Stage, string> = {
-  KONTAKT: "Ersten konkreten Chance in Kundensprache erfassen (aus Gespräch, Signal oder Dokument).",
+  KONTAKT: "Erste konkrete Chance in Kundensprache erfassen (aus Gespräch, Signal oder Dokument).",
   BEDARF_IN_KLAERUNG: "Chance mit dem Bedarfsträger bestätigen (Beleg wie Gesprächsnotiz oder Mail optional).",
   BEDARF_BESTAETIGT: "Passendes Profil oder Angebot vorstellen und Rückmeldung vereinbaren.",
   ANGEBOT: "Rückmeldung zum Angebot einholen; Entscheidungsweg und Freigaben klären.",

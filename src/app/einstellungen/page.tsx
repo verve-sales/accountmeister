@@ -28,6 +28,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const userName = new Map(targets.users.map((u) => [u.id, u.name]));
   return (
     <div className="space-y-6">
+      <nav className="crumbs" aria-label="Pfad"><span>Konto</span><span>Einstellungen</span></nav>
       <h1 className="text-2xl font-semibold">Einstellungen</h1>
       <Feedback params={params} />
       <section className="card" id="benachrichtigungen">
@@ -120,8 +121,9 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           </div>
         )}
       </section>
-      <section className="card">
-        <h2 className="font-semibold mb-2">Status der Anbindungen</h2>
+      {/* e133: Betriebsdetails sind für Nicht-Admins eingeklappt – der Inhalt ist unverändert */}
+      <details className="card" open={actor.roles.has("ADMIN")}>
+        <summary className="font-semibold">Technik: Status der Anbindungen</summary>
         <div className="table-wrap"><table className="list">
           <tbody>
             <tr><td>KI-Anbieter</td><td>{ai.id} · {ai.model} · {ai.enabled ? "aktiv" : "deaktiviert"}<div className="muted text-sm">{ai.description}</div></td></tr>
@@ -132,7 +134,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         </table></div>
         <p className="muted text-sm mt-2">Änderungen nimmt die Betriebsverwaltung in der Serverkonfiguration vor, nicht auf dieser Seite. <TechRef>.env</TechRef></p>
         <TechDetails><div>Prompt-/Schemaversion: {ai.promptVersion}</div></TechDetails>
-      </section>
+      </details>
       {(hasRole(actor, "BD") || hasRole(actor, "PRINCIPAL") || hasRole(actor, "CEO")) && (
         <section className="card">
           <h2 className="font-semibold mb-2">Freigegebene Profilreferenzen ({profileRefs.length})</h2>
@@ -153,10 +155,10 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           </details>
         </section>
       )}
-      <section className="card">
-        <h2 className="font-semibold mb-2">Administration und Aufbewahrung</h2>
+      <details className="card" open={actor.roles.has("ADMIN")}>
+        <summary className="font-semibold">Administration und Aufbewahrung</summary>
         <p className="text-sm">Rollen, Zugänge, Protokoll und Bestandszahlen pflegt die Betriebsverwaltung unter {actor.roles.has("ADMIN") ? <Link href="/verwaltung">Verwaltung</Link> : "Verwaltung"} (nur Rolle ADMIN, ohne Inhaltszugriff). Sperren und Löschen einzelner Quellen erfolgt auf der jeweiligen Quellenseite. Aufbewahrungsfristen und Erinnerungen folgen mit dem Löschkonzept bzw. der Unternehmensanmeldung. <TechRef>docs/pilotfreigabe.md</TechRef></p>
-      </section>
+      </details>
     </div>
   );
 }

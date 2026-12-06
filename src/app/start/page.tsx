@@ -242,17 +242,48 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const leads = await (await import("@/modules/teamlead/service")).ledTeams(actor, { own: true }).catch(() => []);
   const backoffice = await (await import("@/modules/conversion/profile")).isBackoffice(actor).catch(() => false);
   const props = { actor, today, overdueMine, teamRenewals, readOnly };
+  // e133: fehlende eigene Timesheets des Abrechnungsmonats stehen jetzt auch hier (bisher nur unter „Timesheet hochladen“)
+  const tsMod = await import("@/modules/timesheets/service");
+  const myTs = (await tsMod.isConsultant(actor).catch(() => false)) ? await tsMod.myTimesheets(actor).catch(() => null) : null;
+  const tsMissing = myTs ? myTs.items.filter((i) => !i.ts) : [];
+  const tsLate = !!myTs && today > myTs.due;
+  // e133: direkter Einstieg zur vorhandenen Erfassung im Projekt
+  const { db: dbs, schema: ss } = await import("@/db/client");
+  const { eq: eqs, inArray: inAs, and: ands } = await import("drizzle-orm");
+  const memberOf = readOnly ? [] : await dbs.query.setupMemberships.findMany({ where: eqs(ss.setupMemberships.userId, actor.userId), columns: { setupId: true } });
+  const obsSetups = memberOf.length ? (await dbs.query.projectSetups.findMany({ where: ands(eqs(ss.projectSetups.workspaceId, actor.workspaceId), inAs(ss.projectSetups.id, memberOf.map((m) => m.setupId))), columns: { id: true, name: true } })).sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Start</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold">Start</h1>
+        {obsSetups.length === 1 && <Link href={`/setups/${obsSetups[0]!.id}?reiter=wissen&neu=beobachtung#beobachtung`} className="btn btn-secondary btn-small ml-auto">+ Beobachtung melden</Link>}
+        {obsSetups.length > 1 && (
+          <details className="nav-more ml-auto" data-inline>
+            <summary className="btn btn-secondary btn-small">+ Beobachtung melden</summary>
+            <div className="nav-more-menu" style={{ left: "auto", right: 0 }}>{obsSetups.slice(0, 12).map((s) => <Link key={s.id} href={`/setups/${s.id}?reiter=wissen&neu=beobachtung#beobachtung`}>{s.name}</Link>)}</div>
+          </details>
+        )}
+      </div>
       <Feedback params={params} />
+      {tsMissing.length > 0 && myTs && (
+        <section className="card due-card" aria-label="Für dich fällig">
+          <div className="eyebrow">Für dich fällig</div>
+          {tsMissing.map((i) => (
+            <div key={i.engagement.id} className="due-row">
+              <div><strong>Timesheet {tsMod.monthLabel(myTs.month)}</strong> · {i.engagement.accountName}<div className="muted text-xs">{tsLate ? `war fällig am ${myTs.due.split("-").reverse().join(".")}` : `fällig bis ${myTs.due.split("-").reverse().join(".")}`}</div></div>
+              <span className={tsLate ? "status status-warn" : "status"}>{tsLate ? "überfällig" : "offen"}</span>
+              <Link href="/timesheets" className="btn btn-small">Jetzt hochladen</Link>
+            </div>
+          ))}
+        </section>
+      )}
       <SosBanner sos={openSos} />
       {wins}
       <MyCredits actor={actor} />
       <AsksCard actor={actor} />
       {/* e132: Teamleitungen sehen ihr Team zuerst – dieselben Angaben, nur weiter oben */}
       {leads.length > 0 && <TeamLeadArea actor={actor} />}
-      {!readOnly ? arbeitsliste : null}
+      {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
       {timeline}
       {work.myTeams.length > 0 && (
         <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>

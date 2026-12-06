@@ -75,15 +75,31 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // e94: Bereich „Mein Team“ für Teamleitungen (und die Geschäftsführung)
   const teamLead = actor ? (await (await import("@/modules/teamlead/service")).ledTeams(actor).catch(() => [])).length > 0 : false;
   const rateCard = actor ? await (await import("@/modules/ratecard/service")).canSeeRateCard(actor).catch(() => false) : false;
+  // e133: Menüpunkt je Team-Eingang (bisher nur als Verweis auf der Startseite erreichbar)
+  const teamInbox: NavItem[] = actor ? (await (await import("@/modules/work/service")).myTeamLinks(actor).catch(() => [])).map((t) => ({ href: `/team/${t.id}`, label: `Eingang ${t.name}`, icon: "inbox" })) : [];
+  // e133: ohne Vertriebs-, Betriebs- oder Backoffice-Rolle gilt die Reihenfolge „das Eigene zuerst“
+  const anyRole = (r: string) => !!actor && (actor.roles.has(r as never) || [...actor.accountRoles.values()].some((set) => set.has(r as never)));
+  const plainNav = !!actor && !tsOnly && !tsBoard && !["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ADMIN", "COACH"].some(anyRole);
   // e64: eine Oberfläche – Seitenleiste mit Bereichen (Accountmeister und Assignmentmanager), dieselben Ziele wie zuvor
   const L = (key: string, icon: string): NavItem | null => (allowed.has(key) ? { ...ALL_LINKS[key]!, icon } : null);
   // e66: sieben Bereiche statt bis zu 24 Menüpunkten – die Seiten eines Bereichs erscheinen als Reiter über dem Inhalt (alle Adressen bleiben)
   const only = (xs: Array<NavItem | null>) => xs.filter((x): x is NavItem => !!x);
   const sections: NavSection[] = actor && tsOnly
     ? [{ label: "Heute", icon: "home", items: [{ href: "/timesheets", label: "Timesheet hochladen", icon: "file" }] }, { label: "Kompetenzen", icon: "user", items: [{ href: "/kompetenzen", label: "Kompetenzen", icon: "user" }] }, { label: "Wissen & Werkzeuge", icon: "book", items: [{ href: "/hilfe", label: "Hilfe", icon: "help" }] }]
+    : actor && plainNav
+    ? ([
+        // e133: Berater, Kontaktpaten und Teamleitungen ohne Vertriebsrolle – das Eigene zuerst, Vertrieb in einer Gruppe. Es entfällt nichts.
+        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, ...teamInbox]) },
+        { label: "Mein Team", icon: "users", items: only([teamLead ? { href: "/mein-team", label: "Mein Team", icon: "users" } : null, rateCard ? { href: "/ratecard", label: "Ratecard", icon: "calculator" } : null]) },
+        { label: "Mein Timesheet", icon: "calendar", items: only([tsConsultant ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null]) },
+        { label: "Meine Kunden", icon: "building", items: only([L("kunden", "building"), L("runde", "refresh"), staffing ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null]) },
+        { label: "Meine Kompetenzen", icon: "user", items: [{ href: "/kompetenzen", label: "Kompetenzen", icon: "user" }] },
+        { label: "Vertrieb & Steuerung", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("ziele", "chart"), provisionAccess(actor).allowed ? { href: "/provision", label: "Provisionsrechner", icon: "calculator" } : null, cfg.FEATURE_WEEKLYS === "true" ? { href: "/weeklys", label: "Weeklys", icon: "calendar" } : null]) },
+        { label: "Wissen & Werkzeuge", icon: "book", items: only([cfg.FEATURE_VORGEHEN === "true" ? { href: "/vorgehen", label: "Vorgehensmuster", icon: "route" } : null, cfg.FEATURE_ARTEFAKTE === "true" ? { href: "/artefakte", label: "Artefakte", icon: "book" } : null, { href: "/hilfe", label: "Hilfe", icon: "help" }]) },
+      ] as NavSection[]).filter((s) => s.items.length > 0)
     : actor
     ? [
-        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, tsConsultant || tsBoard ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null]) },
+        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, tsConsultant || tsBoard ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null, ...teamInbox]) },
         { label: "Kunden", icon: "building", items: only([allowed.has("runde") ? { href: "/kunden", label: "Kundenliste", icon: "building" } : L("kunden", "building"), L("runde", "refresh"), L("bds", "users")]) },
         { label: "Pipeline", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("besetzung", "userplus"), allowed.has("besetzung") && canBrowseFreelancerPool(actor) ? { href: "/besetzung/freelancer", label: "Freelancer-Pool", icon: "users" } : null]) },
         { label: "Einsätze", icon: "briefcase", items: only([asgAllowed ? { href: "/assignments", label: "Einsätze", icon: "calendar" } : allowed.has("einsaetze") ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null, ...(intakeAllowed ? [{ href: "/auftragseingang", label: "Angebot & Bestellung", icon: "file", badge: intake.drafts }] : []), ...(asgAllowed ? [{ href: "/uebergaben", label: "Übergaben", icon: "swap" }] : []), ...(tsBoard ? [{ href: "/abrechnung", label: "Timesheets & Abrechnung", icon: "calculator" }] : [])]) },
@@ -115,7 +131,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="user-chip-text">
               <span className="user-chip-name">{actor.displayName}</span>
-              {hat || teamLead ? <span className="user-chip-role">{[teamLead && !actor.roles.has("CEO") ? "Teamleitung" : null, hat ? viewLabel[hat] : null].filter(Boolean).join(" · ")}{available.length > 1 ? ` +${available.length - 1}` : ""}</span> : null}
+              {hat || teamLead ? <span className="user-chip-role">{[teamLead && !actor.roles.has("CEO") ? "Teamleitung" : null, plainNav && tsConsultant && !teamLead ? "Im Einsatz" : null, hat ? viewLabel[hat] : null].filter(Boolean).join(" · ")}{available.length > 1 ? ` +${available.length - 1}` : ""}</span> : null}
             </span>
           </summary>
           <div className="nav-more-menu" style={{ minWidth: 260 }}>

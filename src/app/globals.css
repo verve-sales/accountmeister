@@ -847,3 +847,23 @@ details.row-action > summary:hover { text-decoration: underline; }
   table.list.skill.stackable tr[data-state="open"] td.col-state, table.list.skill.stackable tr[data-state="none"] td.col-state { display: none; }
   .target-cell { flex-wrap: wrap; }
 }
+
+/* e133: „Für dich fällig“ auf der Startseite */
+.due-card { border-left: 4px solid #e0b252; }
+.due-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .75rem; align-items: center; padding: .35rem 0; }
+.due-row + .due-row { border-top: 1px solid var(--border); }
+@media (max-width: 520px) { .due-row { grid-template-columns: minmax(0, 1fr) auto; } .due-row .btn { grid-column: 1 / -1; } }
+
+/* e133: Zähler der Kompetenzen als Filter; Gruppen mit Mini-Balken */
+a.summary-item { display: block; color: var(--text); text-decoration: none; transition: border-color .12s, box-shadow .12s, background .12s; }
+a.summary-item:hover { border-color: #b9c6e6; box-shadow: 0 4px 14px rgba(36, 83, 199, .08); text-decoration: none; }
+a.summary-item[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.skill-group > summary { display: flex; align-items: center; gap: .6rem; }
+.progress-mini { width: 7.5rem; height: .35rem; margin: 0 0 0 auto; flex-shrink: 0; }
+.skill-group > summary:hover { color: var(--text); }
+.skill-group[open] > summary { margin-bottom: .2rem; }
+
+/* e133: Datei-Auswahl als Ablagefläche (gleiches Feld, andere Gestalt) */
+main.page input[type="file"] { display: block; width: 100%; padding: 1rem 1.1rem; border: 1.5px dashed var(--border-strong); border-radius: 10px; background: var(--surface-2); color: var(--text-2); cursor: pointer; transition: border-color .12s, background .12s; }
+main.page input[type="file"]:hover, main.page input[type="file"]:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+main.page input[type="file"]::file-selector-button { border-style: solid; background: var(--surface); box-shadow: var(--shadow-sm); }

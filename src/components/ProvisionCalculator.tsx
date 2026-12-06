@@ -16,7 +16,7 @@ const emptyRow = (): Row => ({ id: nextId++, name: "", profile: FREELANCER, ek: 
 
 /** Provisionsrechner zum freien Ausfüllen – rechnet nur im Browser, speichert nichts. */
 /** e64: Legende in ihren echten Farben */
-const LEGEND_TONE: Record<string, React.CSSProperties> = { Rot: { background: "#fdeceb", color: "#b42318", borderColor: "#f5c2bd" }, Orange: { background: "#fff4e0", color: "#8a5300", borderColor: "#f3d7a2" }, "Grün": { background: "#e8f6ed", color: "#1f6b3a", borderColor: "#bfe0c8" }, Blau: { background: "#edf2fd", color: "#1b3f99", borderColor: "#c7d5f6" } };
+const LEGEND_TONE: Record<string, React.CSSProperties> = { Rot: { background: "#fdeceb", color: "#b42318", borderColor: "#f5c2bd" }, Orange: { background: "#fff4e0", color: "#8a5300", borderColor: "#f3d7a2" }, "Hellgrün": { background: "#f1faf4", color: "#2f7d4a", borderColor: "#cfe9d7" }, "Grün": { background: "#d9f0e1", color: "#17592f", borderColor: "#9fd0b1" }, Blau: { background: "#edf2fd", color: "#1b3f99", borderColor: "#c7d5f6" } };
 
 export function ProvisionCalculator({ isPrincipal, config, roles }: { isPrincipal: boolean; config: ProvisionConfig; roles: InternalRole[] }) {
   const PROVISION_CONFIG = config;

@@ -34,7 +34,11 @@ const STATE: Record<State, { label: string; cls: string }> = {
  * Bereich einer Person. Der Dienst prüft das Recht und protokolliert den Zugriff der Teamleitung oder Geschäftsführung;
  * diese Komponente zeigt nur, was er zurückgibt.
  */
-export async function PersonArea({ actor, userId }: { actor: Actor; userId: string }) {
+const FILTERS = { offen: ["open"], selbst: ["self"], teilweise: ["partial"], belegt: ["ok-practice", "ok-course"] } as const;
+export type SkillFilter = keyof typeof FILTERS;
+export const asSkillFilter = (v: string | undefined): SkillFilter | null => (v && v in FILTERS ? (v as SkillFilter) : null);
+
+export async function PersonArea({ actor, userId, filter = null, base }: { actor: Actor; userId: string; filter?: SkillFilter | null; base: string }) {
   await refreshPersonQuietly(actor, userId);
   const v = await personView(actor, userId);
   const self = v.relation === "SELF";
@@ -45,6 +49,13 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
   const n = (...s: State[]) => withTarget.filter((r) => s.includes(states.get(r.entryId)!)).length;
   const sum = { total: withTarget.length, practice: n("ok-practice"), course: n("ok-course"), partial: n("partial"), self: n("self"), open: n("open") };
   const pct = (x: number) => (sum.total ? `${(x / sum.total) * 100}%` : "0%");
+  const shown = filter ? v.rows.filter((r) => (FILTERS[filter] as readonly string[]).includes(states.get(r.entryId)!)) : v.rows;
+  const chip = (key: SkillFilter | null, value: number, label: string, dot: string | null) => (
+    <Link href={key ? `${base}?stand=${key}#kompetenzen` : `${base}#kompetenzen`} scroll={false} className="summary-item" aria-current={filter === key ? "true" : undefined} title={key ? `Nur diese ${value} Einträge zeigen` : "Alle Einträge zeigen"}>
+      <div className="summary-value">{value}</div>
+      <div className={dot ? "summary-label" : "summary-label summary-label-plain"} style={dot ? { ["--dot" as string]: dot } : undefined}>{label}</div>
+    </Link>
+  );
   const current = v.profiles.filter((p) => p.kind === "CURRENT");
   const target = v.profiles.filter((p) => p.kind === "TARGET");
 
@@ -125,7 +136,7 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
         </div>
       </div>
 
-      <section className="card">
+      <section className="card" id="kompetenzen">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h2 className="font-semibold">Kompetenzen</h2>
@@ -136,12 +147,12 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
 
         {sum.total > 0 && (
           <div style={{ margin: "1rem 0 1.1rem" }}>
-            <div className="summary" role="group" aria-label="Stand der Anforderungen">
-              <div className="summary-item"><div className="summary-value">{sum.total}</div><div className="summary-label summary-label-plain">Anforderungen aus den Profilen</div></div>
-              <div className="summary-item"><div className="summary-value">{sum.practice + sum.course}</div><div className="summary-label" style={{ ["--dot" as string]: "#2f8a4a" }}>belegt ({sum.practice} Praxis, {sum.course} Kurs)</div></div>
-              <div className="summary-item"><div className="summary-value">{sum.partial}</div><div className="summary-label" style={{ ["--dot" as string]: "#c98a1b" }}>teilweise belegt</div></div>
-              <div className="summary-item"><div className="summary-value">{sum.self}</div><div className="summary-label" style={{ ["--dot" as string]: "#2453c7" }}>nur selbst eingeschätzt</div></div>
-              <div className="summary-item"><div className="summary-value">{sum.open}</div><div className="summary-label" style={{ ["--dot" as string]: "#cfd4dc" }}>offen</div></div>
+            <div className="summary" role="group" aria-label="Stand der Anforderungen – zum Filtern anklicken">
+              {chip(null, sum.total, "Anforderungen aus den Profilen · alle zeigen", null)}
+              {chip("belegt", sum.practice + sum.course, `belegt (${sum.practice} Praxis, ${sum.course} Kurs)`, "#2f8a4a")}
+              {chip("teilweise", sum.partial, "teilweise belegt", "#c98a1b")}
+              {chip("selbst", sum.self, "nur selbst eingeschätzt", "#2453c7")}
+              {chip("offen", sum.open, "offen", "#cfd4dc")}
             </div>
             <div className="progress" role="img" aria-label={`${sum.practice + sum.course} von ${sum.total} Anforderungen belegt`}>
               <i style={{ width: pct(sum.practice + sum.course), background: "#2f8a4a" }} /><i style={{ width: pct(sum.partial), background: "#e0b252" }} /><i style={{ width: pct(sum.self), background: "#8fa9e8" }} />
@@ -149,19 +160,27 @@ export async function PersonArea({ actor, userId }: { actor: Actor; userId: stri
           </div>
         )}
 
-        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben. Sobald ein Profil zugeordnet ist, stehen hier die Anforderungen mit ihrem Stand.</p> : (
+        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben. Sobald ein Profil zugeordnet ist, stehen hier die Anforderungen mit ihrem Stand.</p> : shown.length === 0 ? <p className="empty">Kein Eintrag mit diesem Stand. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Alle zeigen</Link></p> : (
           <>
             <div className="legend" style={{ marginBottom: ".4rem" }}>
               <span><span className="origin" data-kind="CURRENT">A</span> Zielstufe aus dem aktuellen Profil</span>
               <span><span className="origin" data-kind="TARGET">Z</span> aus dem Zielprofil</span>
               <span>Stufen: 1 Kennen · 2 Anwenden · 3 Beherrschen · 4 Gestalten</span>
             </div>
-            {(AREAS as readonly Area[]).filter((a) => v.rows.some((r) => r.area === a)).map((a) => {
-              const rows = v.rows.filter((r) => r.area === a);
-              const done = rows.filter((r) => ["ok-practice", "ok-course"].includes(states.get(r.entryId)!)).length;
+            {filter && <p className="text-sm" style={{ margin: ".2rem 0 .5rem" }}>Gefiltert: <strong>{shown.length}</strong> von {v.rows.length} Einträgen. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Filter aufheben</Link></p>}
+            {(AREAS as readonly Area[]).filter((a) => shown.some((r) => r.area === a)).map((a) => {
+              const rows = shown.filter((r) => r.area === a);
+              const all = v.rows.filter((r) => r.area === a && r.target);
+              const cnt = (...st: State[]) => all.filter((r) => st.includes(states.get(r.entryId)!)).length;
+              const done = cnt("ok-practice", "ok-course");
+              const w = (x: number) => (all.length ? `${(x / all.length) * 100}%` : "0%");
               return (
-                <details key={a} className="skill-group" open>
-                  <summary>{AREA_LABEL[a]} <span className="count">{rows.length} {rows.length === 1 ? "Eintrag" : "Einträge"}{done ? ` · ${done} belegt` : ""}</span></summary>
+                <details key={a} className="skill-group" open={!!filter}>
+                  <summary>
+                    <span>{AREA_LABEL[a]}</span>
+                    <span className="count">{rows.length} {rows.length === 1 ? "Eintrag" : "Einträge"}{!filter && all.length ? ` · ${done} von ${all.length} belegt` : ""}</span>
+                    {!filter && all.length > 0 && <span className="progress progress-mini" aria-hidden="true"><i style={{ width: w(done), background: "#2f8a4a" }} /><i style={{ width: w(cnt("partial")), background: "#e0b252" }} /><i style={{ width: w(cnt("self")), background: "#8fa9e8" }} /></span>}
+                  </summary>
                   <div className="table-wrap"><table className="list skill text-sm">
                     <colgroup><col style={{ width: "26%" }} /><col style={{ width: "20%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /></colgroup>
                     <thead><tr><th>Eintrag</th><th>Ziel</th><th>Selbst</th><th>Kurs</th><th>Praxis</th><th>Stand</th></tr></thead>

@@ -98,11 +98,13 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
         </div>
         <div>
           <h2 className="font-semibold mb-2">Leistungskatalog</h2>
+          {t.services.filter((s) => s.isActive).length === 0 ? <p className="empty">Noch keine Anfragearten hinterlegt. Anfragen an das Team sind trotzdem möglich.</p> : (
           <ul className="text-sm space-y-1">
             {t.services.filter((s) => s.isActive).map((s) => (
               <li key={s.id}><strong>{s.name}</strong> <span className="muted">· {s.defaultWorkdays} Werktage{s.reviewRequired ? " · mit Prüfung" : ""}</span>{s.description ? <div className="muted text-xs">{s.description}</div> : null}</li>
             ))}
           </ul>
+          )}
         </div>
       </section>
 

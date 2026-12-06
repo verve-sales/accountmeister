@@ -132,7 +132,7 @@ export async function accountPicture(actor: Actor, accountId: string, opts: { si
     const roles = participations.filter((x) => x.personId === p.id).map((x) => `${decisionRoleLabel[x.role] ?? x.role} bei „${oppTitle.get(x.opportunityId) ?? "Chance"}“ (${epistemicLabel[x.epistemicStatus] ?? x.epistemicStatus})`);
     if (!fn && !roles.length) continue;
     add({ ...base, layer: "FAKT", topic: `Person ${p.displayName}`, source: "Person beim Kunden", href: null, who: null, at: iso(p.updatedAt),
-      text: `${p.displayName}${fn?.functionTitle ? `, ${fn.functionTitle}` : ""}${fn?.knownResponsibility ? ` – zuständig für ${clip(fn.knownResponsibility, 120)}` : ""}${roles.length ? `; im Buying Center: ${roles.join("; ")}` : ""}.` });
+      text: `${p.displayName}${fn?.functionTitle ? `, ${fn.functionTitle}` : ""}${fn?.knownResponsibility ? (/^Zuständigkeit\b/i.test(fn.knownResponsibility) ? ` – ${clip(fn.knownResponsibility, 120)}` : ` – zuständig für ${clip(fn.knownResponsibility, 120)}`) : ""}${roles.length ? `; im Buying Center: ${roles.join("; ")}` : ""}.` });
   }
   for (const o of opps.filter((x) => x.status !== "BEAUFTRAGT")) {
     const roles = participations.filter((x) => x.opportunityId === o.id);

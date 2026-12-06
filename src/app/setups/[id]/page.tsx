@@ -72,7 +72,7 @@ import {
 import { offerPathLabel, offerPathValues } from "@/modules/conversion/service";
 import { approachLabel, approachValues } from "@/modules/engagements/contacts";
 
-export default async function SetupPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fehler?: string; ok?: string; umbenennen?: string; reiter?: string }> }) {
+export default async function SetupPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fehler?: string; ok?: string; umbenennen?: string; reiter?: string; neu?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const actor = await getCurrentActor();
@@ -617,7 +617,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
           </ul>
         )}
         {d.canEdit && (
-          <details className="mt-4" open={d.signals.length === 0}>
+          <details className="mt-4" id="beobachtung" open={d.signals.length === 0 || sp.neu === "beobachtung"}>
             <summary>Beobachtung erfassen</summary>
             <form action={captureObservationAction} className="mt-2 grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="setupId" value={d.setup.id} />

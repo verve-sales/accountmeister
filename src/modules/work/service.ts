@@ -698,3 +698,11 @@ export async function ensureOverdueNotificationsSafe(actor: Actor) {
     console.error("Überfällig-Hinweise", e);
   }
 }
+
+/** e133: Teams, in denen die Person eingetragen ist – für den Menüpunkt „Eingang <Team>“ (dieselbe Seite wie bisher). */
+export async function myTeamLinks(actor: Actor): Promise<{ id: string; name: string }[]> {
+  const mine = await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.userId, actor.userId), columns: { teamId: true } });
+  if (!mine.length) return [];
+  const teams = await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), inArray(schema.teams.id, mine.map((m) => m.teamId))), columns: { id: true, name: true } });
+  return teams.sort((a, b) => a.name.localeCompare(b.name, "de"));
+}

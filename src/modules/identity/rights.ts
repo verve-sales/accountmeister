@@ -68,7 +68,7 @@ export async function rightsOf(viewer: Actor, userId: string) {
   add("Sales-Ops-Sicht", canUseSalesOps(a) ? "ja" : "keine", canUseSalesOps(a) ? "ja" : "nein", canUseSalesOps(a) ? (salesOps ? "Sales Operations" : ceo ? "Geschäftsführung" : "Verwaltung") : "–");
   add("Timesheets: Monatstafel und Abrechnung", backoffice ? "alle" : "keine", backoffice ? "ja" : "nein", backoffice ? "Mitglied im Team Backoffice" : "nur Team Backoffice");
   const own = engagements.filter((e) => e.internalUserId === userId).length;
-  add("Timesheets: eigene hochladen", own ? "eigene" : "keine", own ? `für ${own} eigene Einsätze` : "kein eigener Einsatz", own ? "als Person am Einsatz eingetragen" : "nicht als Person an einem Einsatz eingetragen");
+  add("Timesheets: eigene hochladen", own ? "eigene" : "keine", own ? (own === 1 ? "für 1 eigenen Einsatz" : `für ${own} eigene Einsätze`) : "kein eigener Einsatz", own ? "als Person am Einsatz eingetragen" : "nicht als Person an einem Einsatz eingetragen");
   const leads = teamRows.filter((t) => t.lead && t.key !== "SALES_OPS");
   add("Teamleitung", ceo ? "alle" : leads.length ? "eigene" : "keine", ceo ? "Fakten zu allen Teams" : leads.length ? `Fakten zu ${leads.map((t) => t.name).join(", ")}` : "nein", ceo ? "Geschäftsführung" : leads.length ? "Leitung im Team (aus Moco oder von Hand)" : "leitet kein Team");
   add("Ziele setzen", canSetTargets(a) ? "ja" : "keine", canSetTargets(a) ? "ja" : "nein", canSetTargets(a) ? "Geschäftsführung" : "–");

@@ -30,7 +30,7 @@ export const PROVISION_CONFIG = {
   tiers: [
     { key: "KEINE", label: "Keine Provision", from: 0, rate: 0, color: "Rot", principalOnly: false },
     { key: "BASIS", label: "Basis", from: 0.1, rate: 0.1, color: "Orange", principalOnly: false },
-    { key: "STANDARD", label: "Standard", from: 0.17, rate: 0.15, color: "Grün", principalOnly: false },
+    { key: "STANDARD", label: "Standard", from: 0.17, rate: 0.15, color: "Hellgrün", principalOnly: false },
     { key: "PREMIUM", label: "Premium", from: 0.2, rate: 0.2, color: "Grün", principalOnly: false },
     { key: "PRINCIPAL", label: "Principal", from: 0.45, rate: 0.43, color: "Blau", principalOnly: true },
   ],

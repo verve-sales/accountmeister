@@ -19,6 +19,15 @@ export default async function SkillProfilesPage({ searchParams }: { searchParams
   if (!actor) redirect("/anmelden");
   const lib = await listProfiles(actor);
   const catalog = lib.canManage ? await listCatalog(actor) : null;
+  // e133: Junior und Senior einer Rolle stehen zusammen – dieselben Profile, nur gruppiert
+  const byRole = new Map<string, ((typeof lib.rows)[number] & { grade: string })[]>();
+  for (const p of lib.rows) {
+    const cut = p.name.lastIndexOf(" – ");
+    const [role, grade] = cut > 0 ? [p.name.slice(0, cut), p.name.slice(cut + 3)] : [p.name, ""];
+    byRole.set(role, [...(byRole.get(role) ?? []), { ...p, grade }]);
+  }
+  const roles = [...byRole.entries()].sort((a, b) => a[0].localeCompare(b[0], "de"));
+  const anyOther = lib.rows.some((p) => !/ – (Junior|Senior)$/.test(p.name));
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Skillprofile</h1>
@@ -28,19 +37,21 @@ export default async function SkillProfilesPage({ searchParams }: { searchParams
       <section className="card">
         {lib.rows.length === 0 ? <p className="empty">{lib.all ? "Noch kein Profil angelegt." : "Dir ist noch kein Profil zugeordnet."}</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Nr.</th><th>Profil</th><th>Stand</th><th style={{ textAlign: "right" }}>Anforderungen</th>{lib.all && <th style={{ textAlign: "right" }}>Personen</th>}</tr></thead>
-            <tbody>{lib.rows.map((p) => {
-              const [role, grade] = p.name.includes(" – ") ? [p.name.slice(0, p.name.lastIndexOf(" – ")), p.name.slice(p.name.lastIndexOf(" – ") + 3)] : [p.name, ""];
-              return (
-                <tr key={p.id}>
-                  <td><span className="muted" style={{ fontVariantNumeric: "tabular-nums" }}>{p.code}</span></td>
-                  <td><Link href={`/kompetenzen/profile/${p.id}`} className="link"><strong>{role}</strong></Link>{grade && <span className={grade === "Senior" ? "status status-info" : "status"} style={{ marginLeft: 8 }}>{grade}</span>}</td>
-                  <td><span className={p.status === "VALID" ? "status status-ok" : p.status === "DRAFT" ? "status status-warn" : "status"}>{PROFILE_STATUS_LABEL[p.status]}</span> <span className="muted text-xs">Version {p.version}</span></td>
-                  <td style={{ textAlign: "right" }}>{p.requirements}</td>
-                  {lib.all && <td style={{ textAlign: "right" }}>{p.persons || <span className="muted">–</span>}</td>}
-                </tr>
-              );
-            })}</tbody>
+            <thead><tr><th>Rolle</th><th>Junior</th><th>Senior</th>{anyOther && <th>Ohne Ausprägung</th>}</tr></thead>
+            <tbody>{roles.map(([role, ps]) => (
+              <tr key={role}>
+                <td><strong>{role}</strong></td>
+                {(anyOther ? ["Junior", "Senior", ""] : ["Junior", "Senior"]).map((g) => (
+                  <td key={g || "x"}>{ps.filter((p) => (g ? p.grade === g : p.grade !== "Junior" && p.grade !== "Senior")).map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 flex-wrap">
+                      <Link href={`/kompetenzen/profile/${p.id}`} className="link" style={{ fontVariantNumeric: "tabular-nums" }}>{p.code}</Link>
+                      <span className={p.status === "VALID" ? "status status-ok" : p.status === "DRAFT" ? "status status-warn" : "status"}>{PROFILE_STATUS_LABEL[p.status]}</span>
+                      <span className="muted text-xs">Version {p.version} · {p.requirements} Anforderungen{lib.all ? ` · ${p.persons} ${p.persons === 1 ? "Person" : "Personen"}` : ""}</span>
+                    </div>
+                  ))}</td>
+                ))}
+              </tr>
+            ))}</tbody>
           </table></div>
         )}
       </section>

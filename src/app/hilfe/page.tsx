@@ -4,6 +4,23 @@ import { HELP_SECTIONS, searchHelp } from "@/modules/help/knowledge";
 import { describeMySettings } from "@/modules/help/service";
 
 /** Hilfe (Etappe 25): dieselben Abschnitte, aus denen der Assistent Bedienfragen beantwortet. */
+/** e133: Themengruppen – nur Reihenfolge und Zwischenüberschriften, alle Einträge bleiben. */
+const GROUPS: [string, string[]][] = [
+  ["Erste Schritte", ["grundidee", "start", "begriffe", "rollen", "hut", "anlegen", "assistent", "regeln", "einstellungen", "benachrichtigungen"]],
+  ["Kunden", ["accountseite", "kundenansicht", "kundenbild", "health", "personen", "personen-begriffe", "strategie", "fokus", "ruhend", "agenda", "kundenrunde", "kundenentwicklung", "weekly", "wochenfragen", "eingang", "eingang-ki", "mail-eingang", "sos"]],
+  ["Chancen und Besetzung", ["chance-status", "chance-seite", "besetzung", "ausschreibung", "freelancer-profil", "konvertierung", "vorgehen", "artefakte", "ziele", "provision"]],
+  ["Einsätze und Abrechnung", ["einsatz", "einsatz-korrigieren", "checkin", "verlaengerung-stufen", "straenge", "auftragseingang", "timesheets", "uebergaben", "moco"]],
+  ["Team und Zusammenarbeit", ["kompetenzen", "vorgaenge", "teams", "delegation", "kommentare", "meine-principals"]],
+  ["Steuerung und Betrieb", ["ceo", "sales-ops", "bereinigung", "coach"]],
+];
+function grouped<T extends { id: string }>(sections: T[]): [string, T[]][] {
+  const used = new Set<string>();
+  const out: [string, T[]][] = GROUPS.map(([label, ids]) => [label, ids.flatMap((id) => { const s = sections.find((x) => x.id === id); if (s) used.add(id); return s ? [s] : []; })]);
+  const rest = sections.filter((s) => !used.has(s.id));
+  if (rest.length) out.push(["Weiteres", rest]);
+  return out.filter(([, xs]) => xs.length > 0);
+}
+
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const params = await searchParams;
   const actor = await getCurrentActor();
@@ -36,22 +53,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
         {!q && (
           <nav aria-label="Inhalt" className="help-toc">
             <div className="nav-section-label">Inhalt ({HELP_SECTIONS.length})</div>
-            <ul>
-              {HELP_SECTIONS.map((s) => (
-                <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>
-              ))}
-            </ul>
+            {grouped(HELP_SECTIONS).map(([label, xs]) => (
+              <div key={label} style={{ marginBottom: ".6rem" }}>
+                <div className="eyebrow" style={{ padding: ".3rem .6rem 0", marginBottom: ".15rem" }}>{label}</div>
+                <ul>{xs.map((s) => <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>)}</ul>
+              </div>
+            ))}
           </nav>
         )}
         <div className="space-y-2" style={{ minWidth: 0 }}>
-          {sections.map((s) => (
-            <details key={s.id} id={s.id} className="card help-item" open={!!q}>
-              <summary>
-                <span className="font-semibold">{s.title}</span>
-              </summary>
-              <p className="muted text-sm mb-2 mt-1">Wo: {s.where}</p>
-              <div className="text-sm" style={{ whiteSpace: "pre-wrap" }}>{s.body}</div>
-            </details>
+          {(q ? ([["", sections]] as [string, typeof sections][]) : grouped(sections)).map(([label, xs]) => (
+            <div key={label || "treffer"} className="space-y-2">
+              {label && <h2 className="eyebrow" style={{ margin: "1rem 0 .1rem .2rem" }}>{label} · {xs.length}</h2>}
+              {xs.map((s) => (
+                <details key={s.id} id={s.id} className="card help-item" open={!!q}>
+                  <summary>
+                    <span className="font-semibold">{s.title}</span>
+                  </summary>
+                  <p className="muted text-sm mb-2 mt-1">Wo: {s.where}</p>
+                  <div className="text-sm" style={{ whiteSpace: "pre-wrap" }}>{s.body}</div>
+                </details>
+              ))}
+            </div>
           ))}
         </div>
       </div>

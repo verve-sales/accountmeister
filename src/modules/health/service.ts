@@ -334,7 +334,7 @@ export async function computeHealthFor(accounts: { id: string; name: string }[])
         questions.push({ key: "PEOPLE", text: "Mit wem beim Kunden sind wir im Austausch – Name, Funktion, wer von uns hält die Beziehung?", why: "Hängt alles an einer Person, ist die Position verwundbar." });
       } else {
         d.points = active.size === 0 ? 0 : active.size === 1 ? 6 : active.size <= 3 ? 12 : 16;
-        d.reasons.push(`${active.size} Kontakt(e) im aktiven Austausch.`);
+        d.reasons.push(`${active.size} ${active.size === 1 ? "Kontakt" : "Kontakte"} im aktiven Austausch.`);
         if (holders.size >= 2) {
           d.points += 4;
           d.reasons.push(`+4: ${holders.size} Beziehungshalter bei Verve (nicht nur eine Person).`);

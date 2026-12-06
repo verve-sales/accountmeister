@@ -18,6 +18,18 @@ export type HelpSection = {
 
 export const HELP_SECTIONS: HelpSection[] = [
   {
+    id: "kompetenzen",
+    title: "Kompetenzen – Skillprofile, Stand und Praxisbestätigung",
+    where: "Kompetenzen → Mein Bereich · Personen · Skillprofile · Katalog",
+    keywords: ["kompetenz", "kompetenzen", "skill", "skillprofil", "profil", "zielprofil", "stufe", "stufen", "selbsteinschaetzung", "kurs", "praxis", "praxisbestaetigung", "katalog", "academy", "entwicklungsziel", "junior", "senior"],
+    body: `Unter Kompetenzen hat jede Person ihren eigenen Bereich: zugeordnete Skillprofile (aktuell und Ziel), je Katalogeintrag die Zielstufe, die eigene Selbsteinschätzung, Kursbelege und die Praxisbestätigung sowie die vereinbarten Entwicklungsziele. Es gibt keinen Gesamtwert und keine Rangliste.
+Wer sieht was: Den Bereich sehen nur die Person selbst, ihre Teamleitung und die Geschäftsführung. Jeder Zugriff von Teamleitung oder Geschäftsführung wird festgehalten; die Person sieht unter „Wer hat diesen Bereich geöffnet“, wer es war.
+Stufen: 1 Kennen, 2 Anwenden, 3 Beherrschen, 4 Gestalten; Sprachen A1 bis C2. Die Zielstufe kommt aus den zugeordneten Profilen – bei mehreren Profilen gilt die höchste.
+Stand je Eintrag: „belegt“ heißt, ein Kurs oder die Praxis erreicht die Zielstufe; „teilweise belegt“ liegt darunter; „nur selbst eingeschätzt“ hat noch keinen Beleg; „offen“ hat noch keine Angabe. Die Zähler über der Tabelle filtern per Klick.
+Teamleitung: unter Personen die Person öffnen, Profile zuordnen, Entwicklungsziele festhalten und die Praxis direkt in der Zeile bestätigen – mit einem Satz zum Anlass. Die eigene Praxis kann niemand bestätigen.
+Skillprofile pflegt und gibt die Geschäftsführung frei; zuordnen lässt sich nur ein freigegebenes Profil. Selbsteinschätzung und Kursbelege kommen aus der Academy.`,
+  },
+  {
     id: "straenge",
     title: "Stränge und offene Punkte – woher Aufgaben zu Einsätzen kommen",
     where: "Einsatzakte → Kasten „Offen“ · Einsätze → Aufgaben · Operations → Stränge",
