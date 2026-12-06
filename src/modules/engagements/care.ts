@@ -578,7 +578,7 @@ export async function decideRenewal(actor: Actor, engagementId: string, raw: unk
   // Übergabe ans Backoffice (Etappe 51): nur die Änderung
   {
     const { handoverForChange } = await import("@/modules/conversion/handover");
-    await handoverForChange(actor, engagementId, "VERLAENGERT", `Verlängert bis ${current.proposedTo}. ${current.conditionsNote ?? "Konditionen unverändert"}.${orderReference ? ` Neue Bestellnummer: ${orderReference}.` : " Bestellnummer zur Verlängerung liegt noch nicht vor."}${mocoWritten ? " Das Projektende in Moco ist bereits gesetzt." : ""}${e.freelancerId ? ` Freelancer: ${i.contractFollowUp || "Nachtrag"} erzeugen (Einsatz › Vertrag erzeugen ist mit neuem Ende und Satz vorbelegt) und unterschrieben ablegen.` : ""}`);
+    await handoverForChange(actor, engagementId, "VERLAENGERT", `Verlängert bis ${current.proposedTo}. ${current.conditionsNote ?? "Konditionen unverändert"}.${orderReference ? ` Neue Bestellnummer: ${orderReference}.` : " Bestellnummer zur Verlängerung liegt noch nicht vor."}${mocoWritten ? " Das Projektende in Moco ist bereits gesetzt." : ""}${e.freelancerId ? ` Freelancer: ${i.contractFollowUp || "Nachtrag"} erzeugen (Einsatz › Vertrag erzeugen ist mit neuem Ende und Satz vorbelegt) und unterschrieben ablegen.` : ""}`, { mocoDone: mocoWritten });
   }
   // e48: Laufzeit und Bestellnummer an den Unterlagen in SharePoint nachführen
   try {

@@ -127,7 +127,7 @@ export async function StaffingBlock({ actor, opportunityId, back, users, default
       </div>
       <PositionList items={sum.items} empty="Noch keine Position an dieser Chance." showAccount={false} />
       {sum.filled > 0 && sum.open > 0 && <p className="text-xs muted mt-2">Teilbesetzung: {sum.filled} Platz/Plätze besetzt, {sum.open} weiter offen. Die Chance wird dadurch nicht automatisch „beauftragt“ – der Abschluss läuft wie bisher über <a href="#auftrag">Angebot und Auftrag</a>.</p>}
-      {sum.filled > 0 && sum.open === 0 && <p className="text-xs mt-2">Alle Positionen besetzt. Weiter im <a href="#konvertierung">Konvertierungsvorgang</a>: Angebot, Zusage, Bestellung.</p>}
+      {sum.filled > 0 && sum.open === 0 && <p className="text-xs mt-2">Alle Positionen besetzt. Weiter unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link>: Angebot oder Bestellung hochladen.</p>}
       {manage && !closed && (
         <>
           <details className="mt-3" open={sum.total === 0}>

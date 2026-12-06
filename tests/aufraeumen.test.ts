@@ -8,7 +8,9 @@ import { createAction, changeActionStatus } from "@/modules/actions/service";
 import { captureObservation, changeSignalStatus } from "@/modules/signals/service";
 import { createOpportunity, changeOpportunityStatus } from "@/modules/opportunities/service";
 import { changePositionStatus, createPosition, quickFill } from "@/modules/staffing/service";
-import { listConversions, startConversion, cancelConversion } from "@/modules/conversion/service";
+import { legacyIntake, listConversions, startConversion, cancelConversion } from "@/modules/conversion/service";
+
+legacyIntake.enabled = true; // e136: alter Weg stillgelegt, hier nur noch als Testaufbau
 import { discardIntakeCards, eingangFromText, moveIntakeCard } from "@/modules/eingang/service";
 import { moveToSetup } from "@/modules/move/service";
 import { FixtureSpClient, resetFixture, type SpClient } from "@/modules/sharepoint/client";

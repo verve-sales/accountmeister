@@ -160,21 +160,21 @@ In beiden Fällen: Anhänge werden nicht übernommen, Bewerbungen nicht ausgewer
   },
   {
     id: "konvertierung",
-    title: "Konvertierungsvorgang: von der Anfrage bis zur Beauftragung",
-    where: "Chance → „Konvertierungsvorgang“ · Sales-Ops-Sicht → laufende Vorgänge · Projekt → Angebotsweg",
-    keywords: ["konvertierung", "vorgang", "angebot", "angebotsnummer", "zusage", "bestellung", "bestellnummer", "beauftragung", "freelancer vertrag", "projekteinzelvertrag", "vorlage", "abbrechen", "angebotsweg", "vermittler"],
-    body: `Der Vorgang führt eine Chance in sechs Schritten: 1 Anfrage, 2 Klärung, 3 Besetzung, 4 Angebot, 5 Freelancer-Vertrag, 6 Beauftragung. Der Stand jedes Schritts ergibt sich aus Chance, Positionen und Unterlagen; es gibt keinen zweiten Status. Sucht eine Chance mehrere Personen, läuft je Position ein eigener Vorgang: Anfrage und Klärung gelten für alle, Besetzung, Angebot, Vertrag, Bestellung und Übergabe für die einzelne Person. Die Chance zeigt alle Vorgänge mit ihrem Schritt. Der Vorgang lässt sich jederzeit abbrechen und endet von selbst, wenn die Chance geschlossen wird.
-Angebot: Der Angebotsweg steht am Projekt. Das Angebot entsteht in Moco; die Moco-Angebotsnummer trägst du im Vorgang ein. Hat der Kunde eine eigene Vorlage, geht nur sie an den Kunden. Im Vermittlergeschäft gibt es kein Angebot, nur Konditionen per Mail. Nach der Abgabe hältst du die Zusage des Kunden fest (wer, wann, was). Ändert sich Person oder Satz, legst du eine neue Fassung an.
-Freelancer-Vertrag: Sobald der Kunde zugesagt hat, erzeugst du am Einsatz unter „Verträge und Bestellungen“ den Projekteinzelvertrag aus der Vorlage (Einzelperson oder Gesellschaft, je nach Freelancer-Profil). Er liegt als Entwurf am Einsatz, enthält keine Unterschrift und steht unter dem Vorbehalt, dass der Endkunde beauftragt. Mit „versendet“ geht der Vorgang weiter.
-Beauftragung: Mit der Bestellnummer geht die Übergabe ans Backoffice raus. Ist der Start mit Zusage per Mail vereinbart, geht eine vorläufige Übergabe raus und „Bestellung offen“ bleibt vermerkt, bis die Nummer nachgereicht ist. Freelancer bei einem Kunden mit Vermittler: Der Vorgang zeigt einen Prüfhinweis, den du mit Begründung bestätigst.`,
+    title: "Konvertierungsvorgang (stillgelegt)",
+    where: "Chance → „Konvertierungsvorgang (Verlauf)“",
+    keywords: ["konvertierung", "vorgang", "angebot", "angebotsnummer", "zusage", "bestellung", "bestellnummer", "beauftragung", "abbrechen", "angebotsweg", "schnellerfassung", "einsatz erfassen"],
+    body: `Der Konvertierungsvorgang an der Chance und die Schnellerfassung in der Sales-Ops-Sicht sind stillgelegt. Es gibt nur noch einen Weg vom Angebot zum Einsatz: „Angebot & Bestellung“. Dort lädst du Angebot oder Bestellung hoch; der Accountmeister legt Chance, Einsatz, Moco-Projekt und Ablage in einem Schritt an, damit beide Systeme denselben Stand haben.
+Vorhandene Vorgänge bleiben an der Chance als Verlauf lesbar. Der Projekteinzelvertrag für Freelancer entsteht weiter am Einsatz unter „Verträge und Bestellungen“.`,
   },
   {
-    id: "uebergaben",
-    title: "Übergaben ans Backoffice",
-    where: "Mehr → Übergaben (Backoffice, Sales Operations, Geschäftsführung) · Team „Backoffice“ unter Team",
-    keywords: ["uebergabe", "backoffice", "quittieren", "moco projekt", "projektnummer", "angebot umwandeln", "bestellnummer", "abrechnung"],
-    body: `Beauftragt, vorläufig beauftragt, Bestellung nachgereicht, verlängert, beendet: Jedes dieser Ereignisse erzeugt genau eine Übergabe mit allen Angaben für Moco (Kunde, Person, Rolle, Laufzeit, Bestellnummer, Moco-Angebot, Verkaufssatz, Rechnungsempfänger, bei Freelancern Einkaufssatz und Rechnungsdaten, Unterlagen). Die Benachrichtigung ist nur der Hinweis mit Link und enthält keine Konditionen.
-Das Backoffice wandelt in Moco das Angebot in ein Projekt um, trägt die Bestellnummer ein und quittiert die Übergabe mit dem Moco-Projekt (Auswahl aus dem Abgleich oder Projekt-ID). Damit steht die Projektnummer am Einsatz, und der Moco-Abgleich legt keinen zweiten Einsatz an. Nach zwei Tagen ohne Quittung kommt eine Erinnerung. Wer zum Backoffice gehört, legt die Verwaltung im Team „Backoffice“ fest.`,
+    id: "gleichlauf",
+    title: "Nicht im Gleichlauf: Accountmeister und Moco stimmen nicht überein",
+    where: "Einsätze → Nicht im Gleichlauf (Geschäftsführung, Sales Operations, Backoffice) · Kachel auf Start und in der Sales-Ops-Sicht",
+    keywords: ["gleichlauf", "synchron", "sync", "abweichung", "moco", "abgleich", "uebergabe", "backoffice", "quittieren", "alarm", "ueberfaellig", "projekt fehlt", "moco projekt", "hinweis", "kuemmern"],
+    body: `Accountmeister und Moco müssen denselben Stand haben. Die Liste „Nicht im Gleichlauf“ zeigt jede Abweichung an einer Stelle, mit Alter und zuständiger Person: Änderungen in Moco, die hier noch niemand übernommen oder verworfen hat; Unterschiede zwischen einer bestätigten Bestellung und dem Moco-Projekt (Laufzeit, Bestellnummer, Kunde); Projekte in Moco, die hier keinen Vorgang haben; laufende Einsätze ohne Moco-Projekt; und das Wenige, was jemand von Hand in Moco nachziehen muss.
+Behoben wird an der Quelle: „öffnen“ führt dorthin. Stimmt es wieder, verschwindet die Zeile von selbst. Der Abgleich läuft täglich und auf „Jetzt prüfen“; er schreibt nie nach Moco.
+Alarm: Bleibt eine Abweichung zwei Arbeitstage liegen, bekommt Sales Operations eine Benachrichtigung; nach fünf Arbeitstagen die Geschäftsführung.
+Von Hand nachziehen (früher „Übergaben ans Backoffice“): Eine solche Aufgabe entsteht nur noch, wenn der Accountmeister etwas nicht selbst nach Moco schreiben konnte oder ein Freelancer-Vertrag betroffen ist, zum Beispiel bei geänderten Konditionen. Sie schließt sich selbst, sobald der Abgleich sieht, dass Moco stimmt; sonst quittiert das Backoffice sie mit dem Moco-Projekt. Die Benachrichtigung dazu enthält keine Konditionen. Wer zum Backoffice gehört, legt die Verwaltung im Team „Backoffice“ fest.`,
   },
   {
     id: "freelancer-profil",

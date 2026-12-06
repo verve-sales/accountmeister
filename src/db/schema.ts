@@ -3208,3 +3208,33 @@ export const skillOutbox = pgTable(
   },
   (t) => [uniqueIndex("skill_outbox_uq").on(t.userId, t.kind), check("skill_outbox_kind_ck", sql`${t.kind} in ('TARGETS','CONFIRMATIONS')`)],
 );
+
+/**
+ * e136: Abweichungen zwischen Accountmeister und Moco bzw. SharePoint – eine Liste „Nicht im Gleichlauf“. Jede Zeile
+ * spiegelt eine Quelle (Moco-Hinweis, Abgleich aus „Angebot & Bestellung“, Übergabe von Hand, Einsatz ohne Moco-Projekt);
+ * die Tabelle hält nur fest, seit wann die Abweichung besteht und wer schon alarmiert wurde. Behoben wird an der Quelle.
+ */
+export const syncDeviations = pgTable(
+  "sync_deviations",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    key: text("key").notNull(),
+    source: text("source").notNull(), // MOCO_HINWEIS | ABGLEICH | UEBERGABE | EINSATZ_OHNE_PROJEKT
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    detail: text("detail").notNull().default(""),
+    href: text("href").notNull(),
+    external: text("external"),
+    ownerUserId: text("owner_user_id").references(() => users.id, { onDelete: "set null" }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    alertedOpsAt: timestamp("alerted_ops_at", { withTimezone: true }),
+    alertedCeoAt: timestamp("alerted_ceo_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("sync_deviations_key_uq").on(t.workspaceId, t.key),
+    index("sync_deviations_open_idx").on(t.workspaceId, t.resolvedAt),
+    check("sync_deviations_source_ck", sql`${t.source} in ('MOCO_HINWEIS','ABGLEICH','UEBERGABE','EINSATZ_OHNE_PROJEKT')`),
+  ],
+);

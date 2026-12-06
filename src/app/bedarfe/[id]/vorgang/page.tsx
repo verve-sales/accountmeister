@@ -10,7 +10,7 @@ import { Feedback } from "@/components/Feedback";
 import { filesFor } from "@/modules/sharepoint/service";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate, fmtDateTime, pl } from "@/lib/labels";
-import { conversionStepAction, startConversionAction } from "@/app/actions";
+import { conversionStepAction } from "@/app/actions";
 
 export const metadata = { title: "Konvertierungsvorgang" };
 
@@ -53,8 +53,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         <h1 className="text-2xl font-semibold">Konvertierungsvorgang</h1>
         <Feedback params={sp} />
         <section className="card space-y-2">
-          <p className="text-sm">Der Vorgang führt die Chance in sechs Schritten bis zur Beauftragung: Anfrage, Klärung, Besetzung, Angebot, Freelancer-Vertrag, Beauftragung mit Übergabe ans Backoffice. Sucht die Chance mehrere Personen, läuft je Position ein eigener Vorgang.</p>
-          <form action={startConversionAction.bind(null, id)}><PendingButton busy="Starte …">Vorgang starten</PendingButton></form>
+          <p className="text-sm">Der Konvertierungsvorgang ist stillgelegt. Angebot oder Bestellung bitte unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> hochladen – von dort entstehen Einsatz und Moco-Projekt.</p>
         </section>
       </div>
     );
@@ -96,7 +95,6 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
       {c.status === "ABGEBROCHEN" && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span style={{ color: AMBER }}>Abgebrochen{c.endedReason ? `: ${c.endedReason}` : ""}. Alle Angaben und Unterlagen bleiben einsehbar.</span>
-          {v.position && v.position.status !== "ABGEBROCHEN" && !["BEENDET", "ZURUECKGESTELLT"].includes(v.opportunity.status) && <form action={startConversionAction.bind(null, id, v.position.id)}><PendingButton busy="Starte …" className="btn btn-small">Für diese Position neu starten</PendingButton></form>}
         </div>
       )}
 

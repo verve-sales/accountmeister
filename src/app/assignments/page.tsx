@@ -49,7 +49,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
     { v: k.renewals, l: "Verlängerungen in Arbeit", href: "#aufgaben" },
     { v: k.ordersOpen, l: "Bestellnummer fehlt", href: "#aufgaben", warn: k.ordersOpen > 0 },
     { v: k.contractsOpen, l: "Freelancer-Vertrag offen", href: "#aufgaben", warn: k.contractsOpen > 0 },
-    { v: k.handovers, l: "Übergaben offen", href: "/uebergaben", warn: k.handovers > 0 },
+    { v: k.handovers, l: "von Hand in Moco nachzuziehen", href: "/gleichlauf", warn: k.handovers > 0 },
     { v: k.checkinsOverdue, l: "Check-ins überfällig", href: "/assignments/checkins", warn: k.checkinsOverdue > 0 },
   ];
   return (

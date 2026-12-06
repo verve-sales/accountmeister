@@ -9,6 +9,9 @@ import { loadRenewalContacts, setEngagementContacts, setSetupContacts } from "@/
 import { cleanInternalAccount, cleanupReport, closeOverdueEngagements, mergeEngagements, mergeSetups } from "@/modules/cleanup/service";
 import { mergePersons } from "@/modules/people/service";
 import { captureAssignment, salesOpsOverview } from "@/modules/salesops/service";
+import { legacyIntake } from "@/modules/conversion/service";
+
+legacyIntake.enabled = true; // e136: Schnellerfassung stillgelegt, hier nur noch als Testaufbau
 import { decideCard, getThreadView, sendMessage } from "@/modules/assistant/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { ForbiddenError } from "@/lib/errors";

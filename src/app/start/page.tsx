@@ -364,7 +364,7 @@ async function BackofficeArea({ actor }: { actor: Actor }) {
         <Link href="/abrechnung?filter=pruefen" className="chip"><strong>{b.counts.toConfirm + b.counts.clarify}</strong> zu bestätigen</Link>
         <Link href="/abrechnung?filter=abrechnen" className="chip"><strong>{b.counts.billable}</strong> abzurechnen</Link>
         <span className="chip"><strong>{b.counts.billed}</strong> erledigt</span>
-        <Link href="/uebergaben" className="chip">Übergaben</Link>
+        <Link href="/gleichlauf" className="chip">Nicht im Gleichlauf</Link>
       </div>
     </section>
   );
@@ -911,7 +911,7 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
       <KpiTile value={k.ohneAnsprechpartner} label="ohne Verlängerungs-Ansprechpartner" href="/einsaetze?f=ohne_ansprechpartner" tone={t(k.ohneAnsprechpartner)} />
       <KpiTile value={k.unterlagenOffen} label="Unterlagen offen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
       <KpiTile value={k.endeUeberschritten} label="Ende überschritten" href="/einsaetze?f=ende_ueberschritten" tone={t(k.endeUeberschritten)} />
-      <KpiTile value={k.uebergabenOffen} label="Übergaben ans Backoffice offen" href="/uebergaben" tone={t(k.uebergabenOffen)} />
+      <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
       <KpiTile value={k.laufend} label="laufende Einsätze" href="/einsaetze" />
     </KpiRow>
   );

@@ -75,6 +75,14 @@ async function requireEditable(actor: Actor, conversionId: string) {
   return { c, ...a };
 }
 
+/**
+ * e136: Der Konvertierungsvorgang ist stillgelegt – der Weg vom Angebot zum Einsatz und nach Moco läuft über
+ * „Angebot & Bestellung“. Es entstehen keine neuen Vorgänge mehr; vorhandene bleiben als Verlauf lesbar. Der Schalter
+ * ist nur für die Tests des alten Wegs da, bis der Code entfernt wird.
+ */
+export const legacyIntake = { enabled: false };
+export const LEGACY_INTAKE_NOTE = "Der Konvertierungsvorgang ist stillgelegt. Angebot oder Bestellung bitte unter „Angebot & Bestellung“ hochladen – von dort entstehen Einsatz und Moco-Projekt.";
+
 type OppRow = typeof schema.opportunities.$inferSelect;
 const RUNNING = ["LAUFEND", "RUHEND"];
 const IN_USE = ["LAUFEND", "RUHEND", "ABGESCHLOSSEN"];
@@ -107,7 +115,7 @@ async function ensureConversions(opp: OppRow): Promise<ConversionRow[]> {
       await db.update(schema.conversions).set({ positionId: free.shift()!.id, updatedAt: new Date() }).where(eq(schema.conversions.id, open.id));
       changed = true;
     }
-    if (free.length && !["BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) {
+    if (legacyIntake.enabled && free.length && !["BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) {
       const t = open ?? inUse[inUse.length - 1]!;
       await db
         .insert(schema.conversions)
@@ -125,6 +133,7 @@ async function ensureConversions(opp: OppRow): Promise<ConversionRow[]> {
  * Mit positionId wird nur der Vorgang dieser Position (wieder) gestartet, z. B. nach einem Abbruch.
  */
 export async function startConversion(actor: Actor, opportunityId: string, positionId?: string) {
+  if (!legacyIntake.enabled) throw new TransitionError(LEGACY_INTAKE_NOTE);
   const { opp, canEdit } = await access(actor, opportunityId);
   if (!canEdit) throw new ForbiddenError("Den Vorgang startet BD, Principal, Sales Operations oder Geschäftsführung.");
   if (["BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) throw new TransitionError("Für eine beendete oder zurückgestellte Chance wird kein Vorgang gestartet.");

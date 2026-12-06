@@ -540,6 +540,13 @@
       "when": 1796478684819,
       "tag": "0076_kompetenzen_regeln",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796550202304,
+      "tag": "0077_gleichlauf",
+      "breakpoints": true
     }
   ]
 }

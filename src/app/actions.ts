@@ -3189,3 +3189,11 @@ export async function skillsFillAnchorsAction() {
     throw new PendingInfo(`Vorschläge in ${r.gefuellt} ${r.gefuellt === 1 ? "Eintrag" : "Einträge"} übernommen.${r.vorhanden ? ` ${r.vorhanden} hatten schon eigene Stufenanker und bleiben unverändert.` : ""} Du kannst jeden Text am Eintrag bearbeiten.`);
   }, "");
 }
+
+export async function driftCheckNowAction() {
+  return run("/gleichlauf", async (actor) => {
+    const { checkDriftNow } = await import("@/modules/gleichlauf/service");
+    const r = await checkDriftNow(actor);
+    throw new PendingInfo(`Geprüft: ${r.offen} ${r.offen === 1 ? "Abweichung" : "Abweichungen"} offen${r.behoben ? `, ${r.behoben} behoben` : ""}${r.uebergabenGeschlossen ? `, ${r.uebergabenGeschlossen} ${r.uebergabenGeschlossen === 1 ? "Übergabe hat" : "Übergaben haben"} sich geschlossen` : ""}.${r.fehler ? ` Nicht alles erreichbar: ${r.fehler}` : ""}`);
+  }, "");
+}

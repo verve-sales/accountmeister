@@ -87,7 +87,6 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
         <EinsatzViews active="liste" asg={!!asg} />
         {!asg && <Segmented label="Ansicht der Einsätze" items={[{ href: `/einsaetze?f=${filter}${qs}`, label: "Liste", active: !asTimeline }, { href: `/einsaetze?f=${filter}${qs}&ansicht=zeitleiste`, label: "Zeitleiste", active: asTimeline }]} />}
         <span className="flex gap-3 ml-auto text-sm">
-          {asg && <Link href="/vertragsbuero#erfassen">Von Hand erfassen</Link>}
           {/* e132: der Knopf führte ohne das Recht auf eine Seite „nicht gefunden“ */}
           {mayIntake && <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>}
         </span>

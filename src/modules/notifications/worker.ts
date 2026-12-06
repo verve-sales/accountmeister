@@ -79,11 +79,6 @@ export function startNotificationWorker(): void {
           const { expireIntermediaryRequests } = await import("@/modules/assignments/service");
           return { beendet: await expireIntermediaryRequests() };
         });
-        // Übergaben ans Backoffice (Etappe 51): nach zwei Tagen ohne Quittung erinnern
-        await runJob("uebergaben-erinnerung", async () => {
-          const { remindOpenHandovers } = await import("@/modules/conversion/handover");
-          return { erinnert: await remindOpenHandovers() };
-        });
         // e75: Tagesstand der Kennzahlen für Trends
         await runJob("kennzahlen-stand", async () => ({ staende: await (await import("@/modules/overview/trend")).snapshotAll() }));
         // e74: täglicher Abgleich Auftragseingang ↔ Moco und SharePoint (einmal am Tag ab 6 Uhr; schreibt nie zurück)
@@ -103,6 +98,9 @@ export function startNotificationWorker(): void {
             return runDailyMocoSync();
           });
         }
+        // e136: „Nicht im Gleichlauf“ – nach beiden Abgleichen: Übergaben schließen, bei denen Moco stimmt, Liste
+        // abgleichen und alarmieren (nach zwei Arbeitstagen Sales Operations, nach fünf die Geschäftsführung)
+        if (!(await ranToday("gleichlauf", date))) await runJob("gleichlauf", async () => (await import("@/modules/gleichlauf/service")).runDriftDaily());
       }
       // Mail-Eingang (Etappe 49): Weiterleitungen an das Accountmeister-Postfach, alle zwei Minuten
       if (cfg.MAIL_INBOX_MODE === "graph" && cfg.MAIL_INBOX && new Date().getMinutes() % 2 === 0) {

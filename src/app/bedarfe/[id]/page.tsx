@@ -33,11 +33,10 @@ import { groupByFamily } from "@/modules/roles/catalog";
 import { decisionRoleLabel, engagementStatusLabel, epistemicLabel, fmtDate, fmtDateTime, offerStatusLabel, opportunityStatusLabel, orderStatusLabel, requirementStatusLabel, sourceTypeLabel } from "@/lib/labels";
 import { linkedinSearchUrl } from "@/lib/linkedin";
 import { DeleteBlock } from "@/components/DeleteBlock";
-import { PendingButton } from "@/components/PendingButton";
 import { listConversions } from "@/modules/conversion/service";
 import {
   addParticipationAction, addStartRequirementAction, cancelOrderAction, changeOfferStatusAction, changeOpportunityStatusAction, confirmOpportunityAction, confirmOrderAction, createOfferAction,
-  createOrderAction, markReadyAction, markStartedAction, orderEvidenceIncompleteAction, presentOfferAction, reassignOpportunityOwnerAction, removeParticipationAction, saveBuyingCenterAdviceAction, saveMeddpiccAction, saveOpportunityAdviceAction, setRequirementStatusAction, updateOpportunityAction, linkChanceInitiativeAction, startConversionAction, removePositionAction,
+  createOrderAction, markReadyAction, markStartedAction, orderEvidenceIncompleteAction, presentOfferAction, reassignOpportunityOwnerAction, removeParticipationAction, saveBuyingCenterAdviceAction, saveMeddpiccAction, saveOpportunityAdviceAction, setRequirementStatusAction, updateOpportunityAction, linkChanceInitiativeAction, removePositionAction,
 } from "../../actions";
 
 /** Reifegradkette dieser Chance – Orientierung, keine Pflichtschleuse (Angebot/Auftrag/Einsatz haben eigene Zustände). */
@@ -521,16 +520,14 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       </TabPanel>
       <TabPanel tab="besetzung" initial={initialTab}>
       {/* Chance */}
-      {staffingOn && (
+      {/* e136: stillgelegt – nur noch der Verlauf vorhandener Vorgänge; Neues läuft über „Angebot & Bestellung“ */}
+      {staffingOn && convs.length > 0 && (
         <section className="card" id="konvertierung" style={{ borderLeft: "4px solid #1f4e79" }}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm" style={{ maxWidth: "46rem" }}>
-              <h2 className="font-semibold">Konvertierungsvorgang{convs.length > 1 ? ` – je Position einer (${convs.length})` : ""}</h2>
-              {convs.length === 0 && <p className="mt-1 muted">Führt in sechs Schritten bis zur Beauftragung: Anfrage, Klärung, Besetzung, Angebot, Freelancer-Vertrag, Übergabe ans Backoffice. Sucht die Chance mehrere Personen, läuft je Position ein eigener Vorgang. Bereits Erledigtes wird übernommen.</p>}
+              <h2 className="font-semibold">Konvertierungsvorgang (Verlauf)</h2>
+              <p className="mt-1 muted">Stillgelegt – hier steht nur noch der Verlauf. Angebot oder Bestellung bitte unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> hochladen.</p>
             </div>
-            {convs.length === 0 && (canEdit || actor.roles.has("CEO") || actor.roles.has("SALES_OPS")) && !closed && opp.status !== "ZURUECKGESTELLT" ? (
-              <form action={startConversionAction.bind(null, opp.id, undefined)}><PendingButton busy="Starte …" className={opp.status === "BEAUFTRAGT" ? "btn btn-secondary" : "btn"}>Konvertierungsvorgang starten</PendingButton></form>
-            ) : null}
           </div>
           {convs.length > 0 && (
             <div className="table-wrap"><table className="list text-sm mt-2">

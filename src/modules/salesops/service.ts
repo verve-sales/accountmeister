@@ -2,7 +2,7 @@ import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
-import { ForbiddenError, ValidationError } from "@/lib/errors";
+import { ForbiddenError, TransitionError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { todayIso, plusDaysIso } from "@/modules/work/calendar";
@@ -23,14 +23,9 @@ export function canUseSalesOps(actor: Actor): boolean {
 
 export async function salesOpsOverview(actor: Actor) {
   if (!canUseSalesOps(actor)) throw new ForbiddenError("Die Sales-Ops-Sicht nutzen Sales Operations und Geschäftsführung.");
-  const [{ items: running, counts }, cards, hints] = await Promise.all([
-    listEngagements(actor, "laufend"),
-    listRenewalCards(actor),
-    db.query.mocoHints.findMany({ where: and(eq(schema.mocoHints.workspaceId, actor.workspaceId), eq(schema.mocoHints.status, "OFFEN")), columns: { id: true } }),
-  ]);
-  const { openHandoverCount } = await import("@/modules/conversion/handover");
-  const { listRunningConversions } = await import("@/modules/conversion/service");
-  const [uebergabenOffen, vorgaenge] = await Promise.all([openHandoverCount(actor), listRunningConversions(actor)]);
+  const [{ items: running, counts }, cards] = await Promise.all([listEngagements(actor, "laufend"), listRenewalCards(actor)]);
+  // e136: Moco-Hinweise, Abgleich und Übergaben stehen in einer Liste „Nicht im Gleichlauf“
+  const gleichlauf = await (await import("@/modules/gleichlauf/service")).driftCounts(actor);
   const t = todayIso();
   const horizon = plusDaysIso(t, EXPIRY_WINDOW_DAYS);
   const ending = running.filter((e) => e.endDate && e.endDate <= horizon).sort((a, b) => (a.endDate ?? "").localeCompare(b.endDate ?? ""));
@@ -43,12 +38,10 @@ export async function salesOpsOverview(actor: Actor) {
       ohneAnsprechpartner: counts.ohne_ansprechpartner,
       unterlagenOffen: counts.vertrag_offen,
       endeUeberschritten: counts.ende_ueberschritten,
-      mocoHinweise: hints.length,
       laufend: counts.laufend,
-      uebergabenOffen,
-      vorgaenge: vorgaenge.length,
+      nichtImGleichlauf: gleichlauf.offen,
+      gleichlaufUeberfaellig: gleichlauf.ueberfaellig,
     },
-    vorgaenge,
     ending,
     renewalCards: toStart,
   };
@@ -99,6 +92,9 @@ export const captureInput = z.object({
  * Startet der Einsatz heute oder früher, steht er direkt auf aktiv. BD ist der Projekt-BD (sonst der zuständige BD).
  */
 export async function captureAssignment(actor: Actor, raw: unknown) {
+  // e136: stillgelegt – ein Einsatz entsteht über „Angebot & Bestellung“, damit Moco im selben Schritt mitgeführt wird
+  const { legacyIntake } = await import("@/modules/conversion/service");
+  if (!legacyIntake.enabled) throw new TransitionError("Die Schnellerfassung ist stillgelegt. Neue Einsätze entstehen über „Angebot & Bestellung“ – dort wird Moco im selben Schritt angelegt.");
   if (!canUseSalesOps(actor)) throw new ForbiddenError("Einsätze erfassen hier Sales Operations und Geschäftsführung.");
   const p = captureInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues.map((i) => i.message).join("; "));

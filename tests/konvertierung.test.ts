@@ -10,10 +10,13 @@ import { setContractDocumentStatus } from "@/modules/engagements/service";
 import { renderContract, type ContractData } from "@/modules/conversion/contract";
 import { contractDefaults, generateFreelancerContract } from "@/modules/conversion/contractService";
 import { ensureBackofficeTeam, getFreelancerProfile, saveFreelancerProfile } from "@/modules/conversion/profile";
-import { cancelConversion, getConversion, listConversions, listRunningConversions, markClarified, recordCommit, recordOrder, saveOffer, startConversion } from "@/modules/conversion/service";
+import { cancelConversion, getConversion, legacyIntake, listConversions, listRunningConversions, markClarified, recordCommit, recordOrder, saveOffer, startConversion } from "@/modules/conversion/service";
 import { acknowledgeHandover, getHandover, listHandovers, remindOpenHandovers } from "@/modules/conversion/handover";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { actorFor, ensureSeed } from "./helpers";
+
+// e136: der Konvertierungsvorgang ist stillgelegt; diese Tests halten den alten Weg lesbar, bis der Code entfernt wird
+legacyIntake.enabled = true;
 
 function env() {
   process.env.FEATURE_BESETZUNG = "true";

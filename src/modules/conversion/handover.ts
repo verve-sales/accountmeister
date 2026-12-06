@@ -277,13 +277,16 @@ export async function remindOpenHandovers(now = new Date()): Promise<number> {
 }
 
 /**
- * Übergabe für Verlängerung, Konditionsänderung oder Ende (e48: immer, auch ohne Moco-Projekt).
+ * Übergabe für Verlängerung, Konditionsänderung oder Ende (e48: auch ohne Moco-Projekt; e136: nur, wenn von Hand etwas zu tun bleibt).
  * Fehler hier dürfen die auslösende Entscheidung nicht verhindern.
  */
-export async function handoverForChange(actor: Actor, engagementId: string, kind: "VERLAENGERT" | "KONDITIONEN" | "BEENDET", hinweis: string): Promise<HandoverRow | null> {
+export async function handoverForChange(actor: Actor, engagementId: string, kind: "VERLAENGERT" | "KONDITIONEN" | "BEENDET", hinweis: string, opts: { mocoDone?: boolean } = {}): Promise<HandoverRow | null> {
   try {
-    const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, engagementId), columns: { mocoProjectId: true, status: true } });
+    const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, engagementId), columns: { mocoProjectId: true, status: true, freelancerId: true } });
     if (!e) return null;
+    // e136: nur noch als Ausnahme – hat der Accountmeister die Änderung selbst nach Moco geschrieben und hängt kein
+    // Freelancer-Vertrag daran, bleibt für das Backoffice nichts von Hand zu tun
+    if (opts.mocoDone && !e.freelancerId) return null;
     // e48: auch ohne Moco-Projekt – dann ordnet das Backoffice das Projekt beim Quittieren zu
     const prior = await db.query.backofficeHandovers.findFirst({ where: eq(schema.backofficeHandovers.engagementId, engagementId), columns: { id: true } });
     return await createHandover(actor, engagementId, kind, { hinweis: !e.mocoProjectId && !prior ? `${hinweis ? `${hinweis} · ` : ""}Am Einsatz hängt noch kein Moco-Projekt – bitte zuordnen.` : hinweis });

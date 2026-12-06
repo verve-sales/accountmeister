@@ -250,6 +250,7 @@ export async function changeEngagementStatus(actor: Actor, id: string, raw: unkn
       // e48: Projektende in Moco setzen und „gültig bis“ an den Unterlagen in SharePoint nachführen
       const endDate = patch.actualEnd ?? todayIso();
       let mocoNote = "";
+      let mocoDone = false;
       if (e.mocoProjectId) {
         try {
           const { mocoEnabled, getMocoClient } = await import("@/modules/moco/client");
@@ -257,6 +258,7 @@ export async function changeEngagementStatus(actor: Actor, id: string, raw: unkn
             await getMocoClient().updateProjectFinishDate(e.mocoProjectId, endDate);
             await recordAudit(db, actor, "engagement.moco_finish_date", "ENGAGEMENT", e.id, { mocoProjectId: e.mocoProjectId, finishDate: endDate, anlass: "Einsatzende" });
             mocoNote = " Das Projektende in Moco ist bereits gesetzt.";
+            mocoDone = true;
           }
         } catch (err) {
           mocoNote = ` Projektende in Moco bitte von Hand setzen (${(err as Error).message.slice(0, 80)}).`;
@@ -268,7 +270,7 @@ export async function changeEngagementStatus(actor: Actor, id: string, raw: unkn
       } catch (err) {
         console.error("SharePoint nach Einsatzende", (err as Error).message);
       }
-      await handoverForChange(actor, e.id, "BEENDET", `${i.status === "ENDET" ? `Endet zum ${patch.actualEnd ?? "?"}` : "Abgebrochen"}${i.reason ? ` – ${i.reason}` : ""}.${mocoNote}${e.freelancerId ? " Freelancer-Vertrag läuft damit aus – ggf. Kündigung/Beendigung schriftlich bestätigen." : ""}`);
+      await handoverForChange(actor, e.id, "BEENDET", `${i.status === "ENDET" ? `Endet zum ${patch.actualEnd ?? "?"}` : "Abgebrochen"}${i.reason ? ` – ${i.reason}` : ""}.${mocoNote}${e.freelancerId ? " Freelancer-Vertrag läuft damit aus – ggf. Kündigung/Beendigung schriftlich bestätigen." : ""}`, { mocoDone });
     }
     return u;
   });
