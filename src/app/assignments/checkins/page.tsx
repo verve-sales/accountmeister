@@ -43,7 +43,7 @@ export default async function AsgCheckinsPage({ searchParams }: { searchParams: 
       <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold">Einsätze</h1><EinsatzViews active="checkins" asg /></div>
       <Feedback params={params} />
       <section className="card">
-        <h2 className="font-semibold">Offene Check-ins ({lines.length} {lines.length === 1 ? "Einsatz" : "Einsätze"}{lines.some((l) => l.overdue) ? ` · ${lines.filter((l) => l.overdue).length} überfällig` : ""})</h2>
+        <h2 className="font-semibold">Offene Check-ins ({lines.length} {lines.length === 1 ? "Einsatz" : "Einsätze"}{lines.some((l) => l.overdue) ? ` · überfällig: ${lines.filter((l) => l.freelancer?.overdue).length} beim Freelancer, ${lines.filter((l) => l.kunde?.overdue).length} beim Kunden` : ""})</h2>
         {lines.length === 0 ? <p className="empty">Nichts offen – alle Check-ins sind geführt.</p> : (
           <div className="table-wrap"><table className="list text-sm mt-1">
             <thead><tr><th>Person · Kunde</th><th>Mit dem Freelancer bzw. der Beraterin</th><th>Mit dem Kunden <span className="muted" style={{ textTransform: "none", fontWeight: 400 }}>(führt der BD)</span></th></tr></thead>

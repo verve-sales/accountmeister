@@ -31,7 +31,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
       <Feedback params={sp} />
 
       <section className="card">
-        {card.levels.length === 0 ? <EmptyState title="Noch keine Ratecard hinterlegt" steps={card.editable ? ["Die Ratecard in Excel öffnen und die Tabelle kopieren.", "Unten unter „Ratecard aus Excel übernehmen“ einfügen und prüfen.", "Danach je Person das Level setzen – hier oder unter „Mein Team“."] : undefined}>Die Ratecard ordnet jeder Person ein Level mit Tagessatz zu; Teamleitungen sehen sie für ihr eigenes Team.{card.editable ? "" : " Die Geschäftsführung hinterlegt sie."}</EmptyState> : (
+        {card.levels.length === 0 ? <EmptyState title="Noch keine Ratecard hinterlegt" steps={card.editable ? ["Unten unter „Ratecard aus Excel übernehmen“ die Excel-Datei hochladen oder die Tabelle einfügen.", "Die übernommenen Level oben prüfen.", "Danach je Person das Level setzen – hier oder unter „Mein Team“."] : undefined}>Die Ratecard ordnet jeder Person ein Level mit Tagessatz zu; Teamleitungen sehen sie für ihr eigenes Team.{card.editable ? "" : " Die Geschäftsführung hinterlegt sie."}</EmptyState> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Level</th>{card.details && <th style={{ textAlign: "right" }}>Satz / h</th>}<th>Stufe</th><th style={{ textAlign: "right" }}>Ratecard / Tag</th><th style={{ textAlign: "right" }}>Ratecard / h</th>{card.details && <th style={{ textAlign: "right" }}>max. Zielgehalt</th>}</tr></thead>
             <tbody>{card.levels.map((l) => (
@@ -74,7 +74,8 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
           <summary className="font-semibold cursor-pointer">Ratecard aus Excel übernehmen</summary>
           <form action={importRateCardAction} className="space-y-2 mt-2">
             <p className="muted text-xs">Tabelle mit Kopfzeile kopieren und einfügen. Spalten: Berater-Level · Satz/h · Stufe · Ratecard (Tag) · Ratecard/h · max. Zielgehalt. Ersetzt die bisherige Tabelle; Level, die Personen zugeordnet sind, müssen weiter vorkommen.</p>
-            <textarea name="table" className="input" rows={8} required style={{ fontFamily: "monospace", fontSize: 12 }} />
+            <div><label className="label">Excel- oder CSV-Datei</label><input type="file" name="file" accept=".xlsx,.csv,.txt" /></div>
+            <div><label className="label">… oder die Tabelle einfügen</label><textarea name="table" className="input" rows={6} style={{ fontFamily: "monospace", fontSize: 12 }} /></div>
             <PendingButton className="btn" busy="Übernehme …">Übernehmen</PendingButton>
           </form>
         </details>

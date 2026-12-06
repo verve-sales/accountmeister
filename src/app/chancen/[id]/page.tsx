@@ -300,7 +300,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                   <div className="space-y-2">
                     {adviceMoves.map((m, k) => (
                       <div key={k} className="grid sm:grid-cols-12 gap-2 items-start">
-                        <input name={`moves.${k}.title`} className="input sm:col-span-5" placeholder={`Zug ${k + 1}`} defaultValue={m.title} maxLength={200} />
+                        <input name={`moves.${k}.title`} className="input sm:col-span-5" placeholder={`Schritt ${k + 1}`} defaultValue={m.title} maxLength={200} />
                         <input name={`moves.${k}.why`} className="input sm:col-span-4" placeholder="Warum jetzt" defaultValue={m.why} maxLength={600} />
                         <select name={`moves.${k}.ownerRole`} className="select sm:col-span-2" defaultValue={m.ownerRole}>
                           <option value="BD">BD</option><option value="ANKER">Kontaktpate</option><option value="PRINCIPAL">Principal</option>

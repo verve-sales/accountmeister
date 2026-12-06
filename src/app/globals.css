@@ -937,3 +937,15 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .empty-guide-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent); flex-shrink: 0; }
 .empty-guide[data-tone="done"] .empty-guide-icon { background: #e3f4e8; color: #2f8a4a; }
 .empty-guide-steps { margin: .5rem 0 0 1.1rem; list-style: decimal; display: flex; flex-direction: column; gap: .2rem; }
+
+/* e140: Abschnittsüberschrift auf Start (Erledigen → Lage) */
+.start-section { font-size: .78rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: .6rem 0 0; padding-top: .9rem; border-top: 1px solid var(--border); }
+.board-value { font-size: .74rem; font-weight: 600; color: var(--text); }
+.board-next { color: var(--accent-ink); font-weight: 550; }
+.health-dist { display: flex; gap: 2px; height: .55rem; border-radius: 999px; overflow: hidden; background: var(--surface-2); margin: .15rem 0 .2rem; }
+.health-dist > span { display: block; height: 100%; }
+
+/* e140: Reiter des Kunden bleiben in einer Zeile */
+.kunden-tabs { flex-wrap: nowrap; overflow-x: auto; }
+.kunden-tabs .tab { white-space: nowrap; flex-shrink: 0; }
+.kunden-tabs .tab .block { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; }

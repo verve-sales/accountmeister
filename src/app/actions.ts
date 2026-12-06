@@ -2744,8 +2744,13 @@ export async function setUserRateLevelAction(fd: FormData) {
 
 export async function importRateCardAction(fd: FormData) {
   return run("/ratecard", async (actor) => {
-    const { importRateCard } = await import("@/modules/ratecard/service");
-    const n = await importRateCard(actor, String(fd.get("table") ?? ""));
+    const { importRateCard, rateCardTextFromFile } = await import("@/modules/ratecard/service");
+    // e140: Datei (Excel, CSV) oder eingefügte Tabelle
+    const file = fd.get("file");
+    const text = file && typeof file === "object" && "arrayBuffer" in file && (file as File).size > 0
+      ? await rateCardTextFromFile((file as File).name, Buffer.from(await (file as File).arrayBuffer()))
+      : String(fd.get("table") ?? "");
+    const n = await importRateCard(actor, text);
     throw new PendingInfo(`Ratecard übernommen: ${n} Level.`, "/ratecard");
   }, "");
 }
@@ -3153,5 +3158,19 @@ export async function driftCheckNowAction() {
     const { checkDriftNow } = await import("@/modules/gleichlauf/service");
     const r = await checkDriftNow(actor);
     throw new PendingInfo(`Geprüft: ${r.offen} ${r.offen === 1 ? "Abweichung" : "Abweichungen"} offen${r.behoben ? `, ${r.behoben} behoben` : ""}${r.uebergabenGeschlossen ? `, ${r.uebergabenGeschlossen} ${r.uebergabenGeschlossen === 1 ? "Übergabe hat" : "Übergaben haben"} sich geschlossen` : ""}.${r.fehler ? ` Nicht alles erreichbar: ${r.fehler}` : ""}`);
+  }, "");
+}
+
+/** e140: Beauftragung bei mehreren Chancen nachziehen, deren Einsatz schon läuft (Sammelaktion im Pipeline-Board). */
+export async function catchUpCommissionsAction(fd: FormData) {
+  const ids = fd.getAll("opportunityId").map(String).filter(Boolean).slice(0, 100);
+  return run("/chancen", async (actor) => {
+    const { catchUpCommission } = await import("@/modules/opportunities/service");
+    let ok = 0;
+    const skipped: string[] = [];
+    for (const id of ids) {
+      try { await catchUpCommission(actor, id); ok++; } catch (e) { skipped.push((e as Error).message.slice(0, 80)); }
+    }
+    throw new PendingInfo(`${ok} ${ok === 1 ? "Chance" : "Chancen"} auf „Beauftragt“ nachgezogen.${skipped.length ? ` Übersprungen: ${[...new Set(skipped)].join(" · ")}` : ""}`);
   }, "");
 }

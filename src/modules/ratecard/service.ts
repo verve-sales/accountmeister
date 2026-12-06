@@ -169,3 +169,32 @@ export async function levelRoster(actor: Actor): Promise<{ userId: string; name:
   const leadIds = new Set(leads.map((l) => l.userId));
   return users.map((u) => ({ userId: u.id, name: u.displayName, lead: leadIds.has(u.id), level: lv.get(u.id) ?? null })).sort((a, b) => Number(b.lead) - Number(a.lead) || a.name.localeCompare(b.name, "de"));
 }
+
+/**
+ * e140: Ratecard als Datei – Excel (erstes Tabellenblatt), CSV oder Text. Wird in dieselbe Tabellenform gebracht wie das
+ * Einfügen aus Excel; danach gelten dieselben Regeln (Kopfzeile wird übersprungen, zugeordnete Level müssen bleiben).
+ */
+export async function rateCardTextFromFile(name: string, buf: Buffer): Promise<string> {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".xlsx")) {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    const ws = wb.worksheets[0];
+    if (!ws) throw new ValidationError("Die Excel-Datei enthält kein Tabellenblatt.");
+    const lines: string[] = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const vals = (row.values as unknown[]).slice(1).map((v) => {
+        if (v == null) return "";
+        if (typeof v === "object" && v !== null && "result" in (v as Record<string, unknown>)) return String((v as { result: unknown }).result ?? "");
+        if (typeof v === "object" && v !== null && "richText" in (v as Record<string, unknown>)) return ((v as { richText: { text: string }[] }).richText ?? []).map((r) => r.text).join("");
+        return String(v);
+      });
+      lines.push(vals.join("\t"));
+    });
+    return lines.join("\n");
+  }
+  const text = buf.toString("utf8").replace(/^﻿/, "");
+  if (lower.endsWith(".csv")) return text.split(/\r?\n/).map((l) => (l.includes(";") ? l.split(";") : l.split(",")).map((c) => c.trim().replace(/^"|"$/g, "")).join("\t")).join("\n");
+  return text;
+}

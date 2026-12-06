@@ -813,3 +813,19 @@ export async function createMocoLeadFor(actor: Actor, id: string, allowCreateCom
   const { autoLead } = await import("@/modules/moco/leads");
   return autoLead(actor, id, { allowCreateCompany });
 }
+
+/**
+ * e140: Beauftragung nachziehen – läuft zur Chance schon ein Einsatz, wird die Beauftragung in einem Schritt erfasst und
+ * bestätigt (Bestellnummer vom Einsatz, Vermerk statt Nachweis). Dieselben Regeln wie „Beauftragung bestätigen“.
+ */
+export async function catchUpCommission(actor: Actor, opportunityId: string) {
+  assertDecisionRight(actor, "Eine Beauftragung zu bestätigen");
+  const { opp } = await requireEditableOpportunity(actor, opportunityId);
+  if (["BEAUFTRAGT", "BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) throw new TransitionError("Diese Chance ist nicht mehr offen.");
+  const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, opp.id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, title: true, orderReference: true, plannedStart: true, plannedEnd: true } });
+  if (!running.length) throw new ValidationError("Zu dieser Chance läuft kein Einsatz – die Beauftragung bitte über Angebot & Bestellung erfassen.");
+  const ref = running.find((e) => e.orderReference)?.orderReference ?? "";
+  let order = (await db.query.orders.findMany({ where: and(eq(schema.orders.opportunityId, opp.id), inArray(schema.orders.status, ["IN_VORBEREITUNG", "NACHWEISE_UNVOLLSTAENDIG"])) }))[0];
+  if (!order) order = (await createOrder(actor, { opportunityId: opp.id, orderReference: ref, plannedStart: running[0]!.plannedStart ?? "", plannedEnd: running[0]!.plannedEnd ?? "" }))!;
+  return confirmOrder(actor, order.id, { version: order.version, orderReference: order.orderReference || ref, evidenceNote: `Nachgezogen: Einsatz läuft bereits (${running.map((e) => e.title).join(", ").slice(0, 400)}).` });
+}

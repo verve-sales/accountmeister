@@ -186,3 +186,63 @@ export async function leaveDecision(actor: Actor, accountId: string, raw: { text
   await recordAudit(db, actor, "portfolio.decision", "ACCOUNT", accountId, { an: target, text: title });
   return w;
 }
+
+export type BdComparison = {
+  bdUserId: string | null;
+  bdName: string;
+  accounts: number;
+  running: number;
+  health: { red: number; yellow: number; green: number; unknown: number };
+  overdueTasks: number;
+  renewals: { confirmed: number; rejected: number; quote: number | null };
+  pipelineWeighted: number;
+  pipelineCount: number;
+};
+
+/**
+ * e140: BDs im Vergleich – für Principal und Geschäftsführung, über dieselben Kunden wie „Nach BD“. Zählungen und Werte
+ * je BD (Health-Verteilung, überfällige Aufgaben, Verlängerungsquote im Quartal, gewichtete Pipeline), keine Bewertung von
+ * Personen; Grundlage sind dokumentierte Objekte.
+ */
+export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
+  if (!canBrowsePortfolio(actor)) throw new ForbiddenError("Den Vergleich sehen Principal, Geschäftsführung und Coach.");
+  const { byBd } = await buildPortfolio(actor);
+  if (!byBd.length) return [];
+  const today = todayIso();
+  const allIds = byBd.flatMap((g) => g.rows.map((r) => r.accountId));
+  const { STAGE_WEIGHT } = await import("@/lib/stages");
+  const { computeActuals, quarterOf } = await import("@/modules/principals/service");
+  const [setups, opps] = await Promise.all([
+    db.query.projectSetups.findMany({ where: inArray(schema.projectSetups.accountId, allIds), columns: { id: true, accountId: true } }),
+    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, allIds), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])), columns: { id: true, accountId: true, status: true, headcount: true } }),
+  ]);
+  const [actions, positions] = await Promise.all([
+    setups.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.setupId, setups.map((s) => s.id)), inArray(schema.actions.status, ["ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"])), columns: { setupId: true, ownerUserId: true, dueDate: true } }) : Promise.resolve([]),
+    opps.length ? db.query.staffingPositions.findMany({ where: inArray(schema.staffingPositions.opportunityId, opps.map((o) => o.id)), columns: { opportunityId: true, status: true, vkMin: true, vkMax: true, rateUnit: true } }) : Promise.resolve([]),
+  ]);
+  const accOfSetup = new Map(setups.map((s) => [s.id, s.accountId]));
+  const q = quarterOf(today);
+  const out: BdComparison[] = [];
+  for (const g of byBd) {
+    const ids = new Set(g.rows.map((r) => r.accountId));
+    const health = { red: 0, yellow: 0, green: 0, unknown: 0 };
+    for (const r of g.rows) {
+      const l = r.health.level as string;
+      if (l === "GEFAEHRDET") health.red++;
+      else if (l === "WACKELIG") health.yellow++;
+      else if (l === "UNKLAR" || r.health.score == null) health.unknown++;
+      else health.green++;
+    }
+    const overdueTasks = actions.filter((a) => ids.has(accOfSetup.get(a.setupId ?? "") ?? "") && a.dueDate && a.dueDate < today && (!g.bdUserId || a.ownerUserId === g.bdUserId)).length;
+    let pipelineWeighted = 0;
+    const mine = opps.filter((o) => ids.has(o.accountId));
+    for (const o of mine) {
+      const ps = positions.filter((p) => p.opportunityId === o.id && p.status !== "ABGEBROCHEN");
+      const rates = ps.map((p) => { const lo = p.vkMin != null ? Number(p.vkMin) : null; const hi = p.vkMax != null ? Number(p.vkMax) : null; const mid = lo != null && hi != null ? (lo + hi) / 2 : lo ?? hi; return mid == null ? null : p.rateUnit === "STUNDE" ? mid * 8 : mid; }).filter((x): x is number => x != null);
+      pipelineWeighted += rates.reduce((a, b) => a + b, 0) * 20 * (STAGE_WEIGHT[o.status] ?? 0);
+    }
+    const actual = await computeActuals([...ids], q, today).catch(() => null);
+    out.push({ bdUserId: g.bdUserId, bdName: g.bdName, accounts: g.rows.length, running: g.rows.reduce((n, r) => n + r.runningEngagements, 0), health, overdueTasks, renewals: actual?.renewals ?? { confirmed: 0, rejected: 0, quote: null }, pipelineWeighted: Math.round(pipelineWeighted), pipelineCount: mine.length });
+  }
+  return out;
+}

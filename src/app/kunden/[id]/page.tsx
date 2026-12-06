@@ -1,4 +1,5 @@
 import { titleWithoutPerson } from "@/lib/labels";
+import { KundenTabs } from "@/components/KundenTabs";
 import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { pl } from "@/lib/labels";
 import Link from "next/link";
@@ -162,7 +163,6 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </>
           )}
         </span>
-        <Link href={`/kunden/${account.id}/bild`} className="btn btn-secondary btn-small">Kundenbild</Link>
         {canLeadDevelopment(actor, account.id) && (
           <form action={proposeDevelopmentAction} data-inline>
             <input type="hidden" name="accountId" value={account.id} />
@@ -235,14 +235,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
           {engDups.map((g) => <EngagementMergeForm key={g.keep.id} g={g} back={`/kunden/${account.id}#aufraeumen`} showAccount={false} />)}
         </section>
       )}
-      <nav aria-label="Bereiche der Kundenansicht" className="tabs">
-        {tabs.map((t) => (
-          <Link key={t.key} href={`/kunden/${account.id}?b=${t.key}`} aria-current={bucket === t.key ? "page" : undefined} className="tab">
-            {t.label}
-            <span className="muted text-xs block" style={{ fontWeight: 400 }}>{t.hint}</span>
-          </Link>
-        ))}
-      </nav>
+      <KundenTabs accountId={account.id} active={bucket} hints={Object.fromEntries(tabs.map((t) => [t.key, t.hint]))} development={canLeadDevelopment(actor, account.id)} />
       <Feedback params={sp} />
       {/* e90: was die Beteiligten in den Wochenfragen zu diesem Kunden gesagt haben – nachvollziehbar mit Name und Datum */}
       {told.length > 0 && (

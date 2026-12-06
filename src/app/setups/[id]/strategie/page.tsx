@@ -112,15 +112,15 @@ export default async function StrategiePage({ params, searchParams }: { params: 
             </div>
             <div>
               <label className="label" htmlFor="nextStep">Nächster großer Schritt</label>
-              <input id="nextStep" name="nextStep" className="input" required minLength={5} defaultValue={draft.nextStep} />
+              <textarea id="nextStep" name="nextStep" className="textarea" rows={2} required minLength={5} defaultValue={draft.nextStep} />
             </div>
             <div>
               <div className="label">Nächste Schritte (leer lassen = weglassen)</div>
               <div className="space-y-2">
                 {moves.map((m, k) => (
                   <div key={k} className="grid sm:grid-cols-12 gap-2 items-start">
-                    <input name={`moves.${k}.title`} className="input sm:col-span-5" placeholder={`Schritt ${k + 1}`} defaultValue={m.title} maxLength={200} />
-                    <input name={`moves.${k}.why`} className="input sm:col-span-4" placeholder="Warum jetzt" defaultValue={m.why} maxLength={600} />
+                    <textarea name={`moves.${k}.title`} className="textarea sm:col-span-5" rows={2} placeholder={`Schritt ${k + 1}`} defaultValue={m.title} maxLength={200} />
+                    <textarea name={`moves.${k}.why`} className="textarea sm:col-span-4" rows={2} placeholder="Warum jetzt" defaultValue={m.why} maxLength={600} />
                     <select name={`moves.${k}.ownerRole`} className="select sm:col-span-2" defaultValue={m.ownerRole}>
                       <option value="BD">BD</option><option value="ANKER">Kontaktpate</option><option value="PRINCIPAL">Principal</option>
                     </select>
@@ -135,7 +135,7 @@ export default async function StrategiePage({ params, searchParams }: { params: 
               <div className="space-y-2">
                 {risks.map((r, k) => (
                   <div key={k}>
-                    <input name={`risks.${k}.text`} className="input" placeholder={`Risiko ${k + 1}`} defaultValue={r.text} maxLength={400} />
+                    <textarea name={`risks.${k}.text`} className="textarea" rows={2} placeholder={`Risiko ${k + 1}`} defaultValue={r.text} maxLength={400} />
                     <input type="hidden" name={`risks.${k}.evidenceQuote`} value={r.evidenceQuote} />
                   </div>
                 ))}
@@ -143,11 +143,11 @@ export default async function StrategiePage({ params, searchParams }: { params: 
             </div>
             <div>
               <div className="label">Offene Fragen</div>
-              <div className="space-y-2">{questions.map((q, k) => <input key={k} name={`openQuestions.${k}.text`} className="input" placeholder={`Frage ${k + 1}`} defaultValue={q} maxLength={300} />)}</div>
+              <div className="space-y-2">{questions.map((q, k) => <textarea key={k} name={`openQuestions.${k}.text`} className="textarea" rows={2} placeholder={`Frage ${k + 1}`} defaultValue={q} maxLength={300} />)}</div>
             </div>
             <div>
               <label className="label" htmlFor="note">Notiz zur Fassung (optional, z. B. was sich geändert hat)</label>
-              <input id="note" name="note" className="input" maxLength={600} />
+              <textarea id="note" name="note" className="textarea" rows={2} maxLength={600} />
             </div>
             <div><button className="btn" type="submit">Fassung speichern</button> <span className="muted text-xs ml-2">Es entsteht immer eine neue Version; frühere bleiben nachlesbar.</span></div>
           </form>

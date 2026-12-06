@@ -308,9 +308,9 @@ export default async function PositionPage({ params, searchParams }: { params: P
                     {nextStatuses.length > 0 && (
                       <form action={changeCandidacyStatusAction} className="flex flex-wrap gap-2 items-end">
                         <input type="hidden" name="candidacyId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="back" value={`${back}#kandidaturen`} />
-                        <select name="status" className="input" defaultValue={nextStatuses[0]} aria-label="Nächster Status">{nextStatuses.map((x) => <option key={x} value={x}>{candidacyStatusLabel[x]}</option>)}</select>
-                        <input name="reason" className="input" placeholder="Grund (optional)" aria-label="Grund" style={{ minWidth: 220 }} />
-                        <button className="btn btn-small" type="submit">Weiter</button>
+                        {/* e140: der nächste Status mit einem Klick statt Auswahlliste und „Weiter“ */}
+                        <input name="reason" className="input" placeholder="Grund (optional)" aria-label="Grund" style={{ minWidth: 200 }} />
+                        {nextStatuses.map((x, i) => <button key={x} className={i === 0 ? "btn btn-small" : "btn btn-secondary btn-small"} type="submit" name="status" value={x}>{candidacyStatusLabel[x]}</button>)}
                       </form>
                     )}
                     {a.manage && st === "FREIGEGEBEN" && (
@@ -369,9 +369,11 @@ export default async function PositionPage({ params, searchParams }: { params: P
                     {!terminal && st !== "AUSGEWAEHLT" && (
                       <form action={changeCandidacyStatusAction} className="flex flex-wrap gap-2 items-end">
                         <input type="hidden" name="candidacyId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="back" value={`${back}#kandidaturen`} />
-                        <select name="status" className="input" defaultValue="ABGELEHNT" aria-label="Beenden als"><option value="ABGELEHNT">abgelehnt</option><option value="ZURUECKGEZOGEN">zurückgezogen</option><option value="NICHT_VERFUEGBAR">nicht verfügbar</option></select>
-                        <input name="reason" className="input" placeholder="Grund (optional)" aria-label="Grund" />
-                        <button className="btn btn-secondary btn-small" type="submit">Beenden</button>
+                        <span className="muted text-xs">Beenden:</span>
+                        <input name="reason" className="input" placeholder="Grund (optional)" aria-label="Grund für das Beenden" />
+                        <button className="btn btn-secondary btn-small" type="submit" name="status" value="ABGELEHNT">abgelehnt</button>
+                        <button className="btn btn-secondary btn-small" type="submit" name="status" value="ZURUECKGEZOGEN">zurückgezogen</button>
+                        <button className="btn btn-secondary btn-small" type="submit" name="status" value="NICHT_VERFUEGBAR">nicht verfügbar</button>
                       </form>
                     )}
                     {terminal && (

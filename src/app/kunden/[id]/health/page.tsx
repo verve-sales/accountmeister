@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { KundenTabs } from "@/components/KundenTabs";
+import { canLeadDevelopment } from "@/modules/development/service";
 import { DetailTabsBar, TabPanel } from "@/components/DetailTabs";
 import { TrendChart } from "@/components/charts/TrendChart";
 import { notFound, redirect } from "next/navigation";
@@ -55,7 +57,9 @@ export default async function HealthPage({ params, searchParams }: { params: Pro
   return (
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/kunden">Kunden</Link><Link href={`/kunden/${id}`}>{account.name}</Link><span>Health-Check</span></nav>
-      <h1 className="text-2xl font-semibold">Health-Check: Wie sicher sitzen wir bei {account.name} im Sattel?</h1>
+      <h1 className="text-2xl font-semibold">{account.name}</h1>
+      <KundenTabs accountId={id} active="health" development={canLeadDevelopment(actor, id)} />
+      <h2 className="text-lg font-semibold">Health-Check: Wie sicher sitzen wir im Sattel?</h2>
       <Feedback params={sp} />
       {/* e73: Score, Interview und Einsätze als Reiter statt einer langen Seite – Inhalte unverändert */}
       <section className="card">

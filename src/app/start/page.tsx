@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { AsksCard } from "@/components/AsksCard";
 import { countWorkload } from "@/lib/workload";
@@ -175,8 +176,11 @@ export default async function StartPage({ searchParams }: { searchParams: Search
     );
   const readOnly = isReadOnlyActor(actor);
   // e50: Zeitleiste der eigenen Aufgaben (Wunsch der BDs) – ganz oben bei der Erfassung
+  // e140: das Formular steht hinter einem Knopf – der Wochenplan zeigt zuerst, was ansteht
   const taskEntry = !readOnly && quickSetups.length > 0 && (
-    <form action={createActionAction} className="flex flex-wrap gap-2 items-end text-sm mb-3">
+    <details className="mb-3" id="neue-aufgabe">
+    <summary>Neue Aufgabe</summary>
+    <form action={createActionAction} className="flex flex-wrap gap-2 items-end text-sm mt-2">
       <input type="hidden" name="back" value="/start#zeitleiste" />
       <input type="hidden" name="ownerUserId" value={actor.userId} />
       <div style={{ flex: "2 1 16rem" }}><label className="label" htmlFor="tlTitle">Neue Aufgabe</label><input id="tlTitle" name="title" className="input" required minLength={3} maxLength={300} placeholder="z. B. Profil an Frau Keller schicken" /></div>
@@ -185,6 +189,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       <div><label className="label" htmlFor="tlPrio">Priorität</label><select id="tlPrio" name="priority" className="select" defaultValue="NORMAL"><option value="HOCH">hoch</option><option value="NORMAL">normal</option><option value="NIEDRIG">niedrig</option></select></div>
       <PendingButton className="btn btn-small" busy="Speichere …">Eintragen</PendingButton>
     </form>
+    </details>
   );
   // e50: Aufgaben je Rolle – Principal und GF schalten auf „Team“
   const teamAllowed = canSeeTeamTimeline(actor, hat);
@@ -253,13 +258,12 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const { eq: eqs, inArray: inAs, and: ands } = await import("drizzle-orm");
   const memberOf = readOnly ? [] : await dbs.query.setupMemberships.findMany({ where: eqs(ss.setupMemberships.userId, actor.userId), columns: { setupId: true } });
   const obsSetups = memberOf.length ? (await dbs.query.projectSetups.findMany({ where: ands(eqs(ss.projectSetups.workspaceId, actor.workspaceId), inAs(ss.projectSetups.id, memberOf.map((m) => m.setupId))), columns: { id: true, name: true } })).sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
-  const gfFirst = views[0] === "CEO";
   const roleAreas = views.map((v, i) => views.length === 1 ? (
-        <RoleArea key={v} view={v} {...props} />
+        <RoleArea key={v} view={v} kpisShown={i === 0} {...props} />
       ) : (
         <details key={v} className="role-area" open={i === 0}>
           <summary><span className="role-area-title">Als {viewLabel[v]}</span><span className="muted text-sm"> · {AREA_HINT[v]}</span></summary>
-          <div className="space-y-6 mt-4"><RoleArea view={v} {...props} /></div>
+          <div className="space-y-6 mt-4"><RoleArea view={v} kpisShown={i === 0} {...props} /></div>
         </details>
       ));
   return (
@@ -292,8 +296,9 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       <MyCredits actor={actor} />
       <AsksCard actor={actor} />
       <DriftNotice actor={actor} />
-      {/* e137: die Geschäftsführung sieht Kennzahlen, Ziel und Risiko zuerst – dieselben Bereiche, nur weiter oben */}
-      {gfFirst && roleAreas}
+      {/* e140: ein Raster für alle – oben die Kennzahlen der Rolle in einer Leiste, dann Erledigen, dann die Lage */}
+      {views[0] === "CEO" && hasRole(actor, "CEO") && <CeoKpiStrip actor={actor} />}
+      {views[0] === "SALES_OPS" && <SalesOpsKpis actor={actor} />}
       {/* e132: Teamleitungen sehen ihr Team zuerst – dieselben Angaben, nur weiter oben */}
       {leads.length > 0 && <TeamLeadArea actor={actor} />}
       {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
@@ -302,7 +307,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>
       )}
       {backoffice && <BackofficeArea actor={actor} />}
-      {!gfFirst && roleAreas}
+      {roleAreas.length > 0 && <h2 className="start-section">Lage</h2>}
+      {roleAreas}
     </div>
   );
 }
@@ -320,9 +326,9 @@ const AREA_HINT: Record<DashboardView, string> = {
 
 type AreaProps = { actor: Actor; today: string; overdueMine: number; teamRenewals: Awaited<ReturnType<typeof listRenewalCards>>; readOnly: boolean };
 
-async function RoleArea(p: AreaProps & { view: DashboardView }) {
+async function RoleArea(p: AreaProps & { view: DashboardView; kpisShown?: boolean }) {
   if (p.view === "CEO" && hasRole(p.actor, "CEO")) return <CeoArea actor={p.actor} />;
-  if (p.view === "SALES_OPS") return <><SalesOpsKpis actor={p.actor} /><SalesOpsStart actor={p.actor} /></>;
+  if (p.view === "SALES_OPS") return <>{!p.kpisShown && <SalesOpsKpis actor={p.actor} />}<SalesOpsStart actor={p.actor} /></>;
   return <GeneralArea {...p} />;
 }
 
@@ -376,11 +382,15 @@ async function BackofficeArea({ actor }: { actor: Actor }) {
   );
 }
 
+const gfOverview = cache((actor: Actor) => buildGfOverview(actor));
+async function CeoKpiStrip({ actor }: { actor: Actor }) {
+  return <GfKpis o={await gfOverview(actor)} />;
+}
+
 async function CeoArea({ actor }: { actor: Actor }) {
-  const o = await buildGfOverview(actor);
+  const o = await gfOverview(actor);
   return (
     <>
-      <GfKpis o={o} />
       <GfOutlook o={o} saveAction={saveTargetsAction} />
       <DetailTabsBar label="Übersichten" initial="laeuft-aus" tabs={[{ key: "laeuft-aus", label: "Läuft aus", count: o.expiring.length }, { key: "kunden", label: "Bestandskunden", count: o.customers.length }, { key: "pipeline", label: "Pipeline", count: o.pipeline.length }, { key: "team", label: "Team" }, { key: "koepfe", label: "Köpfe-Verlauf" }]} />
       <TabPanel tab="laeuft-aus" initial="laeuft-aus"><GfExpiring o={o} /></TabPanel>

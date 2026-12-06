@@ -1,3 +1,4 @@
+import { STAGE_WEIGHT } from "@/lib/stages";
 import { and, desc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ForbiddenError } from "@/lib/errors";
@@ -270,7 +271,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
  * Entscheidung ausläuft. Keine Prognose, nur Umrechnung vorhandener Sätze; EK und Spanne bleiben außen vor.
  */
 /** e82: Gewichtung der Pipeline je Stufe (Abschlusswahrscheinlichkeit) – fest, bewusst einfach. */
-export const STAGE_WEIGHT: Record<string, number> = { ANTIZIPIERT: 0.1, IN_KLAERUNG: 0.25, BESTAETIGT: 0.5, PROFIL_ANGEBOT_VORGESTELLT: 0.7, AUSWAHL_BESTELLUNG: 0.9 };
+export { STAGE_WEIGHT } from "@/lib/stages";
 
 /** e82: aktueller Verkaufssatz je Tag je Einsatz (jüngste gültige Periode). */
 export async function engagementRates(engagementIds: string[]): Promise<Map<string, number>> {

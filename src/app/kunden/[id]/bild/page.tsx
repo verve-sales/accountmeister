@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KundenTabs } from "@/components/KundenTabs";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { DomainError } from "@/lib/errors";
@@ -44,17 +45,18 @@ export default async function KundenbildPage({ params, searchParams }: { params:
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/kunden">Kunden</Link><Link href={`/kunden/${p.account.id}`}>{p.account.name}</Link><span>Kundenbild</span></nav>
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Kundenbild {p.account.name}</h1>
+        <h1 className="text-2xl font-semibold">{p.account.name}</h1>
         <span className="flex flex-wrap gap-2 ml-auto">
           {canLeadDevelopment(actor, p.account.id) && (
             <form action={proposeDevelopmentAction} data-inline>
               <input type="hidden" name="accountId" value={p.account.id} />
-              <PendingButton className="btn btn-small" busy="Lese das Kundenbild …">Entwicklungsplan vorschlagen (KI)</PendingButton>
+              <PendingButton className="btn btn-secondary btn-small" busy="Lese das Kundenbild …">Entwicklungsplan vorschlagen (KI)</PendingButton>
             </form>
           )}
-          <Link href={`/kunden/${p.account.id}`} className="btn btn-secondary btn-small">Zum Kunden</Link>
         </span>
       </div>
+      <KundenTabs accountId={p.account.id} active="bild" development={canLeadDevelopment(actor, p.account.id)} />
+      <h2 className="text-lg font-semibold">Kundenbild</h2>
       <p className="muted text-sm">Alles, was die Anwendung über {p.account.name} weiß, an einer Stelle – mit Quelle und Alter je Zeile. Genau dieses Bild bekommt die KI, wenn sie Vorschläge macht, berät oder antwortet. Stand {fmtDate(p.today)}{p.account.bdName ? ` · BD ${p.account.bdName}` : ""}.</p>
       <Feedback params={sp} />
 
