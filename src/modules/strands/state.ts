@@ -119,11 +119,11 @@ export async function strandSections(workspaceId: string, engagementId: string):
     for (const c of l.candidacies) {
       if (engByCand.has(c.id)) continue;
       const p = positions.find((x) => x.id === c.positionId);
-      out.push({ kind: ["VORGESTELLT", "INTERVIEW", "AUSGEWAEHLT"].includes(c.status) ? "VORGESTELLT" : "VORGEMERKT", id: c.id, label: p?.title ?? "Position", status: c.status.toLowerCase(), start: c.availableFrom ?? p?.desiredStart ?? null, end: c.availableTo ?? p?.plannedEnd ?? null, href: p ? `/bedarfe/${p.opportunityId}` : "#", current: false });
+      out.push({ kind: ["VORGESTELLT", "INTERVIEW", "AUSGEWAEHLT"].includes(c.status) ? "VORGESTELLT" : "VORGEMERKT", id: c.id, label: p?.title ?? "Position", status: c.status.toLowerCase(), start: c.availableFrom ?? p?.desiredStart ?? null, end: c.availableTo ?? p?.plannedEnd ?? null, href: p ? `/chancen/${p.opportunityId}` : "#", current: false });
     }
     for (const c of l.cases) {
       if (c.engagementId && c.status === "BEAUFTRAGT" && !c.isRenewal) continue; // die Bestellung steckt im Einsatz
-      out.push({ kind: c.status === "BEAUFTRAGT" ? "BESTELLUNG" : "ANGEBOT", id: c.id, label: c.status === "BEAUFTRAGT" ? `Bestellung ${c.orderNumber ?? c.number}${c.isRenewal ? " (Verlängerung)" : ""}` : `Angebot ${c.offerNumber ?? c.number}`, status: c.status === "BEAUFTRAGT" ? "bestellt" : c.status === "ANGEBOT_VERSENDET" ? "verschickt" : c.status.toLowerCase(), start: c.startDate, end: c.endDate, href: `/auftragseingang/${c.id}`, current: false });
+      out.push({ kind: c.status === "BEAUFTRAGT" ? "BESTELLUNG" : "ANGEBOT", id: c.id, label: c.status === "BEAUFTRAGT" ? `Bestellung ${c.orderNumber ?? c.number}${c.isRenewal ? " (Verlängerung)" : ""}` : `Angebot ${c.offerNumber ?? c.number}`, status: c.status === "BEAUFTRAGT" ? "bestellt" : c.status === "ANGEBOT_VERSENDET" ? "verschickt" : c.status.toLowerCase(), start: c.startDate, end: c.endDate, href: `/angebot-bestellung/${c.id}`, current: false });
     }
     for (const e of l.engagements) out.push({ kind: "EINSATZ", id: e.id, label: e.title, status: e.status.toLowerCase(), start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, href: `/einsaetze/${e.id}`, current: e.id === engagementId });
     out.sort((a, b) => (a.start ?? "9999").localeCompare(b.start ?? "9999"));

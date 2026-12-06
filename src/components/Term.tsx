@@ -4,9 +4,9 @@ import Link from "next/link";
 export const TERMS = {
   KUNDE: "Kunde: die Organisation (z. B. eine Bank). Unter ihr liegen Projekte, Personen und Einsätze.",
   SETUP: "Projekt: ein Arbeitszusammenhang beim Kunden – ein Team, Bereich oder Vorhaben, in dem wir unterwegs sind. Ein Kunde hat meist mehrere Projekte. Nicht für einzelne Bedarfe: die sind Chancen.",
-  CHANCE: "Chance: eine mögliche Vermittlung im Projekt – Verve-Experte, Freelancer oder Ausschreibung. Sie läuft von „antizipiert“ bis „beauftragt“. Nicht für Aufgaben: die sind Aktionen oder Vorgänge.",
-  AKTION: "Aktion: ein vereinbarter nächster Schritt gegenüber dem Kunden (Profile schicken, Termin vereinbaren), mit Frist, im Projekt oder an der Chance.",
-  VORGANG: "Vorgang: ein interner Auftrag an dich selbst, eine Kollegin oder ein Team (z. B. Sales Operations), mit Annahme, Frist und Rückmeldung.",
+  CHANCE: "Chance: eine mögliche Vermittlung im Projekt – Verve-Experte, Freelancer oder Ausschreibung. Sie läuft von „antizipiert“ bis „beauftragt“. Nicht für Aufgaben.",
+  AKTION: "Aufgabe (beim Kunden): ein vereinbarter nächster Schritt gegenüber dem Kunden (Profile schicken, Termin vereinbaren), mit Frist, im Projekt oder an der Chance.",
+  VORGANG: "Aufgabe (intern): ein Auftrag an dich selbst, eine Kollegin oder ein Team (z. B. Sales Operations), mit Annahme, Frist und Rückmeldung.",
 } as const;
 export type TermKey = keyof typeof TERMS;
 

@@ -31,7 +31,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
   return (
     <div className="space-y-5">
       <div>
-        <nav className="crumbs" aria-label="Pfad"><Link href="/meine-arbeit?v=team">Meine Arbeit</Link></nav>
+        <nav className="crumbs" aria-label="Pfad"><Link href="/start">Heute</Link><Link href="/meine-arbeit?v=vorgaenge">Meine Arbeit</Link></nav>
         <h1 className="text-2xl font-semibold">Team-Eingang: {t.team.name}</h1>
         {t.team.description && <p className="muted text-sm">{t.team.description}</p>}
       </div>

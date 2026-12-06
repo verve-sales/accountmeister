@@ -181,7 +181,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         {!opp.mocoDealId && !opp.mocoProjectId && canEdit && mocoLeadPossible && (
           <form action={mocoLeadAction} data-inline className="flex items-center gap-2 text-xs">
             <input type="hidden" name="opportunityId" value={opp.id} />
-            <input type="hidden" name="back" value={`/bedarfe/${opp.id}`} />
+            <input type="hidden" name="back" value={`/chancen/${opp.id}`} />
             {!ctx.account.mocoCompanyId && <label className="flex items-center gap-1 muted" title="Nur, wenn es den Kunden in Moco noch nicht gibt"><input type="checkbox" name="createCompany" /> Firma in Moco neu anlegen, falls es sie nicht gibt</label>}
             <button className="btn btn-secondary btn-small" type="submit">Lead in Moco anlegen</button>
           </form>
@@ -215,7 +215,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           <a href="#angebote">Angebote</a>
           <a href="#auftrag">Auftrag und Beauftragung</a>
           <a href="#buying-center">Buying Center</a>
-          <a href="#vorgaenge">Vorgang anlegen oder anfragen</a>
+          <a href="#vorgaenge">Aufgabe anlegen oder anfragen</a>
         </div>
       </details>
       </div>
@@ -252,7 +252,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         <div className="grid sm:grid-cols-3 gap-4 mt-3 text-sm">
           <div><div className="font-medium mb-1">Blockiert</div>{advice.analysis.blockers.length === 0 ? <p className="muted">Nichts Dokumentiertes.</p> : <ul className="space-y-1">{advice.analysis.blockers.map((b, i) => <li key={i} style={{ color: "#a12b1e" }}>{b}</li>)}</ul>}</div>
           <div><div className="font-medium mb-1">Was fehlt</div>{advice.analysis.missing.length === 0 ? <p className="muted">Grundlagen vollständig.</p> : <ul className="space-y-1">{advice.analysis.missing.map((m, i) => <li key={i}>{m}</li>)}</ul>}</div>
-          <div><div className="font-medium mb-1">Naheliegende Züge</div>{advice.analysis.moves.length === 0 ? <p className="muted">Nichts vorbereitet.</p> : <ul className="space-y-1">{advice.analysis.moves.map((m, i) => <li key={i}>{m}</li>)}</ul>}</div>
+          <div><div className="font-medium mb-1">Nächste Schritte</div>{advice.analysis.moves.length === 0 ? <p className="muted">Nichts vorbereitet.</p> : <ul className="space-y-1">{advice.analysis.moves.map((m, i) => <li key={i}>{m}</li>)}</ul>}</div>
         </div>
 
         {advice.latest && (
@@ -278,7 +278,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           <div className="mt-4">
             <div className="flex flex-wrap items-baseline gap-3 mb-2">
               <span className="muted text-sm">{adviceDraftNote}</span>
-              {!sp.berater && <Link href={`/bedarfe/${id}?berater=1`} className="btn btn-secondary btn-small ml-auto">Vorschlag der KI einholen</Link>}
+              {!sp.berater && <Link href={`/chancen/${id}?berater=1`} className="btn btn-secondary btn-small ml-auto">Vorschlag der KI einholen</Link>}
             </div>
             <details>
               <summary>Neue Fassung erfassen</summary>
@@ -294,7 +294,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                   <input id="adNextStep" name="nextStep" className="input" required minLength={5} defaultValue={adviceDraft.nextStep} />
                 </div>
                 <div>
-                  <div className="label">Züge (leer lassen = weglassen)</div>
+                  <div className="label">Nächste Schritte (leer lassen = weglassen)</div>
                   <div className="space-y-2">
                     {adviceMoves.map((m, k) => (
                       <div key={k} className="grid sm:grid-cols-12 gap-2 items-start">
@@ -379,7 +379,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                 {staffingManage && (
                   <details className="mt-1" open={!staffedByText}>
                     <summary className="text-xs">{staffedByText ? "weitere Person hinterlegen" : "Person hinterlegen (intern oder Freelancer)"}</summary>
-                    <QuickFillForm needsYes={!["AUSWAHL_BESTELLUNG", "BEAUFTRAGT"].includes(opp.status)} opportunityId={opp.id} back={`/bedarfe/${opp.id}#besetzt-mit`} users={activeUsers.map((u) => ({ id: u.id, name: u.displayName }))} freelancers={staffingFreelancers} defaults={{ resourceKind: opp.kind === "FREELANCER_EXPERTE" ? "FREELANCER" : "INTERN", title: opp.title, desiredStart: d.orders[0]?.plannedStart ?? null, plannedEnd: d.orders[0]?.plannedEnd ?? null, endOpen: !d.orders[0]?.plannedEnd }} />
+                    <QuickFillForm needsYes={!["AUSWAHL_BESTELLUNG", "BEAUFTRAGT"].includes(opp.status)} opportunityId={opp.id} back={`/chancen/${opp.id}#besetzt-mit`} users={activeUsers.map((u) => ({ id: u.id, name: u.displayName }))} freelancers={staffingFreelancers} defaults={{ resourceKind: opp.kind === "FREELANCER_EXPERTE" ? "FREELANCER" : "INTERN", title: opp.title, desiredStart: d.orders[0]?.plannedStart ?? null, plannedEnd: d.orders[0]?.plannedEnd ?? null, endOpen: !d.orders[0]?.plannedEnd }} />
                     <p className="muted text-xs mt-1">Legt die Einsatzakte an und verknüpft sie mit dem vorhandenen Auftrag; läuft der Auftrag schon, ist der Einsatz direkt aktiv.</p>
                   </details>
                 )}
@@ -395,7 +395,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
               {canEdit && initiatives.length > 0 && (
                 <form action={linkChanceInitiativeAction} className="inline-flex flex-wrap gap-1 ml-2 align-middle">
                   <input type="hidden" name="opportunityId" value={opp.id} />
-                  <input type="hidden" name="back" value={`/bedarfe/${opp.id}`} />
+                  <input type="hidden" name="back" value={`/chancen/${opp.id}`} />
                   <select name="initiativeId" className="select" defaultValue={opp.initiativeId ?? ""} aria-label="Kundeninitiative" style={{ maxWidth: "18rem" }}>
                     <option value="">– keine –</option>
                     {initiatives.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
@@ -428,7 +428,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
             )}
             {(opp.status === "ANTIZIPIERT" || opp.status === "IN_KLAERUNG" || opp.status === "ZURUECKGESTELLT") && (
               <details open={opp.status === "IN_KLAERUNG"}>
-                <summary>Chance bestätigen (Beleg optional)</summary>
+                <summary title="Chance bestätigen (Beleg optional)">Chance bestätigen<span className="sum-note"> (Beleg optional)</span></summary>
                 <form action={confirmOpportunityAction} className="mt-2 grid sm:grid-cols-2 gap-3">
                   <input type="hidden" name="opportunityId" value={opp.id} />
                   <input type="hidden" name="version" value={opp.version} />
@@ -486,7 +486,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         <section className="card">
           <h2 className="font-semibold mb-2">Was auf diese Chance einzahlt</h2>
           <div className="grid sm:grid-cols-2 gap-4 text-sm">
-            {d.linked.actions.length > 0 && <div><div className="font-medium mb-1">Aktionen ({d.linked.actions.length})</div><ul className="space-y-1">{d.linked.actions.map((a) => <li key={a.id}>{a.title} <Status label={a.status} /></li>)}</ul></div>}
+            {d.linked.actions.length > 0 && <div><div className="font-medium mb-1">Aufgaben ({d.linked.actions.length})</div><ul className="space-y-1">{d.linked.actions.map((a) => <li key={a.id}>{a.title} <Status label={a.status} /></li>)}</ul></div>}
             {d.linked.signals.length > 0 && <div><div className="font-medium mb-1">Beobachtungen ({d.linked.signals.length})</div><ul className="space-y-1">{d.linked.signals.map((x) => <li key={x.id}>{x.observation.slice(0, 160)}</li>)}</ul></div>}
             {d.linked.questions.length > 0 && <div><div className="font-medium mb-1">Offene Fragen ({d.linked.questions.length})</div><ul className="space-y-1">{d.linked.questions.map((x) => <li key={x.id}>{x.question}</li>)}</ul></div>}
             {d.linked.suggestions.length > 0 && <div><div className="font-medium mb-1">Offene Vorschläge ({d.linked.suggestions.length})</div><ul className="space-y-1">{d.linked.suggestions.map((x) => <li key={x.id}>{x.title}</li>)}</ul></div>}
@@ -497,7 +497,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       {(runs.length > 0 || (getConfig().FEATURE_VORGEHEN === "true" && (canEdit || mayReassign) && !closed)) && (
         <PlaybookRuns
           runs={runs}
-          back={`/bedarfe/${opp.id}`}
+          back={`/chancen/${opp.id}`}
           users={activeUsers}
           startCollapsed
           start={(canEdit || mayReassign) && !closed ? { playbooks: oppPlaybooks, hidden: { opportunityId: opp.id, setupId: ctx.setup.id }, defaultOwnerId: opp.ownerUserId, salesOps, recommendedId: recommended?.id ?? null, recommendation } : null}
@@ -505,9 +505,9 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       )}
 
       {getConfig().FEATURE_BESETZUNG === "true" && (
-        <StaffingBlock actor={actor} opportunityId={opp.id} back={`/bedarfe/${opp.id}#besetzung`} users={activeUsers.map((u) => ({ id: u.id, name: u.displayName }))} defaultBdId={opp.ownerUserId ?? null} roles={d.roles.filter((r) => r.active).map((r) => ({ id: r.id, name: r.name }))} closed={closed} />
+        <StaffingBlock actor={actor} opportunityId={opp.id} back={`/chancen/${opp.id}#besetzung`} users={activeUsers.map((u) => ({ id: u.id, name: u.displayName }))} defaultBdId={opp.ownerUserId ?? null} roles={d.roles.filter((r) => r.active).map((r) => ({ id: r.id, name: r.name }))} closed={closed} />
       )}
-      <WorkBlock actor={actor} subjectType="CHANCE" subjectId={opp.id} back={`/bedarfe/${opp.id}`} canCreate={!closed} />
+      <WorkBlock actor={actor} subjectType="CHANCE" subjectId={opp.id} back={`/chancen/${opp.id}`} canCreate={!closed} />
 
       {/* Buying Center (8.3) */}
       {getConfig().FEATURE_ARTEFAKTE === "true" && (
@@ -526,7 +526,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm" style={{ maxWidth: "46rem" }}>
               <h2 className="font-semibold">Konvertierungsvorgang (Verlauf)</h2>
-              <p className="mt-1 muted">Stillgelegt – hier steht nur noch der Verlauf. Angebot oder Bestellung bitte unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> hochladen.</p>
+              <p className="mt-1 muted">Stillgelegt – hier steht nur noch der Verlauf. Angebot oder Bestellung bitte unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> hochladen.</p>
             </div>
           </div>
           {convs.length > 0 && (
@@ -537,7 +537,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                   const cs = x.conversion.status;
                   return (
                     <tr key={x.conversion.id}>
-                      <td><Link href={`/bedarfe/${opp.id}/vorgang?v=${x.conversion.id}`}><strong>{x.label}</strong></Link></td>
+                      <td><Link href={`/chancen/${opp.id}/vorgang?v=${x.conversion.id}`}><strong>{x.label}</strong></Link></td>
                       <td>{cs === "LAUFEND" ? (st ? `Schritt ${st.no} – ${st.title}` : "läuft") : cs === "RUHEND" ? "ruht" : cs === "ABGESCHLOSSEN" ? "abgeschlossen" : "abgebrochen"}</td>
                       <td className="muted text-xs">{cs === "LAUFEND" ? st?.note : cs === "ABGESCHLOSSEN" ? "beauftragt und ans Backoffice übergeben" : cs === "ABGEBROCHEN" ? x.conversion.endedReason : "solange die Chance zurückgestellt ist"}</td>
                       <td>{x.position && !x.position.engagementId && x.position.status !== "BESETZT" && (canEdit || actor.roles.has("CEO")) ? (
@@ -607,7 +607,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         )}
         {canEdit && !closed && opp.status !== "BEAUFTRAGT" && (
           <details className="mt-3">
-            <summary>Angebot anlegen (Entwurf)</summary>
+            <summary title="Angebot anlegen (Entwurf)">Angebot anlegen<span className="sum-note"> (Entwurf)</span></summary>
             <form action={createOfferAction} className="mt-2 grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="opportunityId" value={opp.id} />
               <div className="sm:col-span-2"><label className="label" htmlFor="ofTitle">Titel</label><input id="ofTitle" name="title" className="input" required minLength={3} /></div>
@@ -679,7 +679,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                     <div className="mt-3 space-y-2">
                       {!confirmed && (
                         <details>
-                          <summary>Beauftragung bestätigen (Nachweis optional)</summary>
+                          <summary title="Beauftragung bestätigen (Nachweis optional)">Beauftragung bestätigen<span className="sum-note"> (Nachweis optional)</span></summary>
                           <form action={confirmOrderAction} className="mt-2 grid sm:grid-cols-2 gap-3">
                             <input type="hidden" name="opportunityId" value={opp.id} /><input type="hidden" name="orderId" value={o.id} /><input type="hidden" name="version" value={o.version} />
                             <div><label className="label" htmlFor={`or-${o.id}`}>Bestell-/Vertragsreferenz (optional)</label><input id={`or-${o.id}`} name="orderReference" className="input" defaultValue={o.orderReference ?? ""} /></div>
@@ -736,7 +736,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         )}
         {canEdit && !closed && opp.status !== "ZURUECKGESTELLT" && (
           <details className="mt-3">
-            <summary>Auftrag anlegen (in Vorbereitung)</summary>
+            <summary title="Auftrag anlegen (in Vorbereitung)">Auftrag anlegen<span className="sum-note"> (in Vorbereitung)</span></summary>
             <form action={createOrderAction} className="mt-2 grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="opportunityId" value={opp.id} />
               <div>
@@ -849,7 +849,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           <div className="mt-4">
             <div className="flex flex-wrap items-baseline gap-3 mb-2">
               <span className="muted text-sm">{bcDraftNote}</span>
-              {!sp.bcberater && <Link href={`/bedarfe/${id}?bcberater=1`} className="btn btn-secondary btn-small ml-auto">Vorschlag der KI einholen</Link>}
+              {!sp.bcberater && <Link href={`/chancen/${id}?bcberater=1`} className="btn btn-secondary btn-small ml-auto">Vorschlag der KI einholen</Link>}
             </div>
             <details>
               <summary>Neue Fassung erfassen</summary>
@@ -932,8 +932,8 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       {/* Angebote (F09, F10) */}
       </TabPanel>
       <TabPanel tab="verlauf" initial={initialTab}>
-      <Comments actor={actor} subjectType="CHANCE" subjectId={opp.id} back={`/bedarfe/${opp.id}`} />
-      {canDeleteHere && <DeleteBlock kind="CHANCE" id={opp.id} label={opp.title} scope="samt Positionen, Kandidaturen, Einsätzen, Angeboten, Aufträgen und Vorgängen" back={`/bedarfe/${opp.id}`} />}
+      <Comments actor={actor} subjectType="CHANCE" subjectId={opp.id} back={`/chancen/${opp.id}`} />
+      {canDeleteHere && <DeleteBlock kind="CHANCE" id={opp.id} label={opp.title} scope="samt Positionen, Kandidaturen, Einsätzen, Angeboten, Aufträgen und Aufgaben" back={`/chancen/${opp.id}`} />}
       </TabPanel>
     </div>
   );

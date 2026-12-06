@@ -94,7 +94,16 @@ export async function buildRound(actor: Actor, today = todayIso()) {
   const since = lastRound?.heldOn ?? plusDaysIso(today, -14);
   const kinds = await accountKinds(accounts.map((a) => a.id));
   // GF sieht alle; Kundenverantwortliche nur ihre eigenen Kunden
-  const visible = accounts.filter((a) => isGf || resp.get(a.id)?.userId === actor.userId);
+  let visible = accounts.filter((a) => isGf || resp.get(a.id)?.userId === actor.userId);
+  // e138: Principal ohne eigene Kundenverantwortung – ersatzweise die Kunden seiner BDs (dieselben wie unter „Meine BDs“),
+  // nur lesend, bis die Geschäftsführung ihm Kunden zuordnet. Keine neuen Rechte: dieselbe Sicht wie im Portfolio.
+  let fallback = false;
+  if (!isGf && visible.length === 0) {
+    const { buildPortfolio } = await import("@/modules/portfolio/service");
+    const ids = new Set((await buildPortfolio(actor).catch(() => ({ rows: [] as { accountId: string }[] }))).rows.map((r) => r.accountId));
+    visible = accounts.filter((a) => ids.has(a.id));
+    fallback = visible.length > 0;
+  }
   const inRound = visible.filter((a) => kinds.get(a.id) === "BESTAND" && !a.sideBusiness);
   const radar = visible.filter((a) => a.onRadar && !a.sideBusiness && kinds.get(a.id) !== "BESTAND");
   const ids = inRound.map((a) => a.id);
@@ -191,6 +200,7 @@ export async function buildRound(actor: Actor, today = todayIso()) {
   const all = groups.flatMap((g) => g.accounts);
   return {
     isGf,
+    fallback,
     since,
     lastRound: lastRound ? { heldOn: lastRound.heldOn, note: lastRound.note } : null,
     groups,

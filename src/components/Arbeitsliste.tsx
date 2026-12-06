@@ -162,7 +162,7 @@ export function Entscheidungen({ renewals, handovers, support, review, back }: {
       {n === 0 ? <p className="muted text-sm">Nichts zu entscheiden.</p> : <Fold items={items} label="Entscheidungen" />}
       {review.length > 0 && (
         <details open={items.length === 0}>
-          <summary className="text-sm">Zur Prüfung bei mir ({review.length}) – von mir beauftragte Vorgänge, die als erledigt gemeldet sind</summary>
+          <summary className="text-sm">Zur Prüfung bei mir ({review.length}) – von mir beauftragte Aufgaben, die als erledigt gemeldet sind</summary>
           <div className="mt-2"><WorkList items={review} empty="" perspective="requester" /></div>
         </details>
       )}
@@ -188,12 +188,12 @@ export function Aufgaben({ work, checkins, actions, renewals, support, back, tod
   ];
   return (
     <section id="aufgaben" className="space-y-2">
-      <h2 className="font-semibold">Zu erledigen {n ? `(${n})` : ""} <span className="muted text-sm font-normal">Check-ins, Aufgaben, Vorgänge und Verlängerungen – direkt hier abschließen</span></h2>
+      <h2 className="font-semibold">Zu erledigen {n ? `(${n})` : ""} <span className="muted text-sm font-normal">Check-ins, Aufgaben und Verlängerungen – direkt hier abschließen</span></h2>
       {n === 0 && <p className="muted text-sm">Nichts fällig.</p>}
       {(overdueWork.length > 0 || otherWork.length > 0) && (
         <details open={overdueWork.length > 0}>
-          <summary className="text-sm">Vorgänge bei mir ({work.length}){overdueWork.length ? <span style={{ color: RED, fontWeight: 600 }}> · {overdueWork.length} überfällig oder unbeantwortet</span> : null}</summary>
-          <div className="mt-2"><WorkList items={[...overdueWork, ...otherWork].slice(0, 8)} empty="" perspective="assignee" />{work.length > 8 && <p className="text-xs mt-1"><Link href="/meine-arbeit?v=mir#vorgaenge">alle {work.length} Vorgänge</Link></p>}</div>
+          <summary className="text-sm">Aufgaben bei mir ({work.length}){overdueWork.length ? <span style={{ color: RED, fontWeight: 600 }}> · {overdueWork.length} überfällig oder unbeantwortet</span> : null}</summary>
+          <div className="mt-2"><WorkList items={[...overdueWork, ...otherWork].slice(0, 8)} empty="" perspective="assignee" />{work.length > 8 && <p className="text-xs mt-1"><Link href="/meine-arbeit?v=mir#vorgaenge">alle {work.length} Aufgaben</Link></p>}</div>
         </details>
       )}
       <Fold items={items} label="Aufgaben" />

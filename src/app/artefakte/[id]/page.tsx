@@ -38,9 +38,9 @@ export default async function ArtefaktPage({ params, searchParams }: { params: P
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        <Link href={`/kunden/${ctx.account.id}`}>{ctx.account.name}</Link> › <Link href={`/setups/${ctx.setup.id}`}>{ctx.setup.name}</Link> › <Link href={`/setups/${ctx.setup.id}/artefakte`}>Artefakte</Link> › {v.title}
-      </p>
+      <nav className="crumbs" aria-label="Pfad">
+        <Link href={`/kunden/${ctx.account.id}`}>{ctx.account.name}</Link><Link href={`/setups/${ctx.setup.id}`}>{ctx.setup.name}</Link><Link href={`/setups/${ctx.setup.id}/artefakte`}>Artefakte</Link><span>{v.title}</span>
+      </nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{v.title}</h1>
         <Status label={artifactStatusLabel[v.status] ?? v.status} />

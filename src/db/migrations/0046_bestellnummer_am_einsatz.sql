@@ -7,6 +7,6 @@ UPDATE "notifications" n SET "read_at" = now() WHERE n."read_at" IS NULL AND n."
   AND EXISTS (SELECT 1 FROM "notifications" m WHERE m."user_id" = n."user_id" AND m."link" = n."link" AND m."kind" = 'UEBERFAELLIG' AND m."created_at" > n."created_at");--> statement-breakpoint
 UPDATE "notifications" n SET "read_at" = now() WHERE n."read_at" IS NULL AND n."link" LIKE '/uebergaben/%'
   AND EXISTS (SELECT 1 FROM "backoffice_handovers" h WHERE '/uebergaben/' || h."id" = n."link" AND h."status" = 'QUITTIERT');--> statement-breakpoint
-UPDATE "notifications" n SET "read_at" = now() WHERE n."read_at" IS NULL AND n."link" LIKE '/vorgaenge/%'
-  AND EXISTS (SELECT 1 FROM "work_items" w WHERE '/vorgaenge/' || w."id" = n."link" AND w."status" IN ('ERLEDIGT', 'VERWORFEN'));--> statement-breakpoint
+UPDATE "notifications" n SET "read_at" = now() WHERE n."read_at" IS NULL AND n."link" LIKE '/aufgaben/%'
+  AND EXISTS (SELECT 1 FROM "work_items" w WHERE '/aufgaben/' || w."id" = n."link" AND w."status" IN ('ERLEDIGT', 'VERWORFEN'));--> statement-breakpoint
 UPDATE "notifications" n SET "read_at" = now() WHERE n."read_at" IS NULL AND n."link" = '/start#entscheidungen' AND n."created_at" < now() - interval '14 days';

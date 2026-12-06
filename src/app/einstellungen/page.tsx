@@ -56,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
 
       <section className="card" id="abwesenheit">
         <h2 className="font-semibold mb-1">Abwesenheit und Vertretung</h2>
-        <p className="muted text-sm mb-2">In diesem Zeitraum gehen neue Anfragen an dich direkt an deine Vertretung; sie erhält auch deine Benachrichtigungen. Bestehende Vorgänge bleiben bei dir.</p>
+        <p className="muted text-sm mb-2">In diesem Zeitraum gehen neue Anfragen an dich direkt an deine Vertretung; sie erhält auch deine Benachrichtigungen. Bestehende Aufgaben bleiben bei dir.</p>
         {absences.length > 0 && (
           <ul className="text-sm space-y-1 mb-2">
             {absences.map((a) => (
@@ -92,8 +92,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         <div className="table-wrap"><table className="list">
           <tbody>
             <tr><td>Status</td><td>{conn.connection ? <Status label={integrationStatusLabel[conn.connection.status] ?? conn.connection.status} /> : <Status label="Nicht verbunden" />}{conn.state.accountLabel && <span className="muted text-sm ml-2">{conn.state.accountLabel}</span>}</td></tr>
-            <tr><td>Benötigte Berechtigungen</td><td className="text-sm">{conn.requestedScopes.join(", ")}</td></tr>
-            <tr><td>Gewährte Berechtigungen</td><td className="text-sm">{conn.state.grantedScopes.length ? conn.state.grantedScopes.join(", ") : "–"}</td></tr>
+            <tr><td>Berechtigungen</td><td className="text-sm"><details className="techdetails"><summary>{conn.state.grantedScopes.length ? `${conn.state.grantedScopes.length} gewährt` : "noch keine gewährt"} · technische Angaben</summary><div className="text-xs mt-1">Benötigt: {conn.requestedScopes.join(", ")}</div><div className="text-xs">Gewährt: {conn.state.grantedScopes.length ? conn.state.grantedScopes.join(", ") : "–"}</div></details></td></tr>
             <tr><td>Letzter erfolgreicher Abruf</td><td className="text-sm">{conn.connection?.lastSuccessfulFetchAt ? fmtDateTime(conn.connection.lastSuccessfulFetchAt) : "–"}</td></tr>
             {conn.connection?.lastError && <tr><td>Letzter Fehler</td><td className="text-sm error">{conn.connection.lastError}</td></tr>}
           </tbody>
@@ -101,7 +100,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
         <div className="mt-3 flex flex-wrap gap-3 items-end">
           {!conn.state.connected ? (
             <>
-              <form action={connectMailboxAction}><input type="hidden" name="mode" value="fixture" /><button className="btn" type="submit" title="Testverbindung mit Beispieldaten (Fixture-Modus)">Testverbindung herstellen</button></form>
+              <form action={connectMailboxAction}><input type="hidden" name="mode" value="fixture" /><button className="btn btn-secondary" type="submit" title="Testverbindung mit Beispieldaten (Fixture-Modus)">Testverbindung herstellen</button></form>
               <a className="btn btn-secondary" href="/api/integrations/microsoft/authorize">Echtes Postfach verbinden</a>
               <p className="muted text-sm">Führt zur Anmeldung bei Microsoft. Setzt voraus, dass die Betriebsverwaltung der App die nötigen Berechtigungen gegeben hat – sonst wird die Verbindung abgewiesen. <TechRef>docs/installation-ionos.md, Schritt 4b</TechRef></p>
             </>

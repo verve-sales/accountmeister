@@ -90,7 +90,7 @@ async function storeUpload(actor: Actor, file: UploadedFile) {
   if (extract.status === "FEHLER") throw new ValidationError(extract.note ?? "Die Datei konnte nicht gelesen werden.");
   const title = file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 200) || "Dokument";
   const { sourceId, documentId, rel } = await db.transaction(async (tx) => {
-    const [source] = await tx.insert(schema.sources).values({ workspaceId: actor.workspaceId, setupId: null, type: "DOKUMENT", title, body: extract.text || null, origin: `Auftragseingang ${file.name}`, sourceTime: new Date(), ownerUserId: actor.userId, accessClass: "PERSOENLICH" }).returning();
+    const [source] = await tx.insert(schema.sources).values({ workspaceId: actor.workspaceId, setupId: null, type: "DOKUMENT", title, body: extract.text || null, origin: `Angebot & Bestellung ${file.name}`, sourceTime: new Date(), ownerUserId: actor.userId, accessClass: "PERSOENLICH" }).returning();
     await tx.insert(schema.sourceVersions).values({ sourceId: source!.id, versionNo: 1, body: extract.text || null, contentHash: createHash("sha256").update(extract.text).digest("hex") });
     const [doc] = await tx
       .insert(schema.documents)
@@ -524,7 +524,7 @@ async function ensureSetup(actor: Actor, account: typeof schema.accounts.$inferS
   const general = setups.find((s) => s.name === "Allgemein") ?? setups[0];
   if (general) return general.id;
   const { createSetup } = await import("@/modules/setups/service");
-  const s = await createSetup(actor, { accountId: account.id, name: "Allgemein", contextNote: "Angelegt aus dem Auftragseingang.", bdUserId: account.responsibleBdUserId ?? (hasRole(actor, "BD") ? actor.userId : null) });
+  const s = await createSetup(actor, { accountId: account.id, name: "Allgemein", contextNote: "Angelegt aus „Angebot & Bestellung“.", bdUserId: account.responsibleBdUserId ?? (hasRole(actor, "BD") ? actor.userId : null) });
   return s.id;
 }
 
@@ -555,7 +555,7 @@ async function attachFile(actor: Actor, c: CaseRow, kind: "ANGEBOT" | "BESTELLUN
   if (src && !src.setupId) await db.update(schema.sources).set({ setupId, accessClass: "ACCOUNT_TEAM" }).where(eq(schema.sources.id, src.id));
   const [d] = await db
     .insert(schema.contractDocuments)
-    .values({ workspaceId: actor.workspaceId, accountId, side: "KUNDE", docType: kind, title, signedStatus: kind === "BESTELLUNG" ? "UNTERSCHRIEBEN" : "VERSENDET", sourceId: sug.sourceId, reference: kind === "BESTELLUNG" ? c.orderNumber : c.offerNumber, validFrom: c.startDate, validTo: c.endDate, reviewNote: `Auftragseingang ${c.number}`, reviewedBy: actor.userId, reviewedAt: new Date(), createdBy: actor.userId })
+    .values({ workspaceId: actor.workspaceId, accountId, side: "KUNDE", docType: kind, title, signedStatus: kind === "BESTELLUNG" ? "UNTERSCHRIEBEN" : "VERSENDET", sourceId: sug.sourceId, reference: kind === "BESTELLUNG" ? c.orderNumber : c.offerNumber, validFrom: c.startDate, validTo: c.endDate, reviewNote: `Angebot & Bestellung ${c.number}`, reviewedBy: actor.userId, reviewedAt: new Date(), createdBy: actor.userId })
     .returning();
   await db.insert(schema.orderCaseDocuments).values({ caseId: c.id, documentId: d!.id, kind }).onConflictDoNothing();
   if (engagementId) await db.insert(schema.engagementDocuments).values({ engagementId, documentId: d!.id }).onConflictDoNothing();
@@ -827,7 +827,7 @@ async function confirmOffer(actor: Actor, draft: CaseRow, common: Common, i: Con
   if (!opportunityId) {
     const [opp] = await db
       .insert(schema.opportunities)
-      .values({ workspaceId: actor.workspaceId, accountId: target.id, setupId, title: common.role!, needDescription: `Angebot ${draft.number}${intermediary ? ` über ${intermediary}` : ""}${common.personName ? ` mit ${common.personName}` : ""}.`, endCustomerNote: common.endCustomerAccountId ? null : common.endCustomerHint ?? null, status: "PROFIL_ANGEBOT_VORGESTELLT", kind: common.internalUserId ? "VERVE_EXPERTE" : "FREELANCER_EXPERTE", headcount: 1, ownerUserId: owner, confirmedAt: new Date(), confirmedNote: `Auftragseingang ${draft.number}`, createdBy: actor.userId })
+      .values({ workspaceId: actor.workspaceId, accountId: target.id, setupId, title: common.role!, needDescription: `Angebot ${draft.number}${intermediary ? ` über ${intermediary}` : ""}${common.personName ? ` mit ${common.personName}` : ""}.`, endCustomerNote: common.endCustomerAccountId ? null : common.endCustomerHint ?? null, status: "PROFIL_ANGEBOT_VORGESTELLT", kind: common.internalUserId ? "VERVE_EXPERTE" : "FREELANCER_EXPERTE", headcount: 1, ownerUserId: owner, confirmedAt: new Date(), confirmedNote: `Angebot & Bestellung ${draft.number}`, createdBy: actor.userId })
       .returning();
     opportunityId = opp!.id;
   } else {
@@ -1082,13 +1082,13 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
   } else {
     const [opp] = await db
       .insert(schema.opportunities)
-      .values({ workspaceId: actor.workspaceId, accountId: target.id, setupId, title: merged.role!, needDescription: `Bestellung ${draft.number} ohne vorheriges Angebot.`, endCustomerNote: merged.endCustomerAccountId ? null : merged.endCustomerHint ?? null, status: "BEAUFTRAGT", kind: merged.internalUserId ? "VERVE_EXPERTE" : "FREELANCER_EXPERTE", headcount: 1, ownerUserId: owner, confirmedAt: new Date(), confirmedNote: `Auftragseingang ${draft.number}`, createdBy: actor.userId })
+      .values({ workspaceId: actor.workspaceId, accountId: target.id, setupId, title: merged.role!, needDescription: `Bestellung ${draft.number} ohne vorheriges Angebot.`, endCustomerNote: merged.endCustomerAccountId ? null : merged.endCustomerHint ?? null, status: "BEAUFTRAGT", kind: merged.internalUserId ? "VERVE_EXPERTE" : "FREELANCER_EXPERTE", headcount: 1, ownerUserId: owner, confirmedAt: new Date(), confirmedNote: `Angebot & Bestellung ${draft.number}`, createdBy: actor.userId })
       .returning();
     opportunityId = opp!.id;
   }
   const [order] = await db
     .insert(schema.orders)
-    .values({ workspaceId: actor.workspaceId, opportunityId, offerId: base?.offerId ?? null, orderReference: merged.orderNumber, evidenceNote: `Auftragseingang ${draft.number}`, plannedStart: merged.startDate, plannedEnd: merged.endDate, consultantUserId: merged.internalUserId, consultantName: merged.personName, status: "BEAUFTRAGUNG_BESTAETIGT", confirmedAt: new Date(), confirmedBy: actor.userId, engagementStatus: started ? "GESTARTET" : "GEPLANT", startedAt: started ? new Date(merged.startDate!) : null, createdBy: actor.userId })
+    .values({ workspaceId: actor.workspaceId, opportunityId, offerId: base?.offerId ?? null, orderReference: merged.orderNumber, evidenceNote: `Angebot & Bestellung ${draft.number}`, plannedStart: merged.startDate, plannedEnd: merged.endDate, consultantUserId: merged.internalUserId, consultantName: merged.personName, status: "BEAUFTRAGUNG_BESTAETIGT", confirmedAt: new Date(), confirmedBy: actor.userId, engagementStatus: started ? "GESTARTET" : "GEPLANT", startedAt: started ? new Date(merged.startDate!) : null, createdBy: actor.userId })
     .returning();
   // Einsatz über die Schnellbesetzung (Position, Kandidatur, Einsatzakte); EK kommt erst mit dem Projekteinzelvertrag
   const { quickFill } = await import("@/modules/staffing/service");
@@ -1105,7 +1105,7 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
       plannedEnd: merged.endDate ?? "",
       endOpen: merged.endDate ? "false" : "on",
       bdUserId: owner,
-      reason: `Bestellung ${draft.number} (Auftragseingang).`,
+      reason: `Bestellung ${draft.number} (Angebot & Bestellung).`,
     },
     { trusted: true, allowMissingEk: true },
   );

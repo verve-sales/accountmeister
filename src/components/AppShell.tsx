@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { TableTools } from "./TableTools";
+import { FileInputs } from "./FileInputs";
+import { ProseClamp } from "./ProseClamp";
 import { FormControls } from "./FormControls";
 import { Peek } from "./Peek";
 
@@ -13,10 +15,10 @@ export type NavSection = { label: string | null; icon?: string; items: NavItem[]
 
 /** e66: Detailseiten ohne eigenen Menüpunkt dem passenden Bereich zuordnen (nur für die Markierung in der Seitenleiste). */
 const AREA_PREFIX: Record<string, string[]> = {
-  Heute: ["/vorgaenge", "/suche", "/eingang", "/team"],
+  Heute: ["/aufgaben", "/suche", "/eingang", "/team"],
   Kunden: ["/kunden", "/setups", "/health", "/quellen", "/interviews", "/meine-bds"],
-  Pipeline: ["/bedarfe", "/chancen", "/besetzung"],
-  Einsätze: ["/einsaetze", "/assignments", "/auftragseingang"],
+  Pipeline: ["/chancen", "/besetzung"],
+  Einsätze: ["/einsaetze", "/assignments", "/angebot-bestellung"],
   Steuerung: ["/entwicklung", "/fragen", "/weeklys", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/team", "/ceo"],
   Operations: ["/vertragsbuero", "/sales-ops", "/bereinigung", "/straenge", "/moco"],
   Einrichtung: ["/verwaltung"],
@@ -25,13 +27,13 @@ const AREA_PREFIX: Record<string, string[]> = {
 
 /** e73: Detailseiten markieren den Menüpunkt, unter dem sie fachlich liegen (Seitenleiste und Brotkrume). */
 const ITEM_PREFIX: [string, string][] = [
-  ["/bedarfe", "/chancen"],
-  ["/einsaetze", "/assignments"],
+  ["/chancen", "/chancen"],
+  ["/assignments", "/einsaetze"],
   ["/setups", "/kunden"],
   ["/health", "/kunden"],
   ["/quellen", "/kunden"],
   ["/interviews", "/kunden"],
-  ["/vorgaenge", "/meine-arbeit"],
+  ["/aufgaben", "/meine-arbeit"],
   ["/team", "/meine-arbeit"],
   ["/meine-principals", "/kundenverantwortliche"],
   ["/vertragsbuero", "/sales-ops"],
@@ -138,6 +140,8 @@ export function AppShell({ sections, brand, topbar, children }: { sections: NavS
         </main>
         <TableTools />
         <FormControls />
+        <FileInputs />
+        <ProseClamp />
         <Peek />
       </div>
     </div>

@@ -102,7 +102,7 @@ export async function candidates(workspaceId: string, today = todayIso()): Promi
     const a = an.get(o.accountId);
     const f = facts.get(o.id);
     if (!a || !f || f.stageLag || f.daysInStage < 14) continue;
-    add({ userId: o.ownerUserId, accountId: a.id, kind: "CHANCE_STAND", subjectId: o.id, link: `/bedarfe/${o.id}`, weight: 70 + Math.min(30, f.daysInStage), choices: ["Kommt voran", "Wartet auf den Kunden", "Wackelt", "Hat sich erledigt"],
+    add({ userId: o.ownerUserId, accountId: a.id, kind: "CHANCE_STAND", subjectId: o.id, link: `/chancen/${o.id}`, weight: 70 + Math.min(30, f.daysInStage), choices: ["Kommt voran", "Wartet auf den Kunden", "Wackelt", "Hat sich erledigt"],
       question: `Was ist der Stand bei „${o.title}“ (${a.name})?`, why: `Die Chance steht seit ${f.daysInStage} Tagen auf „${opportunityStatusLabel[o.status] ?? o.status}“.` });
   }
   for (const a of accounts) {

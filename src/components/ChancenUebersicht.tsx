@@ -59,7 +59,7 @@ export function ChancenUebersicht({ chances, emptyText, showSetup = false, back 
         return (
           <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <div style={{ minWidth: "14rem", flex: "1 1 14rem" }}>
-              <Link href={`/bedarfe/${c.id}`} className="font-medium">{c.title}</Link>
+              <Link href={`/chancen/${c.id}`} className="font-medium">{c.title}</Link>
               <div className="muted text-xs">{chanceKindLabel[c.kind as keyof typeof chanceKindLabel] ?? c.kind}<CandidateHint c={c} />{showSetup && c.setupName ? ` · ${c.setupName}` : ""}{!c.candidate ? ` · ${c.ownerName}` : ""} <QuickActions c={c} back={back} /></div>
             </div>
             <ProcessStepper
@@ -68,7 +68,7 @@ export function ChancenUebersicht({ chances, emptyText, showSetup = false, back 
               endState={side ? { label: opportunityStatusLabel[c.status] ?? c.status, tone: "warn" } : null}
               variant="compact"
             />
-            {next && c.version !== undefined && <Link href={`/bedarfe/${c.id}#${next.anchor}`} className="btn btn-secondary btn-small">{next.label}</Link>}
+            {next && c.version !== undefined && <Link href={`/chancen/${c.id}#${next.anchor}`} className="btn btn-secondary btn-small">{next.label}</Link>}
           </li>
         );
       })}
@@ -78,7 +78,7 @@ export function ChancenUebersicht({ chances, emptyText, showSetup = false, back 
         <summary className="text-sm muted">Beauftragt ({done.length}) – in Einsätze überführt, siehe <Link href="/einsaetze">Einsätze</Link></summary>
         <ul className="mt-2 text-sm space-y-1">
           {done.map((c) => (
-            <li key={c.id} className="flex flex-wrap gap-x-2"><Link href={`/bedarfe/${c.id}`}>{c.title}</Link><span className="muted text-xs">{chanceKindLabel[c.kind as keyof typeof chanceKindLabel] ?? c.kind}<CandidateHint c={c} />{showSetup && c.setupName ? ` · ${c.setupName}` : ""} <QuickActions c={c} back={back} /></span></li>
+            <li key={c.id} className="flex flex-wrap gap-x-2"><Link href={`/chancen/${c.id}`}>{c.title}</Link><span className="muted text-xs">{chanceKindLabel[c.kind as keyof typeof chanceKindLabel] ?? c.kind}<CandidateHint c={c} />{showSetup && c.setupName ? ` · ${c.setupName}` : ""} <QuickActions c={c} back={back} /></span></li>
           ))}
         </ul>
       </details>

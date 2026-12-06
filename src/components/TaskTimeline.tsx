@@ -7,8 +7,8 @@ import Link from "next/link";
 export type TimelineTask = { key: string; kind: "AUFGABE" | "VORGANG" | "CHECKIN" | "VERLAENGERUNG"; title: string; context: string; due: string | null; priority: "HOCH" | "NORMAL" | "NIEDRIG"; href: string };
 
 const KIND: Record<TimelineTask["kind"], { label: string; color: string }> = {
-  AUFGABE: { label: "Aufgabe", color: "#1f4e79" },
-  VORGANG: { label: "Vorgang", color: "#6a4fa3" },
+  AUFGABE: { label: "Aufgabe beim Kunden", color: "#1f4e79" },
+  VORGANG: { label: "Aufgabe intern", color: "#6a4fa3" },
   CHECKIN: { label: "Check-in", color: "#2e7d6b" },
   VERLAENGERUNG: { label: "Verlängerung", color: "#b7791f" },
 };
@@ -61,7 +61,23 @@ export function TaskTimeline({ tasks, today, title, children, progress, canAdd =
       </div>
       {children}
       {tasks.length === 0 ? <p className="empty">{canAdd ? "Nichts geplant – neue Aufgaben oben eintragen." : "Nichts geplant."}</p> : (
-        <div style={{ overflowX: "auto" }}>
+        <>
+        {/* e138: auf dem Handy dieselben Aufgaben als Liste je Zeitraum statt des breiten Rasters */}
+        <div className="tt-list">
+          {cols.map((c) => {
+            const cell = sorted.filter((x) => colOf(x) === c.key);
+            if (!cell.length) return null;
+            return (
+              <div key={c.key} className="tt-list-group">
+                <div className="text-xs" style={{ color: c.key === "over" ? "var(--danger)" : undefined }}><strong>{c.label}</strong> <span className="muted">{c.sub} · {cell.length}</span></div>
+                <ul>{cell.map((x) => (
+                  <li key={x.key}><Link href={x.href} className="no-underline"><span className="tt-dot" style={{ background: KIND[x.kind].color }} aria-hidden="true" /><span className="tt-title">{x.title}</span><span className="muted text-xs">{x.due ? dm(x.due) : "–"}{x.context ? ` · ${x.context}` : ""} · {KIND[x.kind].label}{x.priority === "HOCH" ? " · hoch" : ""}</span></Link></li>
+                ))}</ul>
+              </div>
+            );
+          })}
+        </div>
+        <div className="tt-grid" style={{ overflowX: "auto" }}>
           <div style={{ display: "grid", gridTemplateColumns: `5.5rem repeat(${cols.length}, minmax(8.5rem, 1fr))`, gap: 4, minWidth: `${5.5 + cols.length * 8.8}rem` }}>
             <div />
             {cols.map((c) => (
@@ -75,6 +91,7 @@ export function TaskTimeline({ tasks, today, title, children, progress, canAdd =
             ))}
           </div>
         </div>
+        </>
       )}
     </section>
   );

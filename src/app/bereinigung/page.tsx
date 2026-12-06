@@ -79,7 +79,7 @@ export default async function BereinigungPage({ searchParams }: { searchParams: 
       {r.internalTwins.length > 0 && (
         <section className="card space-y-2" id="doppelt-gefuehrt" style={{ borderLeft: "3px solid var(--danger)" }}>
           <h2 className="font-semibold">Interne Person zusätzlich als Freelancer geführt ({r.internalTwins.length})</h2>
-          <p className="muted text-sm">Diese Personen haben einen Zugang (intern) und daneben einen Freelancer-Datensatz – in der Einsatz-Übersicht stehen sie deshalb zweimal. Zusammenführen hängt Einsätze, Vorgänge und Kandidaturen an die interne Person; der Freelancer-Datensatz wird stillgelegt. Eindeutige Fälle (gleiche Moco-ID oder E-Mail) erledigt der tägliche Abgleich von selbst.</p>
+          <p className="muted text-sm">Diese Personen haben einen Zugang (intern) und daneben einen Freelancer-Datensatz – in der Einsatz-Übersicht stehen sie deshalb zweimal. Zusammenführen hängt Einsätze, Aufgaben und Kandidaturen an die interne Person; der Freelancer-Datensatz wird stillgelegt. Eindeutige Fälle (gleiche Moco-ID oder E-Mail) erledigt der tägliche Abgleich von selbst.</p>
           {r.internalTwins.map((t) => (
             <form key={t.freelancerId} action={mergeInternalTwinAction} className="text-sm flex flex-wrap items-center gap-2" style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
               <input type="hidden" name="freelancerId" value={t.freelancerId} />
@@ -134,7 +134,7 @@ export default async function BereinigungPage({ searchParams }: { searchParams: 
 
       <section className="card space-y-3" id="setups">
         <h2 className="font-semibold">Doppelte Projekte ({r.setupDuplicates.length})</h2>
-        <p className="muted text-sm">Gleicher Name beim gleichen Kunden (ohne Groß-/Kleinschreibung und Klammerzusätze). Alles am entfernten Projekt – Chancen, Einsätze, Mitglieder, Signale, Aktionen – zieht ins behaltene.</p>
+        <p className="muted text-sm">Gleicher Name beim gleichen Kunden (ohne Groß-/Kleinschreibung und Klammerzusätze). Alles am entfernten Projekt – Chancen, Einsätze, Mitglieder, Signale, Aufgaben – zieht ins behaltene.</p>
         {r.setupDuplicates.map((g) => <SetupMergeForm key={g.keep.id} g={g} />)}
       </section>
 

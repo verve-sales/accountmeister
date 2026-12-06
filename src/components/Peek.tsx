@@ -12,7 +12,7 @@ import { quickDeleteChanceAction } from "@/app/actions";
  * wie bisher die Seite.
  */
 type Data = { kind: string; title: string; subtitle: string | null; status: string | null; tone: "ok" | "warn" | "bad" | null; facts: [string, string][]; next: string | null; href: string; links: { label: string; href: string }[]; deleteChance?: { id: string; mocoLead: boolean } | null };
-const RE = /^\/(bedarfe|einsaetze|kunden)\/([0-9a-f]{8}-[0-9a-f-]{27})$/i;
+const RE = /^\/(chancen|einsaetze|kunden)\/([0-9a-f]{8}-[0-9a-f-]{27})$/i;
 
 export function Peek() {
   const path = usePathname();

@@ -248,7 +248,7 @@ function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; 
         </>
       )}
       {ts.status === "BESTAETIGT" && booking && !ts.billedAt && ts.entries.length > 0 && (
-            <details><summary className="cursor-pointer text-sm">Tageswerte korrigieren (bucht in Moco um)</summary><DaysForm ts={ts} back={back} label="Korrektur bestätigen und umbuchen" /></details>
+            <details><summary className="cursor-pointer text-sm" title="Tageswerte korrigieren (bucht in Moco um)">Tageswerte korrigieren<span className="sum-note"> (bucht in Moco um)</span></summary><DaysForm ts={ts} back={back} label="Korrektur bestätigen und umbuchen" /></details>
           )}
     </div>
   );

@@ -50,7 +50,7 @@ export function PlaybookRuns({
         <h2 className="font-semibold">Vorgehen ({active.length} laufend)</h2>
         <Link href="/vorgehen" className="muted text-sm ml-auto">Alle Vorgehensmuster ansehen</Link>
       </div>
-      {runs.length === 0 && <p className="muted text-sm">Hier läuft noch kein Standard-Vorgehen. Ein Vorgehensmuster gibt Schritt für Schritt Orientierung – jeder Schritt wird als Aktion angelegt und darf begründet übersprungen werden.</p>}
+      {runs.length === 0 && <p className="muted text-sm">Hier läuft noch kein Standard-Vorgehen. Ein Vorgehensmuster gibt Schritt für Schritt Orientierung – jeder Schritt wird als Aufgabe angelegt und darf begründet übersprungen werden.</p>}
       {active.length > 1 && <p className="muted text-xs mb-1">Eine Zeile je Vorgehen – aufklappen für Schritt, Entwürfe und Erledigen.</p>}
       <div style={{ borderTop: active.length ? "1px solid var(--border)" : undefined }}>
         {active.map((r) => <RunRow key={r.id} r={r} back={back} users={users} open={active.length === 1} />)}
@@ -146,7 +146,7 @@ function RunCard({ r, back, users }: { r: RunView; back: string; users: User[] }
       <div className="flex flex-wrap items-baseline gap-2 mb-2">
         <strong>{r.playbookName}{r.persons.length ? ` – ${r.persons.join(", ")}` : ""}</strong>
         <Status label={playbookRunStatusLabel[r.status] ?? r.status} />
-        <span className="muted text-sm">verantwortlich: {r.ownerName}{r.salesOpsName ? ` · Sales Operations: ${r.salesOpsName}` : ""} · Projekt: <Link href={`/setups/${r.setupId}`}>{r.setupName}</Link>{r.opportunityId && r.opportunityTitle ? <> · Chance: <Link href={`/bedarfe/${r.opportunityId}`}>{r.opportunityTitle}</Link></> : null} · gestartet {fmtDate(r.createdAt)}</span>
+        <span className="muted text-sm">verantwortlich: {r.ownerName}{r.salesOpsName ? ` · Sales Operations: ${r.salesOpsName}` : ""} · Projekt: <Link href={`/setups/${r.setupId}`}>{r.setupName}</Link>{r.opportunityId && r.opportunityTitle ? <> · Chance: <Link href={`/chancen/${r.opportunityId}`}>{r.opportunityTitle}</Link></> : null} · gestartet {fmtDate(r.createdAt)}</span>
       </div>
       <ProcessStepper
         steps={r.steps.map((s) => ({ key: s.id, label: s.title }))}
@@ -164,7 +164,7 @@ function RunCard({ r, back, users }: { r: RunView; back: string; users: User[] }
           {current.doneCriterion && <p><span className="muted">Erledigt, wenn: </span>{current.doneCriterion}</p>}
           {current.action && (
             <p className="muted">
-              Aktion bei {current.action.ownerName}: {actionStatusLabel[current.action.status] ?? current.action.status}
+              Aufgabe bei {current.action.ownerName}: {actionStatusLabel[current.action.status] ?? current.action.status}
               {current.action.dueDate && ` · Richttermin ${fmtDate(current.action.dueDate)}`}
               {current.action.status === "VORGESCHLAGEN" && " – wartet auf Annahme (in „Meine Arbeit“)"}
             </p>

@@ -70,7 +70,7 @@ export function SetupMergeInto({ setupId, setupName, others, back }: { setupId: 
         <form action={cleanupMergeSetupsAction} className="mt-2 flex flex-wrap gap-2 items-end text-sm">
           <input type="hidden" name="back" value={back} />
           <input type="hidden" name="ids" value={setupId} />
-          <p className="w-full">Alles aus „{setupName}“ – Chancen, Positionen, Einsätze, Beobachtungen, Aktionen, Quellen, Beteiligte – zieht in das gewählte Projekt; „{setupName}“ verschwindet danach. Nichts geht verloren.</p>
+          <p className="w-full">Alles aus „{setupName}“ – Chancen, Positionen, Einsätze, Beobachtungen, Aufgaben, Quellen, Beteiligte – zieht in das gewählte Projekt; „{setupName}“ verschwindet danach. Nichts geht verloren.</p>
           <div><label className="label" htmlFor={`mi-${setupId}`}>Ziel-Projekt</label><select id={`mi-${setupId}`} name="keep" className="select" required defaultValue="">
             <option value="" disabled>Bitte wählen …</option>
             {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}

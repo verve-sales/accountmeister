@@ -17,7 +17,7 @@ const INTRO: Record<Layer, string> = {
   FAKT: "Was feststeht – Einsätze, Chancen, Personen, Buying Center.",
   AUSSAGE: "Was Beteiligte gesagt oder beobachtet haben, jüngstes zuerst. Ältere Aussagen sind blasser – sie sind ein Hinweis, kein Stand.",
   EINSCHAETZUNG: "Was daraus folgt – Health-Check, Strategiefaden, Chancen- und Buying-Center-Berater.",
-  PLAN: "Vereinbarte und vorgeschlagene Prioritäten, Kundenagenda, offene Züge aus dem Strategiefaden.",
+  PLAN: "Vereinbarte und vorgeschlagene Prioritäten, Kundenagenda, offene nächste Schritte aus dem Strategiefaden.",
   AUFGABE: "Was gerade jemand tut. Die KI schlägt dazu nichts Doppeltes vor.",
 };
 
@@ -52,7 +52,7 @@ export default async function KundenbildPage({ params, searchParams }: { params:
               <PendingButton className="btn btn-small" busy="Lese das Kundenbild …">Entwicklungsplan vorschlagen (KI)</PendingButton>
             </form>
           )}
-          <Link href={`/kunden/${p.account.id}`} className="btn btn-secondary btn-small">Zur Kundenakte</Link>
+          <Link href={`/kunden/${p.account.id}`} className="btn btn-secondary btn-small">Zum Kunden</Link>
         </span>
       </div>
       <p className="muted text-sm">Alles, was die Anwendung über {p.account.name} weiß, an einer Stelle – mit Quelle und Alter je Zeile. Genau dieses Bild bekommt die KI, wenn sie Vorschläge macht, berät oder antwortet. Stand {fmtDate(p.today)}{p.account.bdName ? ` · BD ${p.account.bdName}` : ""}.</p>
@@ -61,7 +61,7 @@ export default async function KundenbildPage({ params, searchParams }: { params:
       <section className="kpi-row" aria-label="Überblick">
         <div className="kpi"><div className="kpi-value">{p.health ? <HealthBadge score={p.health.score} level={p.health.level as never} coverage={p.health.coverage} /> : "–"}</div><div className="kpi-label">Health-Check</div></div>
         {layers.map((l) => (
-          <a key={l} href={`#${l.toLowerCase()}`} className="kpi"><div className="kpi-value">{p.counts[l]}</div><div className="kpi-label">{layerLabel[l]}{l === "AUSSAGE" ? (lastAge ? ` · letzte ${lastAge}` : " · noch keine") : ""}</div></a>
+          <a key={l} href={`?offen=${l.toLowerCase()}#${l.toLowerCase()}`} className="kpi"><div className="kpi-value">{p.counts[l]}</div><div className="kpi-label">{layerLabel[l]}{l === "AUSSAGE" ? (lastAge ? ` · letzte ${lastAge}` : " · noch keine") : ""}</div></a>
         ))}
       </section>
 
@@ -75,11 +75,12 @@ export default async function KundenbildPage({ params, searchParams }: { params:
         </section>
       )}
 
-      {layers.filter((l) => p.counts[l] > 0).map((l) => {
+      {/* e138: Ebenen einklappbar – die ersten beiden offen, die übrigen öffnet der Klick auf die Kennzahl oder die Überschrift */}
+      {layers.filter((l) => p.counts[l] > 0).map((l, li) => {
         const items = p.items.filter((i) => i.layer === l);
         return (
-          <section key={l} className="card" id={l.toLowerCase()}>
-            <h2 className="font-semibold">{layerLabel[l]} ({items.length})</h2>
+          <details key={l} className="card" id={l.toLowerCase()} open={li < 2 || (sp as { offen?: string }).offen === l.toLowerCase()}>
+            <summary className="font-semibold">{layerLabel[l]} ({items.length})</summary>
             <p className="muted text-xs mb-3">{INTRO[l]}</p>
             {l === "AUSSAGE" ? (
               <ol className="picture-timeline">
@@ -107,7 +108,7 @@ export default async function KundenbildPage({ params, searchParams }: { params:
                 ))}
               </div>
             )}
-          </section>
+          </details>
         );
       })}
       {layers.some((l) => p.counts[l] === 0) && <p className="muted text-sm">Noch leer: {layers.filter((l) => p.counts[l] === 0).map((l) => layerLabel[l]).join(", ")}.</p>}

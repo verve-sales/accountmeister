@@ -44,7 +44,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
-  await markSeen(actor, `/vorgaenge/${id}`);
+  await markSeen(actor, `/aufgaben/${id}`);
   let d;
   try {
     d = await getWorkItemDetail(actor, id);
@@ -53,7 +53,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
     throw e;
   }
   const { item: w, roles: r } = d;
-  const back = `/vorgaenge/${w.id}`;
+  const back = `/aufgaben/${w.id}`;
   const final = w.status === "ERLEDIGT" || w.status === "VERWORFEN";
   const worker = r.assignee || (!w.assigneeUserId && r.teamMember);
   const targets = await workTargets(actor);
@@ -76,7 +76,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
           {d.parent && (
             <>
               {" · Teil von "}
-              <Link href={`/vorgaenge/${d.parent.id}`}>{d.parent.title}</Link>
+              <Link href={`/aufgaben/${d.parent.id}`}>{d.parent.title}</Link>
             </>
           )}
         </p>
@@ -98,7 +98,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
           <div><dt className="muted">Frist</dt><dd style={w.overdue ? { color: "var(--danger)", fontWeight: 600 } : undefined}>{fmtDate(w.dueDate)}{w.overdue ? " (überfällig)" : ""}</dd></div>
           {w.slaDueDate && <div><dt className="muted">Zusage Team (SLA)</dt><dd>{fmtDate(w.slaDueDate)}</dd></div>}
           <div><dt className="muted">Ergebnis prüfen</dt><dd>{w.reviewRequired ? "ja, vor Abschluss durch Auftraggeber:in" : "nein"}</dd></div>
-          {d.blockedBy && <div><dt className="muted">Wartet auf</dt><dd><Link href={`/vorgaenge/${d.blockedBy.id}`}>{d.blockedBy.title}</Link> ({workStatusLabel[d.blockedBy.status]})</dd></div>}
+          {d.blockedBy && <div><dt className="muted">Wartet auf</dt><dd><Link href={`/aufgaben/${d.blockedBy.id}`}>{d.blockedBy.title}</Link> ({workStatusLabel[d.blockedBy.status]})</dd></div>}
         </dl>
         {w.description && <p className="text-sm mt-3" style={{ whiteSpace: "pre-wrap" }}>{w.description}</p>}
         {d.serviceFields.length > 0 && (

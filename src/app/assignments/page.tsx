@@ -78,7 +78,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
             <tbody>
               {requests.map((r) => (
                 <tr key={r.opportunityId}>
-                  <td><Link href={`/bedarfe/${r.opportunityId}`}><strong>{r.title}</strong></Link></td>
+                  <td><Link href={`/chancen/${r.opportunityId}`}><strong>{r.title}</strong></Link></td>
                   <td>{r.intermediary}</td>
                   <td className="muted">{r.endCustomer ?? "–"}</td>
                   <td>{r.person ?? <span className="muted">noch offen</span>}</td>
@@ -116,19 +116,25 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
           </div>
         )}
         {withOpps && <p className="muted text-xs mb-2">Chancen stehen in der Zeile der vorgesehenen Person, solange niemand benannt ist unter „Noch ohne Person“ – Phase von „vermutet“ (hell) bis „ausgewählt“ (kräftig), rot umrandet bei Überschneidung. Zeitraum ohne Angabe geschätzt.{shownOpps.length === 0 ? " Derzeit keine offene Chance." : ""}</p>}
-        {offers.length > 0 && <p className="muted text-xs mb-2">{offers.length} versendete{offers.length === 1 ? "s Angebot" : " Angebote"} aus <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> – gestrichelt unter den Einsätzen der Person.</p>}
+        {offers.length > 0 && <p className="muted text-xs mb-2">{offers.length} versendete{offers.length === 1 ? "s Angebot" : " Angebote"} aus <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> – gestrichelt unter den Einsätzen der Person.</p>}
         <AsgTimeline engagements={shown} opportunities={shownOpps} today={o.today} />
       </section>
 
       <section className="card" id="aufgaben">
         <h2 className="font-semibold">Aufgaben ({o.tasks.length})</h2>
         {o.tasks.length === 0 ? <p className="empty">Nichts offen.</p> : (
-          <div className="table-wrap"><table className="list text-sm mt-1">
-            <thead><tr><th>Was</th><th>Person</th><th>Kunde</th><th>Aufgabe</th><th>Fällig</th><th></th></tr></thead>
-            <tbody>
-              {o.tasks.map((t) => (
+          // e138: nach Art gruppiert statt dieselbe Art in jeder Zeile zu wiederholen
+          <div className="space-y-3 mt-1">
+            {[...new Set(o.tasks.map((t) => t.kind))].map((kind) => {
+              const group = o.tasks.filter((t) => t.kind === kind);
+              return (
+                <div key={kind}>
+                  <h3 className="text-sm font-semibold mb-1">{asgTaskLabel[kind]} <span className="muted font-normal">({group.length})</span></h3>
+                  <div className="table-wrap"><table className="list text-sm">
+                    <thead><tr><th>Person</th><th>Kunde</th><th>Aufgabe</th><th>Fällig</th><th data-nosort></th></tr></thead>
+                    <tbody>
+                  {group.map((t) => (
                 <tr key={t.key}>
-                  <td><span className="status">{asgTaskLabel[t.kind]}</span></td>
                   <td><strong>{t.person}</strong></td>
                   <td>{t.accountName}</td>
                   <td><Link href={t.href}>{t.title}</Link><span className="muted"> · {t.detail}</span></td>
@@ -153,8 +159,12 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table></div>
+                    </tbody>
+                  </table></div>
+                </div>
+              );
+            })}
+          </div>
         )}
         <p className="muted text-xs mt-2">Die Liste entsteht aus dem Stand der Einsätze: Verlängerungen, fehlende Bestellnummern und Verträge, offene Übergaben, überfällige Freelancer-Check-ins. Erledigt ist eine Zeile, sobald der Stand stimmt.</p>
       </section>

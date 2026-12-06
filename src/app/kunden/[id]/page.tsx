@@ -162,7 +162,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </>
           )}
         </span>
-        <Link href={`/kunden/${account.id}/bild`} className="btn btn-small">Kundenbild</Link>
+        <Link href={`/kunden/${account.id}/bild`} className="btn btn-secondary btn-small">Kundenbild</Link>
         {canLeadDevelopment(actor, account.id) && (
           <form action={proposeDevelopmentAction} data-inline>
             <input type="hidden" name="accountId" value={account.id} />
@@ -279,7 +279,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
               <ul className="space-y-1 text-sm">
                 {openChances.map((c) => (
                   <li key={c.id} className="flex flex-wrap gap-x-2">
-                    <Link href={`/bedarfe/${c.id}`} className="font-medium">{c.title}</Link>
+                    <Link href={`/chancen/${c.id}`} className="font-medium">{c.title}</Link>
                     <span className="muted">· {opportunityStatusLabel[c.status] ?? c.status} · {c.ownerName}{c.setupName ? ` · ${c.setupName}` : ""}{c.candidate ? ` · ${c.candidate.name}` : ""}</span>
                   </li>
                 ))}
@@ -287,7 +287,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </section>
           )}
 
-          <KundenAgenda accountId={account.id} initiatives={initiatives} canEdit={mayAgenda && account.status !== "ARCHIVED"} back={back} cards={cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>} kinds={["PRIORITAET", "HERAUSFORDERUNG"]} defaultKind="PRIORITAET" title="Kundenagenda – Prioritäten und Herausforderungen" intro={<>Was den Kunden treibt, in seinen Worten. Die <Link href={`/kunden/${account.id}?b=strategie`}>Schlüssel-Initiativen</Link> stehen unter Strategie – dort hängen Chancen, Vorgänge und KI-Vorschläge.</>} />
+          <KundenAgenda accountId={account.id} initiatives={initiatives} canEdit={mayAgenda && account.status !== "ARCHIVED"} back={back} cards={cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>} kinds={["PRIORITAET", "HERAUSFORDERUNG"]} defaultKind="PRIORITAET" title="Kundenagenda – Prioritäten und Herausforderungen" intro={<>Was den Kunden treibt, in seinen Worten. Die <Link href={`/kunden/${account.id}?b=strategie`}>Schlüssel-Initiativen</Link> stehen unter Strategie – dort hängen Chancen, Aufgaben und KI-Vorschläge.</>} />
           {account.status === "DORMANT" && <p className="text-sm" style={{ background: "var(--warn-soft)", border: "1px solid var(--border)", borderRadius: 8, padding: ".5rem .8rem" }}>Dieser Kunde ruht.{getConfig().FEATURE_VORGEHEN === "true" ? " Mit dem Vorgehen „Altkunden-Reaktivierung“ wird er wieder aktiv angegangen." : ""}</p>}
           {(runs.length > 0 || getConfig().FEATURE_VORGEHEN === "true") && (
           <PlaybookRuns
@@ -305,7 +305,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
         <>
           <section className="card" id="initiativen">
             <h2 className="font-semibold mb-1">Schlüssel-Initiativen des Kunden ({keyInitiatives.length})</h2>
-            <p className="muted text-sm mb-3">Je Initiative: die Chancen, die darauf einzahlen, die Vorgänge dazu und die KI-Vorschläge aus dem Eingang. Ein Klick öffnet die Initiative.</p>
+            <p className="muted text-sm mb-3">Je Initiative: die Chancen, die darauf einzahlen, die Aufgaben dazu und die KI-Vorschläge aus dem Eingang. Ein Klick öffnet die Initiative.</p>
             {keyInitiatives.length === 0 ? <p className="empty">Noch keine Schlüssel-Initiative erfasst. Tipp: aus einer Mail oder Account-Seite erkennt die KI sie als Karte.</p> : (
               <ul className="space-y-2">
                 {keyInitiatives.map((i) => (
@@ -316,7 +316,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
                         {(i.dueDate || i.dueHint) && <span className="muted text-xs">Termin {i.dueDate ? fmtDate(i.dueDate) : `„${i.dueHint}“`}</span>}
                         <span className="text-xs ml-auto flex gap-3">
                           <span>{pl(i.chances.filter((c) => c.status !== "BEENDET").length, "Chance", "Chancen")}</span>
-                          <span>{openWork(i.id)} Vorgang/Vorgänge offen</span>
+                          <span>{openWork(i.id)} {openWork(i.id) === 1 ? "Aufgabe" : "Aufgaben"} offen</span>
                           {cardCount(i.id) > 0 && <span style={{ color: "#b7791f", fontWeight: 600 }}>{cardCount(i.id)} KI-Vorschlag/Vorschläge</span>}
                           <span aria-hidden="true">›</span>
                         </span>
@@ -351,7 +351,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
               <ul className="space-y-1 text-sm">
                 {unassignedChances.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-2">
-                    <Link href={`/bedarfe/${o.id}`}>{o.title}</Link>
+                    <Link href={`/chancen/${o.id}`}>{o.title}</Link>
                     <span className="muted">· {opportunityStatusLabel[o.status] ?? o.status} · {o.setupName}</span>
                     {mayAgenda && keyInitiatives.length > 0 && (
                       <form action={linkChanceInitiativeAction} className="flex gap-1 items-center ml-auto">
@@ -388,12 +388,12 @@ export default async function KundePage({ params, searchParams }: { params: Prom
             </div>
           </details>
       <details className="card">
-        <summary className="font-semibold">Accountplan – Ausbau-Vorhaben und gespeicherte Stände</summary>
+        <summary className="font-semibold" title="Accountplan – Ausbau-Vorhaben und gespeicherte Stände">Accountplan<span className="sum-note"> – Ausbau-Vorhaben und gespeicherte Stände</span></summary>
         <AccountPlanView plan={plan} live>
           {mayEditPlan && (
             <div className="grid lg:grid-cols-2 gap-6 mt-2">
               <details>
-                <summary className="text-sm">Ausbau-Vorhaben vorschlagen (Verlängern, Ausweiten, Vertiefen, Übertragen)</summary>
+                <summary className="text-sm" title="Ausbau-Vorhaben vorschlagen (Verlängern, Ausweiten, Vertiefen, Übertragen)">Ausbau-Vorhaben vorschlagen<span className="sum-note"> (Verlängern, Ausweiten, Vertiefen, Übertragen)</span></summary>
                 <form action={createPriorityAction} className="mt-2 grid sm:grid-cols-2 gap-2">
                   <input type="hidden" name="accountId" value={account.id} />
                   <div className="sm:col-span-2"><label className="label" htmlFor="prTitle">Vorhaben</label><input id="prTitle" name="title" className="input" required minLength={3} placeholder="z. B. Testkoordination im Migrationsteam anbieten" /></div>
@@ -416,7 +416,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
                 </form>
               </details>
               <details>
-                <summary className="text-sm">Priorität ändern (Zustimmung, Zurückstellen, Rang)</summary>
+                <summary className="text-sm" title="Priorität ändern (Zustimmung, Zurückstellen, Rang)">Priorität ändern<span className="sum-note"> (Zustimmung, Zurückstellen, Rang)</span></summary>
                 {plan.priorities.length === 0 ? <p className="muted text-sm mt-2">Noch keine Vorhaben.</p> : (
                   <ul className="mt-2 space-y-2">
                     {plan.priorities.map((p) => (
@@ -484,7 +484,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
           <div id="sos">{(!ro && account.status !== "ARCHIVED") || openSos.length ? <SosPanel accountId={account.id} sos={sosList} back={back} canEdit={mayAgenda} setups={sosSetups} orders={sosOrders} /> : null}</div>
           <Beschaffung account={account} canEdit={mayAgenda && account.status !== "ARCHIVED"} back={back} />
           {getConfig().FEATURE_BESETZUNG === "true" && <Beschaffungsprofil actor={actor} account={account} back={back} />}
-          <WorkBlock actor={actor} subjectType="KUNDE" subjectId={account.id} back={back} title="Vorgänge am Kunden (ohne Initiative)" canCreate={account.status !== "ARCHIVED"} />
+          <WorkBlock actor={actor} subjectType="KUNDE" subjectId={account.id} back={back} title="Aufgaben am Kunden (ohne Initiative)" canCreate={account.status !== "ARCHIVED"} />
       {mayReassign && (
         <section className="card">
           <h2 className="font-semibold mb-2">Zuständigkeit</h2>

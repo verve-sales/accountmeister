@@ -114,7 +114,7 @@ export default async function FristenpruefungPage({ searchParams }: { searchPara
 
       <section className="card">
         <h2 className="font-semibold mb-2">Weiterhin manuell zu prüfen</h2>
-        <p className="muted text-sm">Vertrauliche Führungsnotizen und Zielgespräche (Dauer des Beschäftigungsverhältnisses + 1 Jahr) – die Anwendung kennt kein Austrittsdatum. Weeklys, Aktionen, Übergaben und Accountpläne (3 Jahre) – noch keine Sichtprüfung hinterlegt. Zugänge ausgeschiedener Beschäftigter (Pseudonymisierung des Namens nach 3 Jahren) – Deaktivierung erfolgt unter Verwaltung, die Pseudonymisierung folgt noch von Hand.</p>
+        <p className="muted text-sm">Vertrauliche Führungsnotizen und Zielgespräche (Dauer des Beschäftigungsverhältnisses + 1 Jahr) – die Anwendung kennt kein Austrittsdatum. Weeklys, Aufgaben, Übergaben und Accountpläne (3 Jahre) – noch keine Sichtprüfung hinterlegt. Zugänge ausgeschiedener Beschäftigter (Pseudonymisierung des Namens nach 3 Jahren) – Deaktivierung erfolgt unter Verwaltung, die Pseudonymisierung folgt noch von Hand.</p>
       </section>
     </div>
   );

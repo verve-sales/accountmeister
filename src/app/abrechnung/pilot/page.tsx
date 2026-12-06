@@ -30,7 +30,7 @@ export default async function PilotPage({ searchParams }: { searchParams: Search
       </div>
       <p className="muted text-sm">Für die Pilotpersonen bucht die Anwendung bestätigte Timesheets je Tag in Moco – stellvertretend für die Person, nie doppelt: Stehen in Moco schon Einträge, die nicht von hier stammen, bucht sie nicht und meldet es. Beim Umbuchen löscht sie nur ihre eigenen Einträge. Pilotpersonen sollten nicht mehr parallel über den Assistenten buchen.</p>
       <Feedback params={sp} />
-      {!o.writeOn && <div className="callout" data-tone="warn"><div>Das Schreiben nach Moco ist auf dem Server ausgeschaltet – es wird nichts gebucht. Die Betriebsverwaltung setzt <code>MOCO_WRITE=on</code>; der Moco-Schlüssel braucht Administrationsrechte, damit für andere Personen gebucht werden darf.</div></div>}
+      {!o.writeOn && <div className="callout" data-tone="warn"><div>Das Schreiben nach Moco ist auf dem Server ausgeschaltet – es wird nichts gebucht. Einschalten kann die Betriebsverwaltung; der Moco-Schlüssel braucht dafür Administrationsrechte, damit für andere Personen gebucht werden darf. <span className="muted text-xs" title="Servereinstellung MOCO_WRITE=on">Technik: Servereinstellung „MOCO_WRITE“.</span></div></div>}
 
       <section className="kpi-row" aria-label={`Stand ${monthLabel(month)}`}>
         <div className="kpi"><div className="kpi-value">{o.counts.inPilot}</div><div className="kpi-label">Timesheets {monthLabel(month)} im Pilot{o.counts.offen ? ` · ${o.counts.offen} noch nicht bestätigt` : ""}</div></div>

@@ -34,7 +34,7 @@ export default async function VertragsbueroPage({ searchParams }: { searchParams
         <h1 className="text-2xl font-semibold">Sales-Ops-Sicht</h1>
         <span className="muted text-sm">Verlängerungen anstoßen, Ansprechpartner und Unterlagen pflegen, Gleichlauf mit Moco halten.</span>
         {canManageSharePoint(actor) && <Link href="/verwaltung/sharepoint" className="text-sm ml-auto">SharePoint-Ablage</Link>}
-        <Link href="/auftragseingang" className={`btn btn-small${canManageSharePoint(actor) ? "" : " ml-auto"}`}>Angebot &amp; Bestellung</Link>
+        <Link href="/angebot-bestellung" className={`btn btn-small${canManageSharePoint(actor) ? "" : " ml-auto"}`}>Angebot &amp; Bestellung</Link>
       </div>
       <Feedback params={sp} />
 

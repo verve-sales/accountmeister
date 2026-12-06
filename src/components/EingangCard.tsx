@@ -79,12 +79,12 @@ export async function EingangCard({ s, canDecide, back, routeLine }: { s: Sugges
             {item.conditionsNote ? ` · ${item.conditionsNote}` : ""}
           </p>
         )}
-        {item.type === "CHANCE_STATUS" && opp && <p>Chance <Link href={`/bedarfe/${opp.id}`}>{opp.title}</Link>: {opportunityStatusLabel[opp.status] ?? opp.status} → <strong>{opportunityStatusLabel[item.status] ?? item.status}</strong>{item.reason ? <span className="muted"> · {item.reason}</span> : null}</p>}
-        {item.type === "ERLEDIGT" && (action || question) && <p>{action ? <>Aktion „{action.title}“</> : <>Frage „{question!.question.slice(0, 160)}“</>} wird abgehakt{item.result ? <span className="muted"> · {item.result}</span> : null}</p>}
+        {item.type === "CHANCE_STATUS" && opp && <p>Chance <Link href={`/chancen/${opp.id}`}>{opp.title}</Link>: {opportunityStatusLabel[opp.status] ?? opp.status} → <strong>{opportunityStatusLabel[item.status] ?? item.status}</strong>{item.reason ? <span className="muted"> · {item.reason}</span> : null}</p>}
+        {item.type === "ERLEDIGT" && (action || question) && <p>{action ? <>Aufgabe „{action.title}“</> : <>Frage „{question!.question.slice(0, 160)}“</>} wird abgehakt{item.result ? <span className="muted"> · {item.result}</span> : null}</p>}
         {item.type === "STIMMUNG" && engagement && <p>Einsatz <Link href={`/einsaetze/${engagement.id}`}>{engagement.title}</Link> · {item.side === "KUNDE" ? "Kunde" : "Freelancer"}: <strong>{item.mood.toLowerCase()}</strong></p>}
         {!["PERSON", "VERLAENGERUNG", "CHANCE_STATUS", "ERLEDIGT", "STIMMUNG"].includes(item.type) && s.observation && s.observation !== s.evidenceQuote && <p>{s.observation}</p>}
         {resolved.dueDate ? <p>Frist: <strong>{fmtDate(resolved.dueDate)}</strong></p> : item.type === "AKTION" && item.dueHint ? <p>Frist laut Text: {item.dueHint}</p> : null}
-        {opp && item.type !== "CHANCE_STATUS" ? <p className="muted">Wofür: <Link href={`/bedarfe/${opp.id}`}>{opp.title}</Link></p> : null}
+        {opp && item.type !== "CHANCE_STATUS" ? <p className="muted">Wofür: <Link href={`/chancen/${opp.id}`}>{opp.title}</Link></p> : null}
         {initiative ? <p><span className="status">Initiative</span> <Link href={`/kunden/${initiative.accountId}/initiativen/${initiative.id}`}>{initiative.title}</Link></p> : null}
         <p className="muted">Beleg: „{s.evidenceQuote.length > 260 ? `${s.evidenceQuote.slice(0, 260)} …` : s.evidenceQuote}“</p>
       </div>

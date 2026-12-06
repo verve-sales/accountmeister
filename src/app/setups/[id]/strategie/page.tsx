@@ -72,9 +72,9 @@ export default async function StrategiePage({ params, searchParams }: { params: 
         <div className="grid sm:grid-cols-3 gap-4 mt-3 text-sm">
           <div><div className="font-medium mb-1">Blockiert</div>{a.blockers.length === 0 ? <p className="muted">Nichts Dokumentiertes.</p> : <ul className="space-y-1">{a.blockers.map((b, i) => <li key={i} style={{ color: "#a12b1e" }}>{b}</li>)}</ul>}</div>
           <div><div className="font-medium mb-1">Was fehlt</div>{a.missing.length === 0 ? <p className="muted">Grundlagen vollständig.</p> : <ul className="space-y-1">{a.missing.map((m, i) => <li key={i}>{m}</li>)}</ul>}</div>
-          <div><div className="font-medium mb-1">Naheliegende Züge</div>{a.moves.length === 0 ? <p className="muted">Nichts vorbereitet.</p> : <ul className="space-y-1">{a.moves.map((m, i) => <li key={i}><Link href={m.href}>{m.text}</Link></li>)}</ul>}</div>
+          <div><div className="font-medium mb-1">Nächste Schritte</div>{a.moves.length === 0 ? <p className="muted">Nichts vorbereitet.</p> : <ul className="space-y-1">{a.moves.map((m, i) => <li key={i}><Link href={m.href}>{m.text}</Link></li>)}</ul>}</div>
         </div>
-        <p className="muted text-xs mt-3">Chancen: {a.opportunities.length ? a.opportunities.map((o) => `${o.title} (${o.status}, ${o.ageDays} Tage)`).join("; ") : "keine"} · {pl(a.counts.persons, "Person", "Personen")} · {pl(a.counts.openActions, "offene Aktion", "offene Aktionen")} · letztes bestätigtes Weekly {a.weekly.daysSince === null ? "keins" : `vor ${a.weekly.daysSince} Tagen`}</p>
+        <p className="muted text-xs mt-3">Chancen: {a.opportunities.length ? a.opportunities.map((o) => `${o.title} (${o.status}, ${o.ageDays} Tage)`).join("; ") : "keine"} · {pl(a.counts.persons, "Person", "Personen")} · {pl(a.counts.openActions, "offene Aufgabe", "offene Aufgaben")} · letztes bestätigtes Weekly {a.weekly.daysSince === null ? "keins" : `vor ${a.weekly.daysSince} Tagen`}</p>
       </section>
 
       {latest && (
@@ -115,11 +115,11 @@ export default async function StrategiePage({ params, searchParams }: { params: 
               <input id="nextStep" name="nextStep" className="input" required minLength={5} defaultValue={draft.nextStep} />
             </div>
             <div>
-              <div className="label">Züge (leer lassen = weglassen)</div>
+              <div className="label">Nächste Schritte (leer lassen = weglassen)</div>
               <div className="space-y-2">
                 {moves.map((m, k) => (
                   <div key={k} className="grid sm:grid-cols-12 gap-2 items-start">
-                    <input name={`moves.${k}.title`} className="input sm:col-span-5" placeholder={`Zug ${k + 1}`} defaultValue={m.title} maxLength={200} />
+                    <input name={`moves.${k}.title`} className="input sm:col-span-5" placeholder={`Schritt ${k + 1}`} defaultValue={m.title} maxLength={200} />
                     <input name={`moves.${k}.why`} className="input sm:col-span-4" placeholder="Warum jetzt" defaultValue={m.why} maxLength={600} />
                     <select name={`moves.${k}.ownerRole`} className="select sm:col-span-2" defaultValue={m.ownerRole}>
                       <option value="BD">BD</option><option value="ANKER">Kontaktpate</option><option value="PRINCIPAL">Principal</option>

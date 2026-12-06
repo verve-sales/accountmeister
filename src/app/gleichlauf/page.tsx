@@ -6,6 +6,7 @@ import { fmtDate } from "@/lib/labels";
 import { getCurrentActor } from "@/modules/identity/session";
 import { canSeeDrift, CEO_AFTER_WORKDAYS, listDrift, OPS_AFTER_WORKDAYS, type DriftRow } from "@/modules/gleichlauf/service";
 import { driftCheckNowAction } from "@/app/actions";
+import { HintButtons } from "@/components/MocoHints";
 
 export const metadata = { title: "Nicht im Gleichlauf" };
 
@@ -49,7 +50,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
                   <td>{r.title}<div className="muted text-xs" style={{ maxWidth: "36rem" }}>{r.detail}</div></td>
                   <td>{r.ownerName ?? <span className="muted">Sales Operations</span>}</td>
                   <td><span className={STAGE[r.stage].cls}>{STAGE[r.stage].label}</span></td>
-                  <td style={{ whiteSpace: "nowrap" }}><Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">in Moco</a></> : null}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{r.hint && <div className="mb-1"><HintButtons id={r.hint.id} kind={r.hint.kind} back="/gleichlauf" /></div>}<Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">in Moco</a></> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -59,7 +60,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
 
       <p className="muted text-xs">
         {lastCheckAt ? `Letzter Abgleich mit Moco und SharePoint: ${fmtDate(new Date(lastCheckAt))}.` : "Noch kein Abgleich mit Moco gelaufen."}
-        {lastCheckError ? ` Dabei nicht erreichbar: ${lastCheckError}.` : ""} Der Abgleich läuft täglich; er schreibt nie nach Moco. Quittierte Übergaben stehen unter <Link href="/uebergaben?f=alle">Verlauf der Übergaben</Link>, einzelne Abgleich-Hinweise lassen sich unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> ausblenden.
+        {lastCheckError ? ` Dabei nicht erreichbar: ${lastCheckError}.` : ""} Der Abgleich läuft täglich; er schreibt nie nach Moco. Quittierte Übergaben stehen unter <Link href="/uebergaben?f=alle">Verlauf der Übergaben</Link>, einzelne Abgleich-Hinweise lassen sich unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> ausblenden.
       </p>
     </div>
   );

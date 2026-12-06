@@ -154,7 +154,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
               {chip("selbst", sum.self, "nur selbst eingeschätzt", "#2453c7")}
               {chip("offen", sum.open, "offen", "#cfd4dc")}
             </div>
-            <div className="progress" role="img" aria-label={`${sum.practice + sum.course} von ${sum.total} Anforderungen belegt`}>
+            <div className="skill-progress" role="img" aria-label={`${sum.practice + sum.course} von ${sum.total} Anforderungen belegt`}>
               <i style={{ width: pct(sum.practice + sum.course), background: "#2f8a4a" }} /><i style={{ width: pct(sum.partial), background: "#e0b252" }} /><i style={{ width: pct(sum.self), background: "#8fa9e8" }} />
             </div>
           </div>
@@ -179,7 +179,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
                   <summary>
                     <span>{AREA_LABEL[a]}</span>
                     <span className="count">{rows.length} {rows.length === 1 ? "Eintrag" : "Einträge"}{!filter && all.length ? ` · ${done} von ${all.length} belegt` : ""}</span>
-                    {!filter && all.length > 0 && <span className="progress progress-mini" aria-hidden="true"><i style={{ width: w(done), background: "#2f8a4a" }} /><i style={{ width: w(cnt("partial")), background: "#e0b252" }} /><i style={{ width: w(cnt("self")), background: "#8fa9e8" }} /></span>}
+                    {!filter && all.length > 0 && <span className="skill-progress progress-mini" aria-hidden="true"><i style={{ width: w(done), background: "#2f8a4a" }} /><i style={{ width: w(cnt("partial")), background: "#e0b252" }} /><i style={{ width: w(cnt("self")), background: "#8fa9e8" }} /></span>}
                   </summary>
                   <div className="table-wrap"><table className="list skill text-sm">
                     <colgroup><col style={{ width: "26%" }} /><col style={{ width: "20%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /><col style={{ width: "14%" }} /><col style={{ width: "13%" }} /></colgroup>

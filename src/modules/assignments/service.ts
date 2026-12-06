@@ -169,7 +169,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     for (const p of derived.byEngagement.get(e.id)?.points.filter((x) => x.engagementId === e.id) ?? []) {
       if (p.kind === "ENDE") tasks.push({ key: p.key, engagementId: e.id, kind: "ENDE", title: p.title, detail: p.detail, ...base, due: p.due, overdue: true, href });
       else if (p.kind === "FOLGE" || p.kind === "NACHHALTEN") tasks.push({ key: p.key, engagementId: e.id, kind: "VERLAENGERUNG", title: p.title, detail: p.title.endsWith("umsetzen (Angebot, Bestellung, Vertrag)") ? (e.offerNumber ? `Angebot ${e.offerNumber}` : "noch kein Angebot – im AM erzeugen oder aus SharePoint übernehmen") : p.detail, ...base, due: p.due, overdue: p.overdue, href: `${href}#verlaengerung` });
-      else if (p.kind === "MOCO" && p.caseId) tasks.push({ key: p.key, engagementId: e.id, kind: "MOCO", title: p.title, detail: p.detail, ...base, due: null, overdue: false, href: `/auftragseingang/${p.caseId}#moco` });
+      else if (p.kind === "MOCO" && p.caseId) tasks.push({ key: p.key, engagementId: e.id, kind: "MOCO", title: p.title, detail: p.detail, ...base, due: null, overdue: false, href: `/angebot-bestellung/${p.caseId}#moco` });
       else if (p.kind === "BESTELLNUMMER") tasks.push({ key: p.key, engagementId: e.id, kind: "BESTELLUNG", title: p.title, detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
     }
     if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
@@ -416,7 +416,7 @@ export async function asgOffers(actor: Actor, engagements: AsgEngagement[]): Pro
         // parallel zum laufenden Einsatz ist bei Angeboten üblich (zweites Kontingent) – Hinweis, kein Alarm
         conflict: null,
         note: eng ? `parallel zum Einsatz bei ${eng.accountName}` : null,
-        href: `/auftragseingang/${c.id}`,
+        href: `/angebot-bestellung/${c.id}`,
       };
     })
     .filter((x) => x.end >= today)

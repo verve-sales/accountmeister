@@ -49,11 +49,11 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   if (!v) {
     return (
       <div className="space-y-5">
-        <p className="text-sm"><Link href={`/bedarfe/${id}`}>← zur Chance</Link></p>
+        <p className="text-sm"><Link href={`/chancen/${id}`}>← zur Chance</Link></p>
         <h1 className="text-2xl font-semibold">Konvertierungsvorgang</h1>
         <Feedback params={sp} />
         <section className="card space-y-2">
-          <p className="text-sm">Der Konvertierungsvorgang ist stillgelegt. Angebot oder Bestellung bitte unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link> hochladen – von dort entstehen Einsatz und Moco-Projekt.</p>
+          <p className="text-sm">Der Konvertierungsvorgang ist stillgelegt. Angebot oder Bestellung bitte unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> hochladen – von dort entstehen Einsatz und Moco-Projekt.</p>
         </section>
       </div>
     );
@@ -69,7 +69,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   const cur = (x: ConversionView) => x.steps.find((s) => s.state === "AKTUELL");
   return (
     <div className="space-y-5">
-      <nav className="crumbs" aria-label="Pfad"><Link href="/chancen">Pipeline</Link><Link href="/chancen">Chancen</Link><span>{v.accountName}</span><Link href={`/bedarfe/${id}`}>{v.opportunity.title}</Link></nav>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/chancen">Pipeline</Link><Link href="/chancen">Chancen</Link><span>{v.accountName}</span><Link href={`/chancen/${id}`}>{v.opportunity.title}</Link></nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Konvertierungsvorgang{all.length > 1 || v.position ? <span style={{ fontWeight: 400 }}> · {v.label}</span> : null}</h1>
         <span className="status">{CONV_STATUS[c.status] ?? c.status}</span>
@@ -82,7 +82,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
             <tbody>
               {all.map((x) => (
                 <tr key={x.conversion.id} style={x === v ? { background: "#e8f0f8" } : undefined}>
-                  <td>{x === v ? <strong>{x.label}</strong> : <Link href={`/bedarfe/${id}/vorgang?v=${x.conversion.id}`}>{x.label}</Link>}</td>
+                  <td>{x === v ? <strong>{x.label}</strong> : <Link href={`/chancen/${id}/vorgang?v=${x.conversion.id}`}>{x.label}</Link>}</td>
                   <td>{x.conversion.status === "LAUFEND" ? (cur(x) ? `Schritt ${cur(x)!.no} – ${cur(x)!.title}` : "läuft") : CONV_STATUS[x.conversion.status] ?? x.conversion.status}</td>
                   <td className="muted text-xs">{x.conversion.status === "LAUFEND" ? cur(x)?.note : x.conversion.status === "ABGEBROCHEN" ? x.conversion.endedReason : ""}</td>
                 </tr>
@@ -119,7 +119,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         {step("KLAERUNG").state !== "ERLEDIGT" && v.canEdit && (
           <form action={act} className="text-sm">
             <input type="hidden" name="op" value="clarify" /><input type="hidden" name="step" value="2" />
-            <p className="muted mb-2">Anforderung steht an der <Link href={`/bedarfe/${id}#chance`}>Chance</Link>; fehlende Pflichtunterlagen (NDA, Rahmenvertrag) zeigt das Beschaffungsprofil des Kunden.</p>
+            <p className="muted mb-2">Anforderung steht an der <Link href={`/chancen/${id}#chance`}>Chance</Link>; fehlende Pflichtunterlagen (NDA, Rahmenvertrag) zeigt das Beschaffungsprofil des Kunden.</p>
             <PendingButton busy="Speichere …" className="btn btn-small">Anforderung ist klar</PendingButton>
           </form>
         )}
@@ -127,7 +127,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
 
       <section className="card space-y-2" id="schritt-3">
         <StepHead s={step("BESETZUNG")} />
-        {v.positions.length === 0 ? <p className="text-sm">Die Position legst du an der <Link href={`/bedarfe/${id}#besetzung`}>Chance</Link> an – intern oder mit Freelancer. Steht die Person fest, genügt die Schnellbesetzung.</p> : (
+        {v.positions.length === 0 ? <p className="text-sm">Die Position legst du an der <Link href={`/chancen/${id}#besetzung`}>Chance</Link> an – intern oder mit Freelancer. Steht die Person fest, genügt die Schnellbesetzung.</p> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Position</th><th>Art</th><th>Besetzt mit</th><th>Stand</th></tr></thead>
             <tbody>

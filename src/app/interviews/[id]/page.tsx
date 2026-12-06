@@ -36,7 +36,7 @@ export default async function InterviewPage({ params, searchParams }: { params: 
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">{d.ctx ? <><Link href="/kunden">Kunden</Link> › <Link href={`/kunden/${d.ctx.account.id}`}>{d.ctx.account.name}</Link> › <Link href={`/setups/${d.ctx.setup.id}`}>{d.ctx.setup.name}</Link> › Interview</> : <><Link href="/kunden">Kunden</Link> › Interview neuer Kunde</>}</p>
+      <nav className="crumbs" aria-label="Pfad">{d.ctx ? <><Link href="/kunden">Kunden</Link><Link href={`/kunden/${d.ctx.account.id}`}>{d.ctx.account.name}</Link><Link href={`/setups/${d.ctx.setup.id}`}>{d.ctx.setup.name}</Link><span>Interview</span></> : <><Link href="/kunden">Kunden</Link><span>Interview neuer Kunde</span></>}</nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{d.interview.title}</h1>
         <Status label={interviewStatusLabel[d.interview.status] ?? d.interview.status} />

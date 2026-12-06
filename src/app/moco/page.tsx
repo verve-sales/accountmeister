@@ -157,7 +157,7 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
                     {leads.candidates.map((c) => (
                       <tr key={c.opportunityId}>
                         <td><input type="checkbox" name="opportunityId" value={c.opportunityId} defaultChecked={c.ready && c.status !== "ZURUECKGESTELLT"} disabled={!c.ready} aria-label={`${c.title} übertragen`} /></td>
-                        <td><Link href={`/bedarfe/${c.opportunityId}`}>{c.title}</Link><div className="muted text-xs">{c.setupTitle} · {c.ownerName}</div></td>
+                        <td><Link href={`/chancen/${c.opportunityId}`}>{c.title}</Link><div className="muted text-xs">{c.setupTitle} · {c.ownerName}</div></td>
                         <td>{c.accountName}{c.company ? <div className="muted text-xs">→ {c.company.name}{c.company.source === "VORSCHLAG" ? " (Namensgleichheit, wird verknüpft)" : ""}</div> : <div className="text-xs" style={{ color: "var(--danger)" }}>keine Moco-Firma</div>}</td>
                         <td><Status label={opportunityStatusLabel[c.status] ?? c.status} /></td>
                         <td>

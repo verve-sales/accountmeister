@@ -167,7 +167,7 @@ export default async function HealthPage({ params, searchParams }: { params: Pro
                   </tr>
                 ) : (
                 <tr key={e.orderId}>
-                  <td><Link href={`/bedarfe/${e.opportunityId}`}>{e.title}</Link><div className="muted text-xs">{e.setupName}</div></td>
+                  <td><Link href={`/chancen/${e.opportunityId}`}>{e.title}</Link><div className="muted text-xs">{e.setupName}</div></td>
                   <td className="text-sm">
                     {e.consultantName ?? <span className="muted">–</span>}
                     {isAnker(e.setupId, e.consultantUserId) && <div className="muted text-xs">zugleich Kontaktpate</div>}
@@ -285,7 +285,7 @@ function ExistingEngagementForm({ accountId, setups, open = false }: { accountId
   if (setups.length === 0) return <p className="muted text-sm mt-2">Zum Nachtragen braucht der Kunde mindestens ein Projekt.</p>;
   return (
     <details className="mt-3" open={open}>
-      <summary className="text-sm">Laufenden Einsatz nachtragen (bisher nicht im Tool)</summary>
+      <summary className="text-sm" title="Laufenden Einsatz nachtragen (bisher nicht im Tool)">Laufenden Einsatz nachtragen<span className="sum-note"> (bisher nicht im Tool)</span></summary>
       <form action={recordExistingEngagementAction} className="mt-2 grid sm:grid-cols-3 gap-3">
         <input type="hidden" name="accountId" value={accountId} />
         <div><label className="label" htmlFor="eeSetup">Projekt</label><select id="eeSetup" name="setupId" className="select" required defaultValue={setups[0]!.id}>{setups.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>

@@ -24,7 +24,7 @@ export default async function IntakePage({ params, searchParams }: { params: Pro
   const decided = d.intake.status !== "OFFEN";
   return (
     <div className="space-y-5">
-      <nav className="crumbs" aria-label="Pfad"><Link href={`/bedarfe/${d.opportunity.id}#besetzung`}>{d.opportunity.title}</Link><span>Texteingang</span></nav>
+      <nav className="crumbs" aria-label="Pfad"><Link href={`/chancen/${d.opportunity.id}#besetzung`}>{d.opportunity.title}</Link><span>Texteingang</span></nav>
       <h1 className="text-2xl font-semibold">Vorschläge aus dem Text prüfen</h1>
       <Feedback params={sp} />
       <section className="card text-sm">
@@ -65,7 +65,7 @@ export default async function IntakePage({ params, searchParams }: { params: Pro
         )}
       </form>
       <details className="card text-sm">
-        <summary>Eingefügter Text (Quelle am Projekt)</summary>
+        <summary title="Eingefügter Text (Quelle am Projekt)">Eingefügter Text<span className="sum-note"> (Quelle am Projekt)</span></summary>
         <pre className="mt-2" style={{ whiteSpace: "pre-wrap", fontFamily: "inherit" }}>{d.sourceBody}</pre>
       </details>
     </div>

@@ -64,6 +64,9 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
       </section>
       <Hint>In der Runde: Kunden mit laufenden Einsätzen, ohne Nebengeschäft. Rot: Health-Check gefährdet oder Einsatz endet in höchstens 4 Wochen ohne Klärung. Gelb: wackelig, zu wenig Daten, Ende in 8 Wochen offen oder weniger Köpfe als bei der letzten Runde. Alles ist aus dem Tool vorbefüllt – die Verantwortlichen bestätigen je Kunde.</Hint>
 
+      {r.fallback && (
+        <div className="callout" role="note"><div><strong>Ersatzweise: die Kunden deiner BDs.</strong> Dir ist noch kein Kunde als Principal zugeordnet – bis die Geschäftsführung das unter „Kundenverantwortliche“ nachholt, siehst du hier dieselben Kunden wie unter „Meine BDs“, nur lesend.</div></div>
+      )}
       {r.groups.length === 0 && (
         <section className="card empty-state">
           <div>
@@ -156,7 +159,7 @@ function Interesting({ a }: { a: RoundAccount }) {
     <div>
       <div className="muted text-xs">Interessantes seit der letzten Runde</div>
       {!any && <div className="muted">nichts Neues dokumentiert</div>}
-      {i.newChances.length > 0 && <div>{pl(i.newChances.length, "neue Chance", "neue Chancen")}: {i.newChances.slice(0, 3).map((c, n) => <span key={c.id}>{n ? ", " : ""}<Link href={`/bedarfe/${c.id}`}>{c.title}</Link></span>)}</div>}
+      {i.newChances.length > 0 && <div>{pl(i.newChances.length, "neue Chance", "neue Chancen")}: {i.newChances.slice(0, 3).map((c, n) => <span key={c.id}>{n ? ", " : ""}<Link href={`/chancen/${c.id}`}>{c.title}</Link></span>)}</div>}
       {i.openCards > 0 && <div><Link href={`/kunden/${a.accountId}?b=strategie`}>{i.openCards} offene KI-Vorschläge</Link></div>}
       {i.newPersons.length > 0 && <div>Neu beim Kunden: {i.newPersons.slice(0, 3).join(", ")}{i.newPersons.length > 3 ? " …" : ""}</div>}
     </div>

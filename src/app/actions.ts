@@ -175,7 +175,7 @@ export async function saveStrategyAction(fd: FormData) {
 export async function saveOpportunityAdviceAction(fd: FormData) {
   const data = formToObject(fd);
   const id = data.opportunityId ?? "";
-  return run(`/bedarfe/${id}`, async (actor) => {
+  return run(`/chancen/${id}`, async (actor) => {
     await saveOpportunityAdvice(actor, formToOpportunityAdviceInput(data));
   }, "Fassung gespeichert.");
 }
@@ -185,7 +185,7 @@ export async function saveOpportunityAdviceAction(fd: FormData) {
 export async function saveBuyingCenterAdviceAction(fd: FormData) {
   const data = formToObject(fd);
   const id = data.opportunityId ?? "";
-  return run(`/bedarfe/${id}`, async (actor) => {
+  return run(`/chancen/${id}`, async (actor) => {
     await saveBuyingCenterAdvice(actor, formToBuyingCenterAdviceInput(data));
   }, "Fassung gespeichert.");
 }
@@ -742,20 +742,20 @@ export async function createOpportunityAction(fd: FormData) {
       await linkChanceToInitiative(actor, o.id, data.initiativeId);
       if (data.back) return data.back;
     }
-    return `/bedarfe/${o.id}`;
+    return `/chancen/${o.id}`;
   }, "Chance angelegt.");
 }
 
 export async function updateOpportunityAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await updateOpportunity(actor, data.opportunityId ?? "", data);
   }, "Chance aktualisiert.");
 }
 
 export async function reassignOpportunityOwnerAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await reassignOpportunityOwner(actor, data.opportunityId ?? "", data);
   }, "Verantwortlichkeit umgestellt.");
 }
@@ -763,35 +763,35 @@ export async function reassignOpportunityOwnerAction(fd: FormData) {
 export async function saveMeddpiccAction(fd: FormData) {
   const data = formToObject(fd);
   const { opportunityId, version, ...fields } = data;
-  return run(`/bedarfe/${opportunityId}`, async (actor) => {
+  return run(`/chancen/${opportunityId}`, async (actor) => {
     await saveMeddpicc(actor, opportunityId ?? "", { version: Number(version), fields });
   }, "Qualifizierungshilfe gespeichert – ohne Bewertung, nur dokumentiert.");
 }
 
 export async function confirmOpportunityAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await confirmOpportunity(actor, data.opportunityId ?? "", data);
   }, "Chance bestätigt – mit Quelle und Zeitpunkt dokumentiert.");
 }
 
 export async function changeOpportunityStatusAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId}`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId}`), async (actor) => {
     await changeOpportunityStatus(actor, data.opportunityId ?? "", { version: Number(data.version), status: data.status as never, reason: data.reason });
   }, "Status der Chance geändert.");
 }
 
 export async function addParticipationAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await addParticipation(actor, data);
   }, "Rolle im Buying Center festgehalten.");
 }
 
 export async function removeParticipationAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await removeParticipation(actor, data.participationId ?? "");
   }, "Rolle entfernt.");
 }
@@ -806,77 +806,77 @@ export async function createProfileReferenceAction(fd: FormData) {
 export async function createOfferAction(fd: FormData) {
   const data = formToObject(fd);
   const profileReferenceIds = fd.getAll("profileReferenceIds").filter((v): v is string => typeof v === "string");
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await createOffer(actor, { ...data, profileReferenceIds });
   }, "Angebot als Entwurf angelegt. Ein Entwurf gilt nicht als vorgestellt.");
 }
 
 export async function presentOfferAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await presentOffer(actor, data.offerId ?? "", data);
   }, "Vorstellungsereignis bestätigt und belegt.");
 }
 
 export async function changeOfferStatusAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await changeOfferStatus(actor, data.offerId ?? "", { version: Number(data.version), status: data.status as never, note: data.note });
   }, data.status === "AKZEPTIERT" ? "Rückmeldung festgehalten. Ein akzeptiertes Angebot ist noch kein Auftrag." : "Angebotsstatus geändert.");
 }
 
 export async function createOrderAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await createOrder(actor, data);
   }, "Auftrag in Vorbereitung angelegt.");
 }
 
 export async function confirmOrderAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await confirmOrder(actor, data.orderId ?? "", data);
   }, "Beauftragung bestätigt.");
 }
 
 export async function orderEvidenceIncompleteAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await markOrderEvidenceIncomplete(actor, data.orderId ?? "", { version: Number(data.version), note: data.note ?? "" });
   }, "Fehlender Nachweis festgehalten.");
 }
 
 export async function cancelOrderAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await cancelOrder(actor, data.orderId ?? "", { version: Number(data.version), reason: data.reason ?? "" });
   }, "Auftrag beendet/storniert.");
 }
 
 export async function addStartRequirementAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await addStartRequirement(actor, data);
   }, "Startvoraussetzung erfasst.");
 }
 
 export async function setRequirementStatusAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await setRequirementStatus(actor, data.requirementId ?? "", data);
   }, "Stand der Startvoraussetzung gespeichert.");
 }
 
 export async function markReadyAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await markReady(actor, data.orderId ?? "", { version: Number(data.version) });
   }, "Einsatz startbereit – alle erfassten Startvoraussetzungen sind bestätigt oder begründet nicht anwendbar.");
 }
 
 export async function markStartedAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId}`, async (actor) => {
+  return run(`/chancen/${data.opportunityId}`, async (actor) => {
     await markStarted(actor, data.orderId ?? "", { version: Number(data.version), startedAt: data.startedAt, note: data.note });
   }, "Start als bestätigtes Ereignis festgehalten.");
 }
@@ -939,15 +939,15 @@ export async function setUserStatusAction(fd: FormData) {
 
 export async function confirmCollectionAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/auftragseingang/${data.caseId ?? ""}#sammelbestellung`, async (actor) => {
+  return run(`/angebot-bestellung/${data.caseId ?? ""}#sammelbestellung`, async (actor) => {
     const { confirmCollection } = await import("@/modules/o2o/service");
     await confirmCollection(actor, data.caseId ?? "", data);
-    return "/auftragseingang?ansicht=alle";
+    return "/angebot-bestellung?ansicht=alle";
   }, "Sammelbestellung bestätigt – je Position ein Vorgang mit derselben Bestellnummer.");
 }
 
 export async function runOrderSyncAction() {
-  return run("/auftragseingang#abgleich", async (actor) => {
+  return run("/angebot-bestellung#abgleich", async (actor) => {
     const { runSyncNow } = await import("@/modules/o2o/sync");
     const r = await runSyncNow(actor);
     throw new PendingInfo(`Abgleich fertig: ${r.items.length ? `${r.items.length} Hinweis${r.items.length === 1 ? "" : "e"}` : "alles synchron"}${r.retried ? `, ${r.retried} Ablage(n) nachgeholt` : ""}${r.error ? ` – ${r.error}` : ""}.`);
@@ -956,7 +956,7 @@ export async function runOrderSyncAction() {
 
 export async function hideOrderSyncItemAction(fd: FormData) {
   const data = formToObject(fd);
-  return run("/auftragseingang#abgleich", async (actor) => {
+  return run("/angebot-bestellung#abgleich", async (actor) => {
     const { hideSyncItem } = await import("@/modules/o2o/sync");
     await hideSyncItem(actor, data.key ?? "");
   }, "Hinweis ausgeblendet.");
@@ -964,7 +964,7 @@ export async function hideOrderSyncItemAction(fd: FormData) {
 
 export async function refileCaseAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/auftragseingang/${data.caseId ?? ""}`, async (actor) => {
+  return run(`/angebot-bestellung/${data.caseId ?? ""}`, async (actor) => {
     const { requireCase } = await import("@/modules/o2o/service");
     await requireCase(actor, data.caseId ?? "");
     const { fileCaseDocuments } = await import("@/modules/o2o/files");
@@ -1369,7 +1369,7 @@ export async function setInitiativeStatusAction(fd: FormData) {
 
 export async function linkChanceInitiativeAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}`), async (actor) => {
     await linkChanceToInitiative(actor, data.opportunityId ?? "", data.initiativeId || null);
   }, "Zuordnung zur Kundeninitiative gespeichert.");
 }
@@ -1424,15 +1424,15 @@ export async function createWorkItemAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, "/meine-arbeit"), async (actor) => {
     const w = await createWorkItem(actor, data);
-    if (data.open === "1") return `/vorgaenge/${w.id}`;
-  }, "Vorgang angelegt.");
+    if (data.open === "1") return `/aufgaben/${w.id}`;
+  }, "Aufgabe angelegt.");
 }
 
 export async function workItemAction(fd: FormData) {
   const data = formToObject(fd);
   const labels: Record<string, string> = {
     ANNEHMEN: "Angenommen.",
-    UEBERNEHMEN: "Übernommen – der Vorgang liegt jetzt bei dir.",
+    UEBERNEHMEN: "Übernommen – die Aufgabe liegt jetzt bei dir.",
     ABLEHNEN: "Abgelehnt – die Auftraggeber:in ist informiert.",
     STARTEN: "In Arbeit.",
     FORTSETZEN: "Weiter in Arbeit.",
@@ -1443,7 +1443,7 @@ export async function workItemAction(fd: FormData) {
     VERWERFEN: "Verworfen.",
     ERNEUT_ANFRAGEN: "Erneut angefragt.",
   };
-  return run(backOf(data, `/vorgaenge/${data.workItemId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
     const u = await actOnWorkItem(actor, data.workItemId ?? "", data);
     if (data.action === "ABSCHLIESSEN" && u.status === "ZUR_PRUEFUNG") throw new PendingInfo("Ergebnis übergeben – liegt jetzt zur Prüfung bei der Auftraggeber:in.");
   }, labels[data.action ?? ""] ?? "Gespeichert.");
@@ -1451,30 +1451,30 @@ export async function workItemAction(fd: FormData) {
 
 export async function reassignWorkItemAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/vorgaenge/${data.workItemId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
     await reassignWorkItem(actor, data.workItemId ?? "", data);
   }, "Umverteilt.");
 }
 
 export async function updateWorkItemAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/vorgaenge/${data.workItemId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
     await updateWorkItem(actor, data.workItemId ?? "", data);
   }, "Gespeichert.");
 }
 
 export async function toggleChecklistAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/vorgaenge/${data.workItemId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
     await toggleChecklistItem(actor, data.workItemId ?? "", data);
   }, "Checkliste aktualisiert.");
 }
 
 export async function watchWorkItemAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/vorgaenge/${data.workItemId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
     await setWatching(actor, data.workItemId ?? "", data.watch === "1");
-  }, data.watch === "1" ? "Du beobachtest diesen Vorgang." : "Du beobachtest diesen Vorgang nicht mehr.");
+  }, data.watch === "1" ? "Du beobachtest diese Aufgabe." : "Du beobachtest diese Aufgabe nicht mehr.");
 }
 
 export async function addCommentAction(fd: FormData) {
@@ -1566,7 +1566,7 @@ function requireStaffingFlag() {
 
 export async function createPositionAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
     requireStaffingFlag();
     const p = await createPosition(actor, data.opportunityId ?? "", data);
     if (data.open === "1") return `/besetzung/${p.id}`;
@@ -1575,7 +1575,7 @@ export async function createPositionAction(fd: FormData) {
 
 export async function quickFillAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
     requireStaffingFlag();
     // e97: ohne Zusage des Kunden entsteht kein Einsatz, außer es wird ausdrücklich bestätigt
     const { assertCustomerYes } = await import("@/modules/staffing/service");
@@ -1587,7 +1587,7 @@ export async function quickFillAction(fd: FormData) {
 
 export async function earmarkPersonAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
     requireStaffingFlag();
     const { earmarkPerson } = await import("@/modules/staffing/service");
     await earmarkPerson(actor, data.opportunityId ?? "", data);
@@ -1681,7 +1681,7 @@ export async function selectCandidacyAction(fd: FormData) {
     requireStaffingFlag();
     const r = await selectCandidacy(actor, data.candidacyId ?? "", data);
     if (r.already) throw new PendingInfo("Diese Auswahl war bereits bestätigt – nichts geändert.");
-  }, "Auswahl bestätigt – die Position ist besetzt. Weiter im Abschluss der Chance (Angebot/Auftrag).");
+  }, "Auswahl bestätigt – die Position ist besetzt. Weiter unter „Angebot & Bestellung“: Angebot oder Bestellung hochladen.");
 }
 
 export async function updateFreelancerAction(fd: FormData) {
@@ -1710,7 +1710,7 @@ export async function saveAdDraftAction(fd: FormData) {
 
 export async function createStaffingIntakeAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}#besetzung`), async (actor) => {
     requireStaffingFlag();
     const r = await createStaffingIntake(actor, data.opportunityId ?? "", data);
     return `/besetzung/eingang/${r.id}`;
@@ -1722,7 +1722,7 @@ export async function applyStaffingIntakeAction(fd: FormData) {
   return run(backOf(data, `/besetzung/eingang/${data.intakeId ?? ""}`), async (actor) => {
     requireStaffingFlag();
     await applyStaffingIntake(actor, data.intakeId ?? "", data);
-    return `/bedarfe/${data.opportunityId ?? ""}#besetzung`;
+    return `/chancen/${data.opportunityId ?? ""}#besetzung`;
   }, data.decision === "VERWERFEN" ? "Texteingang verworfen." : "Positionen als Entwurf übernommen.");
 }
 
@@ -1801,6 +1801,23 @@ export async function decideMoveAction(fd: FormData) {
     const { decideMove } = await import("@/modules/development/service");
     const m = await decideMove(actor, data);
     throw new PendingInfo(m.status === "ZUGEWIESEN" ? `Zugewiesen: ${m.title.slice(0, 80)}` : "Verworfen – die Begründung fließt in künftige Vorschläge ein.");
+  }, "");
+}
+
+/** e138: Sammelbearbeitung – angekreuzte Vorschläge unverändert zuweisen oder mit einem Grund verwerfen. */
+export async function decideMovesAction(fd: FormData) {
+  const ids = fd.getAll("moveId").map(String).filter(Boolean).slice(0, 200);
+  const decision = String(fd.get("decision") ?? "");
+  const reason = String(fd.get("reason") ?? "");
+  return run("/entwicklung#offen", async (actor) => {
+    if (!ids.length) throw new ValidationError("Bitte mindestens einen Vorschlag ankreuzen.");
+    const { decideMove } = await import("@/modules/development/service");
+    let ok = 0;
+    const skipped: string[] = [];
+    for (const moveId of ids) {
+      try { await decideMove(actor, { moveId, decision, reason }); ok++; } catch (e) { skipped.push((e as Error).message.slice(0, 80)); }
+    }
+    throw new PendingInfo(`${ok} ${decision === "VERWERFEN" ? "verworfen" : "zugewiesen"}.${skipped.length ? ` Übersprungen: ${skipped.join(" · ")}` : ""}`);
   }, "");
 }
 
@@ -2028,7 +2045,7 @@ export async function portfolioDecisionAction(fd: FormData) {
   return run(backOf(data, `/meine-bds/${data.accountId ?? ""}`), async (actor) => {
     const { leaveDecision } = await import("@/modules/portfolio/service");
     await leaveDecision(actor, data.accountId ?? "", data);
-  }, "Beim BD als Vorgang hinterlegt – steht bei ihm oben auf Start.");
+  }, "Beim BD als Aufgabe hinterlegt – steht bei ihm oben auf Start.");
 }
 
 // --- Moco-Anbindung (Etappe 31) -----------------------------------------------
@@ -2083,19 +2100,19 @@ export async function mocoSyncNowAction(fd: FormData) {
 
 export async function addOrderPositionAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}#positionen`, async (actor) => {
+  return run(`/angebot-bestellung/${id}#positionen`, async (actor) => {
     const { addOrderPosition } = await import("@/modules/o2o/service");
     const row = await addOrderPosition(actor, id, { pos: String(fd.get("pos") ?? ""), offerId: String(fd.get("offerId") ?? ""), engagementId: String(fd.get("engagementId") ?? "") });
-    throw new PendingInfo(`Position ${row.orderPosition} übernommen als ${row.number}.`, `/auftragseingang/${row.id}`);
+    throw new PendingInfo(`Position ${row.orderPosition} übernommen als ${row.number}.`, `/angebot-bestellung/${row.id}`);
   }, "");
 }
 
 export async function linkOfferToOrderAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { linkOfferToOrder } = await import("@/modules/o2o/service");
     const row = await linkOfferToOrder(actor, id, String(fd.get("orderCaseId") ?? ""));
-    throw new PendingInfo(`Angebot der Bestellung ${row.orderNumber ?? row.number} zugeordnet – es ist nicht mehr offen, die Chance ist erledigt.`, `/auftragseingang/${row.id}`);
+    throw new PendingInfo(`Angebot der Bestellung ${row.orderNumber ?? row.number} zugeordnet – es ist nicht mehr offen, die Chance ist erledigt.`, `/angebot-bestellung/${row.id}`);
   }, "");
 }
 
@@ -2171,7 +2188,7 @@ export async function mocoPushLeadsAction(fd: FormData) {
 export async function mocoLeadAction(fd: FormData) {
   const data = formToObject(fd);
   const id = String(data.opportunityId ?? "");
-  return run(backOf(data, `/bedarfe/${id}`), async (actor) => {
+  return run(backOf(data, `/chancen/${id}`), async (actor) => {
     const { createMocoLeadFor } = await import("@/modules/opportunities/service");
     const r = await createMocoLeadFor(actor, id, data.createCompany === "on");
     if (!r.dealId) throw new DomainError("VALIDATION", r.note, 400);
@@ -2192,20 +2209,20 @@ export async function deleteEngagementAction(fd: FormData) {
 
 export async function deleteOpportunityAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(backOf(data, `/bedarfe/${data.opportunityId ?? ""}`), async (actor) => {
+  return run(backOf(data, `/chancen/${data.opportunityId ?? ""}`), async (actor) => {
     const { deleteOpportunityPermanently } = await import("@/modules/deletion/objects");
     const { db, schema } = await import("@/db/client");
     const { eq } = await import("drizzle-orm");
     const opp = await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, data.opportunityId ?? ""), columns: { setupId: true } });
     const r = await deleteOpportunityPermanently(actor, data.opportunityId ?? "", data);
-    if (data.back && !data.back.startsWith(`/bedarfe/`)) return `${data.back}${data.back.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`Chance „${r.title}“ gelöscht.`)}`;
+    if (data.back && !data.back.startsWith(`/chancen/`)) return `${data.back}${data.back.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`Chance „${r.title}“ gelöscht.`)}`;
     return opp ? `/setups/${opp.setupId}?ok=${encodeURIComponent(`Chance „${r.title}“ gelöscht.`)}` : "/kunden";
   }, "Chance gelöscht.");
 }
 
 export async function quickDeleteChanceAction(fd: FormData) {
   const data = formToObject(fd);
-  const back = data.back && data.back.startsWith("/") && !data.back.startsWith("/bedarfe/") ? data.back : "/assignments";
+  const back = data.back && data.back.startsWith("/") && !data.back.startsWith("/chancen/") ? data.back : "/assignments";
   return run(back, async (actor) => {
     const { deleteChanceWithMoco } = await import("@/modules/deletion/objects");
     const r = await deleteChanceWithMoco(actor, data.opportunityId ?? "");
@@ -2257,7 +2274,7 @@ export async function addPrincipalAgreementAction(fd: FormData) {
   return run(back, async (actor) => {
     const { addAgreement } = await import("@/modules/principals/service");
     await addAgreement(actor, pid, data);
-  }, "Vereinbarung festgehalten – sie liegt als Vorgang mit Frist beim Principal.");
+  }, "Vereinbarung festgehalten – sie liegt als Aufgabe mit Frist beim Principal.");
 }
 
 // --- Kundenrunde (Etappe 45) -----------------------------------------------------
@@ -2418,7 +2435,7 @@ function fdObject(fd: FormData): Record<string, string> {
 export async function conversionStepAction(opportunityId: string, conversionId: string, fd: FormData) {
   const data = fdObject(fd);
   const op = data.op ?? "";
-  return run(`/bedarfe/${opportunityId}/vorgang?v=${conversionId}#schritt-${data.step ?? ""}`, async (actor) => {
+  return run(`/chancen/${opportunityId}/vorgang?v=${conversionId}#schritt-${data.step ?? ""}`, async (actor) => {
     const c = await import("@/modules/conversion/service");
     if (op === "clarify") {
       await c.markClarified(actor, conversionId);
@@ -2545,7 +2562,7 @@ export async function assignIntakeSetupAction(fd: FormData) {
 /** Überzählige, noch unbesetzte Position einer Chance entfernen – ohne Begründung (e47). */
 export async function removePositionAction(fd: FormData) {
   const data = formToObject(fd);
-  return run(`/bedarfe/${data.opportunityId ?? ""}#konvertierung`, async (actor) => {
+  return run(`/chancen/${data.opportunityId ?? ""}#konvertierung`, async (actor) => {
     requireStaffingFlag();
     const { db, schema } = await import("@/db/client");
     const { eq } = await import("drizzle-orm");
@@ -2596,40 +2613,40 @@ function formFields(fd: FormData): Record<string, string> {
 
 export async function uploadOrderCaseAction(fd: FormData) {
   const forCaseId = String(fd.get("forCaseId") ?? "");
-  return run(forCaseId ? `/auftragseingang/${forCaseId}` : "/auftragseingang", async (actor) => {
+  return run(forCaseId ? `/angebot-bestellung/${forCaseId}` : "/angebot-bestellung", async (actor) => {
     const file = fd.get("file");
     if (!(file instanceof File) || file.size === 0) throw new ValidationError("Bitte eine Datei auswählen.");
     const { uploadForCase } = await import("@/modules/o2o/service");
     const c = await uploadForCase(actor, file, { forCaseId: forCaseId || undefined });
-    if (c.status === "BEAUFTRAGT" && !forCaseId) throw new PendingInfo(`Diese Datei ist schon als ${c.number} erfasst. Die Bestellung hat noch offene Positionen – unten unter „Weitere Positionen dieser Bestellung“ zuordnen.`, `/auftragseingang/${c.id}#positionen`);
-    return `/auftragseingang/${c.id}`;
+    if (c.status === "BEAUFTRAGT" && !forCaseId) throw new PendingInfo(`Diese Datei ist schon als ${c.number} erfasst. Die Bestellung hat noch offene Positionen – unten unter „Weitere Positionen dieser Bestellung“ zuordnen.`, `/angebot-bestellung/${c.id}#positionen`);
+    return `/angebot-bestellung/${c.id}`;
   }, "Gelesen – bitte die Felder prüfen und bestätigen.");
 }
 
 export async function confirmOrderCaseAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { confirmCase } = await import("@/modules/o2o/service");
     const c = await confirmCase(actor, id, formFields(fd));
     // e108: sagen, was in Moco wirklich passiert ist
     const moco = ((c.systems ?? {}) as { moco?: { mode?: string; results?: { state: string; title: string; detail: string }[] } }).moco;
     const open = (moco?.results ?? []).filter((r) => r.state !== "ERLEDIGT");
     const msg = moco?.mode === "GESCHRIEBEN" || moco?.mode === "LEAD" ? "Bestätigt – Accountmeister fortgeschrieben, in Moco eingetragen." : open.length ? `Bestätigt – Accountmeister fortgeschrieben. In Moco noch offen: ${open.map((r) => `${r.title}: ${r.detail}`).join(" · ")}` : "Bestätigt – Accountmeister fortgeschrieben. Nach Moco wird nicht geschrieben (ausgeschaltet).";
-    throw new PendingInfo(msg, `/auftragseingang/${c.id}`);
+    throw new PendingInfo(msg, `/angebot-bestellung/${c.id}`);
   }, "Bestätigt.");
 }
 
 export async function offerWithoutDocumentAction(fd: FormData) {
-  return run("/auftragseingang#ohne-dokument", async (actor) => {
+  return run("/angebot-bestellung#ohne-dokument", async (actor) => {
     const { createOfferWithoutDocument } = await import("@/modules/o2o/service");
     const c = await createOfferWithoutDocument(actor, formFields(fd));
-    return `/auftragseingang/${c.id}`;
+    return `/angebot-bestellung/${c.id}`;
   }, "Angebot erfasst.");
 }
 
 export async function setEndCustomerAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { setEndCustomer } = await import("@/modules/o2o/service");
     await setEndCustomer(actor, id, formFields(fd));
   }, "Endkunde eingetragen – Chance, Einsatz und Unterlagen sind umgezogen.");
@@ -2637,7 +2654,7 @@ export async function setEndCustomerAction(fd: FormData) {
 
 export async function renameCaseRoleAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { renameCaseRole } = await import("@/modules/o2o/service");
     await renameCaseRole(actor, id, String(fd.get("role") ?? ""));
   }, "Rolle geändert. Offene Moco-Schritte verwenden den neuen Namen.");
@@ -2645,10 +2662,10 @@ export async function renameCaseRoleAction(fd: FormData) {
 
 export async function cancelOrderCaseAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { cancelCase } = await import("@/modules/o2o/service");
     const c = await cancelCase(actor, id, String(fd.get("reason") ?? ""));
-    return c.status === "VERWORFEN" ? "/auftragseingang" : `/auftragseingang/${id}`;
+    return c.status === "VERWORFEN" ? "/angebot-bestellung" : `/angebot-bestellung/${id}`;
   }, "Erledigt.");
 }
 
@@ -2706,7 +2723,7 @@ export async function moveOpportunityStageAction(id: string, version: number, to
 export async function moveOpportunityProjectAction(fd: FormData) {
   const data = formToObject(fd);
   const id = data.opportunityId ?? "";
-  return run(`/bedarfe/${id}`, async (actor) => {
+  return run(`/chancen/${id}`, async (actor) => {
     const { moveOpportunityToProject } = await import("@/modules/opportunities/service");
     await moveOpportunityToProject(actor, id, { setupId: data.setupId, newName: data.newName });
   }, "Projekt geändert.");
@@ -2716,18 +2733,18 @@ export async function moveOpportunityProjectAction(fd: FormData) {
 
 export async function splitRenewalCaseAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}`, async (actor) => {
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
     const { splitRenewalCase } = await import("@/modules/o2o/service");
     const c = await splitRenewalCase(actor, id);
     const moco = ((c.systems ?? {}) as { moco?: { mode?: string; results?: { state: string; title: string; detail: string }[] } }).moco;
     const open = (moco?.results ?? []).filter((r) => r.state !== "ERLEDIGT");
-    throw new PendingInfo(`Eigener Abschnitt angelegt – der bisherige Einsatz endet wieder zum alten Datum (auch in Moco).${moco?.mode === "GESCHRIEBEN" ? " Neues Moco-Projekt angelegt." : open.length ? ` In Moco noch offen: ${open.map((r) => `${r.title}: ${r.detail}`).join(" · ")}` : ""}`, `/auftragseingang/${c.id}`);
+    throw new PendingInfo(`Eigener Abschnitt angelegt – der bisherige Einsatz endet wieder zum alten Datum (auch in Moco).${moco?.mode === "GESCHRIEBEN" ? " Neues Moco-Projekt angelegt." : open.length ? ` In Moco noch offen: ${open.map((r) => `${r.title}: ${r.detail}`).join(" · ")}` : ""}`, `/angebot-bestellung/${c.id}`);
   }, "");
 }
 
 export async function writeCaseToMocoAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}#moco`, async (actor) => {
+  return run(`/angebot-bestellung/${id}#moco`, async (actor) => {
     const { writeCaseToMoco } = await import("@/modules/o2o/moco");
     const r = await writeCaseToMoco(actor, id, { allowCreateCustomer: fd.get("createCustomer") === "on", allowCreateBroker: fd.get("createBroker") === "on" });
     const open = r.steps.filter((s) => s.state !== "ERLEDIGT");
@@ -2737,13 +2754,13 @@ export async function writeCaseToMocoAction(fd: FormData) {
 
 export async function setCaseTravelBudgetAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
-  return run(`/auftragseingang/${id}#moco`, async (actor) => {
+  return run(`/angebot-bestellung/${id}#moco`, async (actor) => {
     const { setCaseTravelBudget } = await import("@/modules/o2o/moco");
     const { parseEuro } = await import("@/modules/o2o/service");
     const raw = String(fd.get("travelBudget") ?? "").trim();
     const amount = parseEuro(raw);
     if (raw && amount == null) throw new ValidationError("Reisekosten bitte als Betrag, z. B. 2000 oder 2.000,00.");
-    throw new PendingInfo(await setCaseTravelBudget(actor, id, amount), `/auftragseingang/${id}`);
+    throw new PendingInfo(await setCaseTravelBudget(actor, id, amount), `/angebot-bestellung/${id}`);
   }, "");
 }
 

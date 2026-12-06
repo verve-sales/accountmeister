@@ -22,8 +22,8 @@ export const stageLabel: Record<Stage, string> = {
   KONTAKT: "Kontakt & Kontext",
   BEDARF_IN_KLAERUNG: "Chance in Klärung",
   BEDARF_BESTAETIGT: "Chance bestätigt",
-  ANGEBOT: "Angebot / Profil vorgestellt",
-  AUSWAHL: "Auswahl / Bestellung",
+  ANGEBOT: "Profil/Angebot vorgestellt",
+  AUSWAHL: "Auswahl/Bestellung",
   BEAUFTRAGT: "Beauftragt",
   GESTARTET: "Einsatz gestartet",
 };

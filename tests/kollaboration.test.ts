@@ -219,13 +219,13 @@ describe("Etappe 27: Überfällig-Hinweise und E-Mail-Versand", () => {
     const item = await createWorkItem(david, { title: "Liegengebliebene Aufgabe", target: "me", dueDate: plusDaysIso(todayIso(), -2) });
     await generateOverdueNotifications(david.workspaceId);
     await generateOverdueNotifications(david.workspaceId);
-    const hits = (await listNotifications(david)).filter((n) => n.kind === "UEBERFAELLIG" && n.link === `/vorgaenge/${item.id}`);
+    const hits = (await listNotifications(david)).filter((n) => n.kind === "UEBERFAELLIG" && n.link === `/aufgaben/${item.id}`);
     expect(hits.length).toBe(1);
   });
 
   it("Mailtexte enthalten nur Titel und Link; Datei-Transport verschickt PENDING-Einträge", async () => {
-    const single = renderSingle({ kind: "ZUGEWIESEN", title: "Bitte prüfen <script>", link: "/vorgaenge/x" }, "https://am.example");
-    expect(single.text).toContain("https://am.example/vorgaenge/x");
+    const single = renderSingle({ kind: "ZUGEWIESEN", title: "Bitte prüfen <script>", link: "/aufgaben/x" }, "https://am.example");
+    expect(single.text).toContain("https://am.example/aufgaben/x");
     expect(single.html).not.toContain("<script>");
     expect(renderDigest([{ kind: "KOMMENTAR", title: "A", link: "/a" }, { kind: "ERLEDIGT", title: "B", link: "/b" }], "https://am.example").subject).toMatch(/2 Hinweise/);
 

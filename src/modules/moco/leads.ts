@@ -127,7 +127,7 @@ export type LeadPushResult = { created: { opportunityId: string; title: string; 
 
 function buildInfo(c: LeadCandidate, opp: typeof schema.opportunities.$inferSelect): string {
   const lines = [
-    `Aus dem Accountmeister: ${baseUrl()}/bedarfe/${opp.id}`,
+    `Aus dem Accountmeister: ${baseUrl()}/chancen/${opp.id}`,
     `Projekt: ${c.setupTitle}`,
     `Status im Accountmeister: ${opportunityStatusLabel[opp.status] ?? opp.status}`,
     `Verantwortlich: ${c.ownerName}`,

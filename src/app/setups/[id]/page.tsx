@@ -188,7 +188,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
             <tbody>
               {opportunities.map((o) => (
                 <tr key={o.id}>
-                  <td><Link href={`/bedarfe/${o.id}`}>{o.title}</Link>{o.fastTrack && <span className="muted text-sm"> · direkte Anfrage</span>}</td>
+                  <td><Link href={`/chancen/${o.id}`}>{o.title}</Link>{o.fastTrack && <span className="muted text-sm"> · direkte Anfrage</span>}</td>
                   <td className="text-sm">{chanceKindLabel[o.kind]}{o.roleId && roleName.get(o.roleId) ? ` · ${roleName.get(o.roleId)}` : ""}{o.headcount ? ` · ${o.headcount}×` : ""}{o.horizon ? ` · ${o.horizon}` : ""}</td>
                   <td><Status label={opportunityStatusLabel[o.status] ?? o.status} /></td>
                   <td>{name(o.ownerUserId)}</td>
@@ -348,7 +348,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
       <section className="card">
         <h2 className="font-semibold mb-1">Was hat sich seit dem letzten Weekly geändert?</h2>
         <p className="muted text-sm mb-2">{d.recentLabel}</p>
-        {recentSignals.length === 0 && recentDone.length === 0 ? (<p className="empty">Keine neuen Beobachtungen oder erledigten Aktionen seit dem letzten bestätigten Stand.</p>
+        {recentSignals.length === 0 && recentDone.length === 0 ? (<p className="empty">Keine neuen Beobachtungen oder erledigten Aufgaben seit dem letzten bestätigten Stand.</p>
         ) : (
           <ul className="text-sm space-y-1">
             {recentSignals.map((s) => (
@@ -365,9 +365,9 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
       <TabPanel tab="arbeit" initial={initialTab}>
       <section className="card" id="aktionen">
         <h2 className="font-semibold mb-2">Was haben wir als Nächstes vereinbart?</h2>
-        {openActions.length === 0 ? <p className="empty">Keine offenen Aktionen.</p> : (
+        {openActions.length === 0 ? <p className="empty">Keine offenen Aufgaben.</p> : (
           <div className="table-wrap"><table className="list">
-            <thead><tr><th>Aktion</th><th>Verantwortlich</th><th>Status</th><th>Fällig</th>{d.canEdit && <th></th>}</tr></thead>
+            <thead><tr><th>Aufgabe</th><th>Verantwortlich</th><th>Status</th><th>Fällig</th>{d.canEdit && <th></th>}</tr></thead>
             <tbody>
               {openActions.map((a) => (
                 <tr key={a.id}>
@@ -401,13 +401,13 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
           </table></div>
         )}
         {doneActions.length > 0 && (
-          <details className="mt-3"><summary className="text-sm">Erledigte Aktionen ({doneActions.length})</summary>
+          <details className="mt-3"><summary className="text-sm">Erledigte Aufgaben ({doneActions.length})</summary>
             <ul className="text-sm mt-2 space-y-1">{doneActions.map((a) => <li key={a.id}>{a.title} – {name(a.ownerUserId)} – Ergebnis: {a.result}</li>)}</ul>
           </details>
         )}
         {d.canEdit && (
           <details className="mt-3">
-            <summary className="text-sm">Aktion vereinbaren<Term k="AKTION" /></summary>
+            <summary className="text-sm">Aufgabe vereinbaren<Term k="AKTION" /></summary>
             <form action={createActionAction} className="mt-2 grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="setupId" value={d.setup.id} />
               <input type="hidden" name="back" value={back} />
@@ -446,7 +446,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
               <div className="flex items-end gap-2">
                 <label className="text-sm flex items-center gap-2"><input type="checkbox" name="agreedInConversation" value="true" /> Im Gespräch gemeinsam vereinbart (sonst: Vorschlag)</label>
               </div>
-              <div className="sm:col-span-2"><button className="btn" type="submit">Aktion speichern</button></div>
+              <div className="sm:col-span-2"><button className="btn" type="submit">Aufgabe speichern</button></div>
             </form>
           </details>
         )}
@@ -753,7 +753,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
         )}
         {d.canEdit && (
           <details className="mt-4">
-            <summary>Dokument hochladen (PDF, Word, Excel, CSV, Text, E-Mail)</summary>
+            <summary title="Dokument hochladen (PDF, Word, Excel, CSV, Text, E-Mail)">Dokument hochladen<span className="sum-note"> (PDF, Word, Excel, CSV, Text, E-Mail)</span></summary>
             <form action={uploadDocumentAction} encType="multipart/form-data" className="mt-2 grid sm:grid-cols-2 gap-3">
               <input type="hidden" name="setupId" value={d.setup.id} />
               <div className="sm:col-span-2"><label className="label" htmlFor="file">Datei (max. {maxUploadMb} MB)</label><input id="file" name="file" type="file" className="input" required accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.eml,.json" /></div>
@@ -794,7 +794,7 @@ export default async function SetupPage({ params, searchParams }: { params: Prom
         </details>
       )}
       {mergeTargets.length > 0 && <SetupMergeInto setupId={d.setup.id} setupName={d.setup.name} others={mergeTargets} back={`/kunden/${d.account.id}`} />}
-      {(mayReassign || actor.roles.has("ADMIN")) && <DeleteBlock kind="SETUP" id={d.setup.id} label={`${d.account.name} · ${d.setup.name}`} scope="rekursiv mit allen Chancen, Positionen, Einsätzen, Beobachtungen, Aktionen, Weeklys, Quellen, Vorgängen und Beteiligungen" back={back} />}
+      {(mayReassign || actor.roles.has("ADMIN")) && <DeleteBlock kind="SETUP" id={d.setup.id} label={`${d.account.name} · ${d.setup.name}`} scope="rekursiv mit allen Chancen, Positionen, Einsätzen, Beobachtungen, Aufgaben, Weeklys, Quellen, Aufgaben und Beteiligungen" back={back} />}
       </TabPanel>
     </div>
   );

@@ -58,7 +58,7 @@ export default async function VorgehenBearbeitenPage({ params, searchParams }: {
       {p.steps.map((s, i) => (
         <section key={s.id} className="card">
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <h2 className="font-semibold">Schritt {s.position}</h2>
+            <h2 className="font-semibold">Schritt {s.position}{s.title ? <span className="font-normal">: {s.title}</span> : null}</h2>
             <div className="ml-auto flex gap-2">
               {i > 0 && (
                 <form action={movePlaybookStepAction}><input type="hidden" name="playbookId" value={p.id} /><input type="hidden" name="stepId" value={s.id} /><input type="hidden" name="direction" value="up" /><button className="btn btn-secondary btn-small" type="submit" aria-label={`Schritt ${s.position} nach oben`}>↑</button></form>
@@ -69,12 +69,17 @@ export default async function VorgehenBearbeitenPage({ params, searchParams }: {
               <form action={removePlaybookStepAction}><input type="hidden" name="playbookId" value={p.id} /><input type="hidden" name="stepId" value={s.id} /><button className="btn btn-secondary btn-small" type="submit">Entfernen</button></form>
             </div>
           </div>
-          <form action={updatePlaybookStepAction} className="grid sm:grid-cols-2 gap-3">
-            <input type="hidden" name="playbookId" value={p.id} />
-            <input type="hidden" name="stepId" value={s.id} />
-            <StepFields prefix={s.id} s={s} />
-            <div className="sm:col-span-2"><button className="btn btn-secondary" type="submit">Schritt speichern</button></div>
-          </form>
+          {s.goal && <p className="muted text-sm mb-1">{s.goal}</p>}
+          {/* e138: Schritte eingeklappt – die Seite zeigt die Abfolge, bearbeitet wird je Schritt */}
+          <details data-inline>
+            <summary className="text-sm">Schritt bearbeiten</summary>
+            <form action={updatePlaybookStepAction} className="grid sm:grid-cols-2 gap-3 mt-2">
+              <input type="hidden" name="playbookId" value={p.id} />
+              <input type="hidden" name="stepId" value={s.id} />
+              <StepFields prefix={s.id} s={s} />
+              <div className="sm:col-span-2"><button className="btn btn-secondary" type="submit">Schritt speichern</button></div>
+            </form>
+          </details>
         </section>
       ))}
 

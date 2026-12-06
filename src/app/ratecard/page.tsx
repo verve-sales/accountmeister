@@ -54,7 +54,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
                   <td>
                     <form action={setUserRateLevelAction} className="flex items-center gap-1" data-inline>
                       <input type="hidden" name="userId" value={r.userId} /><input type="hidden" name="back" value="/ratecard" />
-                      <select name="level" className="input" style={{ width: "auto", padding: "2px 4px" }} defaultValue={r.level?.code ?? ""} aria-label={`Ratecard-Level ${r.name}`}>
+                      <select name="level" className="input" style={{ width: "auto", minWidth: "7.5rem", padding: "2px 22px 2px 6px" }} defaultValue={r.level?.code ?? ""} aria-label={`Ratecard-Level ${r.name}`}>
                         <option value="">– kein –</option>
                         {card.levels.map((l) => <option key={l.code} value={l.code}>{l.code} · {l.title}</option>)}
                       </select>

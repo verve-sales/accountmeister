@@ -43,7 +43,7 @@ export function KundenAgenda({ accountId, initiatives, canEdit, back, cards = {}
                     {(i.dueDate || i.dueHint) && <div className="text-xs">Termin: {i.dueDate ? fmtDate(i.dueDate) : ""}{i.dueHint && (!i.dueDate || i.dueHint !== i.dueDate) ? `${i.dueDate ? " · " : ""}„${i.dueHint}“` : ""}</div>}
                     {i.chances.length > 0 && (
                       <div className="text-xs mt-1">
-                        Zahlt ein: {i.chances.map((c, n) => <span key={c.id}>{n ? " · " : ""}<Link href={`/bedarfe/${c.id}`}>{c.title}</Link> ({opportunityStatusLabel[c.status] ?? c.status})</span>)}
+                        Zahlt ein: {i.chances.map((c, n) => <span key={c.id}>{n ? " · " : ""}<Link href={`/chancen/${c.id}`}>{c.title}</Link> ({opportunityStatusLabel[c.status] ?? c.status})</span>)}
                       </div>
                     )}
                     {(cards[i.id]?.length ?? 0) > 0 && (

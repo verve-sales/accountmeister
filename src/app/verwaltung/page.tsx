@@ -44,7 +44,7 @@ export default async function VerwaltungPage({ searchParams }: { searchParams: S
       {getConfig().MOCO_MODE !== "off" && (
         <section className="card" id="moco-probelauf">
           <h2 className="font-semibold mb-1">Moco: Projektanlage aus Bestellungen</h2>
-          <p className="text-sm muted mb-2">Der Probelauf legt in Moco zwei Testfirmen („ZZ Test Accountmeister …“), den Kontakt „Buchhaltung“, einen Lead, ein Projekt mit Bestellnummer und eine Leistung mit Stundensatz an – so, wie es später aus einer Bestellung geschieht. Danach in Moco prüfen und die Testfirmen archivieren. Stand: Schreiben am Vorgang ist {getConfig().MOCO_WRITE === "on" ? "eingeschaltet" : "ausgeschaltet (MOCO_WRITE=on schaltet es ein)"}.</p>
+          <p className="text-sm muted mb-2">Der Probelauf legt in Moco zwei Testfirmen („ZZ Test Accountmeister …“), den Kontakt „Buchhaltung“, einen Lead, ein Projekt mit Bestellnummer und eine Leistung mit Stundensatz an – so, wie es später aus einer Bestellung geschieht. Danach in Moco prüfen und die Testfirmen archivieren. Stand: Schreiben an der Aufgabe ist {getConfig().MOCO_WRITE === "on" ? "eingeschaltet" : "ausgeschaltet (MOCO_WRITE=on schaltet es ein)"}.</p>
           <form action={mocoProbeRunAction}><button className="btn btn-secondary" type="submit">Moco-Testprojekt anlegen</button></form>
         </section>
       )}
@@ -146,7 +146,7 @@ export default async function VerwaltungPage({ searchParams }: { searchParams: S
 
       <section className="card">
         <details>
-          <summary className="font-semibold">Hintergrundläufe (Takt im App-Prozess)</summary>
+          <summary className="font-semibold" title="Hintergrundläufe (Takt im App-Prozess)">Hintergrundläufe<span className="sum-note"> (Takt im App-Prozess)</span></summary>
           <div className="mt-2">
         <p className="muted text-sm mb-2">Stündlich ab 6 Uhr: Überfällig-Hinweise und Einsatzregeln (Catch-ups, Check-in-Hinweise, Verlängerungen); minütlich Sofort-Mails; täglich Digest. Letzter erfolgreicher Lauf je Regel: {[...lastOk].map(([n, d]) => `${n} ${fmtDateTime(d)}`).join(" · ") || "noch keiner (startet 15 s nach dem Hochfahren, erster Lauf zur vollen Stunde)"}.</p>
         {jobRuns.length > 0 && (
@@ -181,7 +181,7 @@ export default async function VerwaltungPage({ searchParams }: { searchParams: S
 
       <section className="card">
         <details>
-          <summary className="font-semibold">Bestand je Datenklasse (Zählungen)</summary>
+          <summary className="font-semibold" title="Bestand je Datenklasse (Zählungen)">Bestand je Datenklasse<span className="sum-note"> (Zählungen)</span></summary>
           <div className="mt-2">
         <div className="table-wrap"><table className="list text-sm">
           <thead><tr><th>Schutzbereich (16.1)</th><th>Objekte</th></tr></thead>

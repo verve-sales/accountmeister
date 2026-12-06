@@ -89,7 +89,7 @@ export default async function SkillCatalogPage({ searchParams }: { searchParams:
 
       {json && (
         <details className="card">
-          <summary className="font-semibold cursor-pointer">Katalog für die Academy (JSON)</summary>
+          <summary className="font-semibold cursor-pointer" title="Katalog für die Academy (JSON)">Katalog für die Academy<span className="sum-note"> (JSON)</span></summary>
           <p className="muted text-xs mt-2">Der aktuelle Stand in der Form von Abruf 1 – zum Kopieren und Übergeben an das Academy-Team, bevor die Academy die Führung übernimmt.</p>
           <textarea className="input" rows={8} readOnly defaultValue={json} style={{ fontFamily: "monospace", fontSize: 12 }} aria-label="Katalog als JSON" />
         </details>

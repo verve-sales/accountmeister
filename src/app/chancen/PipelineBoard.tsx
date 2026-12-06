@@ -41,7 +41,7 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
       <p className="muted text-xs mb-2" aria-live="polite">{pending ? "Speichere …" : msg ? <span style={{ color: msg.ok ? "var(--ok, #1f6b3a)" : "var(--danger)" }}>{msg.text}</span> : <>Karte in eine andere Spalte ziehen oder über „Stufe“ an der Karte umstellen. „Vorgestellt“ und „beauftragt“ entstehen über Angebot und Bestellung.{oneOwner ? ` Alle Chancen: ${oneOwner}.` : ""}</>}</p>
       {lagging >= 3 && <p className="text-sm muted mb-2">Bei {lagging} Chancen läuft der Einsatz schon – dort fehlt nur die Beauftragung an der Chance (Zeichen ↻ an der Karte).</p>}
       {/* e73: alle Stufen nebeneinander – leere Spalten schmal, damit bei normaler Breite nichts waagerecht scrollt */}
-      <div className="board" role="list" style={{ ["--board-cols" as string]: stages.map(() => "minmax(0, 1fr)").join(" ") }}>
+      <div className="board" role="list" style={{ ["--board-cols" as string]: stages.map((t) => (local.some((c) => c.status === t) ? "minmax(0, 1fr)" : "minmax(7.5rem, .55fr)")).join(" ") }}>
         {stages.map((s) => {
           const col = local.filter((c) => c.status === s);
           const sum = col.reduce((n, c) => n + (c.vkPerDay ?? 0) * c.heads, 0);
@@ -55,18 +55,16 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
                 {col.length === 0 && <p className="muted text-xs board-empty">–</p>}
                 {col.map((c) => (
                   <article key={c.id} className="board-card" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.id)} role="listitem">
-                    <Link href={`/bedarfe/${c.id}`} className="board-title">{c.title}</Link>
-                    <div className="muted text-xs">{c.accountName}{c.projectName && c.projectName !== "Allgemein" ? ` · ${c.projectName}` : ""}</div>
+                    <Link href={`/chancen/${c.id}`} className="board-title">{c.title}</Link>
+                    <div className="muted text-xs board-sub" title={`${c.accountName}${c.projectName && c.projectName !== "Allgemein" ? ` · ${c.projectName}` : ""}`}>{c.accountName}{c.projectName && c.projectName !== "Allgemein" ? ` · ${c.projectName}` : ""}</div>
                     <div className="board-meta text-xs">
                       <span>{c.heads} {c.heads === 1 ? "Kopf" : "Köpfe"}</span>
                       {c.vkPerDay ? <span>{eur(c.vkPerDay)}/Tag</span> : null}
                       <span className="muted board-age" data-age={s !== "BEAUFTRAGT" ? age(c.daysInStage) : undefined} title="So lange steht die Chance schon in dieser Stufe – ab 14 Tagen gelb, ab 30 Tagen rot">{sinceLabel(c.daysInStage)}</span>
-                    </div>
-                    <div className="board-foot text-xs">
                       {!oneOwner && <span className="muted">{c.ownerName}</span>}
-                      {c.stageLag && <Link href={`/bedarfe/${c.id}?reiter=besetzung#auftrag`} className={lagging >= 3 ? "muted" : "chip"} data-tone={lagging >= 3 ? undefined : "warn"} title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“">{lagging >= 3 ? "↻ nachziehen" : "Einsatz läuft – Stufe nachziehen"}</Link>}
-                      <select className="board-move" data-native aria-label={`Stufe von „${c.title}“ ändern`} value="" disabled={pending} onChange={(e) => { if (e.target.value) drop(e.target.value as BoardStage, c.id); }}>
-                        <option value="">Stufe …</option>
+                      {c.stageLag && <Link href={`/chancen/${c.id}?reiter=besetzung#auftrag`} className={lagging >= 3 ? "board-lag" : "chip"} data-tone={lagging >= 3 ? undefined : "warn"} title="Der Einsatz läuft bereits – die Beauftragung an der Chance erfassen, dann rückt sie in „Beauftragt“" aria-label="Einsatz läuft – Stufe nachziehen">{lagging >= 3 ? "↻" : "Einsatz läuft – Stufe nachziehen"}</Link>}
+                      <select className="board-move" data-native aria-label={`Stufe von „${c.title}“ ändern`} title="Stufe ändern" value="" disabled={pending} onChange={(e) => { if (e.target.value) drop(e.target.value as BoardStage, c.id); }}>
+                        <option value="">Stufe ▾</option>
                         {stages.filter((t) => t !== s).map((t) => <option key={t} value={t}>{LABEL[t]}</option>)}
                       </select>
                     </div>

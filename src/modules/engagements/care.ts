@@ -86,7 +86,7 @@ export async function activateCareFromWorkItem(tx: Tx, actor: Actor, item: typeo
   const current = await tx.query.careAssignments.findMany({ where: and(eq(schema.careAssignments.engagementId, e.id), eq(schema.careAssignments.role, role), isNull(schema.careAssignments.toDate)) });
   for (const c of current) {
     if (c.userId === assigneeUserId) return; // schon zuständig
-    await tx.update(schema.careAssignments).set({ toDate: t, endedReason: `Übergabe angenommen (Vorgang ${item.id})` }).where(eq(schema.careAssignments.id, c.id));
+    await tx.update(schema.careAssignments).set({ toDate: t, endedReason: `Übergabe angenommen (Aufgabe ${item.id})` }).where(eq(schema.careAssignments.id, c.id));
   }
   await tx.insert(schema.careAssignments).values({ workspaceId: e.workspaceId, engagementId: e.id, role, userId: assigneeUserId, fromDate: t, acceptedAt: new Date(), grantedBy: item.requesterUserId, handoverWorkItemId: item.id });
   // offene zuständigkeitsabhängige Aufgaben umhängen: fällige Check-ins dieser Seite

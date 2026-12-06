@@ -98,7 +98,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
     listMyHandovers(actor).catch(() => []),
     listMySupportRequests(actor).catch(() => []),
     ai.enabled ? listMySuggestions(actor).catch(() => []) : Promise.resolve([]),
-    listHints(actor, { status: "OFFEN" }).catch(() => []),
+    // e138: ein Ort je Aufgabe – wer die Liste „Nicht im Gleichlauf“ sieht, bearbeitet Moco-Hinweise dort (Start zeigt den Hinweis „bitte kümmern“)
+    (async () => ((await (await import("@/modules/gleichlauf/service")).canSeeDrift(actor).catch(() => false)) ? [] : listHints(actor, { status: "OFFEN" }).catch(() => [])))(),
     ai.enabled ? listRunningEingang(actor).catch(() => ({ running: [], lastError: null })) : Promise.resolve({ running: [], lastError: null }),
     db.query.users.findMany({ where: eq(schema.users.status, "ACTIVE"), columns: { id: true, displayName: true } }),
   ]);
@@ -148,7 +149,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const timelineTasks: TimelineTask[] = [
     ...actions.filter((x) => x.status !== "VORGESCHLAGEN").map((x) => ({ key: `a-${x.id}`, kind: "AUFGABE" as const, title: x.title, context: x.setupName, due: x.dueDate, priority: (x.priority as TimelineTask["priority"]) ?? "NORMAL", href: x.setupId ? `/setups/${x.setupId}#aktionen` : "/start#aufgaben" })),
-    ...work.assigned.map((w) => ({ key: `w-${w.id}`, kind: "VORGANG" as const, title: w.title, context: w.accountName ?? "", due: w.dueDate, priority: (w.priority === "HOCH" ? "HOCH" : "NORMAL") as TimelineTask["priority"], href: `/vorgaenge/${w.id}` })),
+    ...work.assigned.map((w) => ({ key: `w-${w.id}`, kind: "VORGANG" as const, title: w.title, context: w.accountName ?? "", due: w.dueDate, priority: (w.priority === "HOCH" ? "HOCH" : "NORMAL") as TimelineTask["priority"], href: `/aufgaben/${w.id}` })),
     ...checkins.map((c) => ({ key: `c-${c.id}`, kind: "CHECKIN" as const, title: `Check-in ${c.side === "KUNDE" ? "Kunde" : "Freelancer"}: ${c.personName}`, context: c.accountName, due: c.dueDate, priority: "NORMAL" as const, href: `/einsaetze/${c.engagementId}#checkins` })),
     ...myRenewals.filter((r) => r.mode === "ANSTOSSEN").map((r) => ({ key: `r-${r.decisionId}`, kind: "VERLAENGERUNG" as const, title: `Verlängerung: ${r.person}`, context: r.accountName, due: r.currentEnd ? (plus(56) >= r.currentEnd ? today : new Date(Date.parse(`${r.currentEnd}T00:00:00Z`) - 56 * 86400000).toISOString().slice(0, 10)) : today, priority: (r.daysToEnd !== null && r.daysToEnd <= 28 ? "HOCH" : "NORMAL") as TimelineTask["priority"], href: `/einsaetze/${r.engagementId}#verlaengerung` })),
   ];
@@ -411,7 +412,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
   const mine = d.view === "PRINCIPAL" ? await myPrincipalSummary(actor).catch(() => null) : null;
   const atRisk = healthAll.filter((h) => h.level === "GEFAEHRDET").sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
   const quiet = d.accounts.filter((c) => c.daysSinceActivity > 14).sort((a, b) => b.daysSinceActivity - a.daysSinceActivity);
-  const kindLabel: Record<string, string> = { AKTION: "Aktion", UEBERGABE: "Übergabe", VORSCHLAG: "Vorschlag", UNTERSTUETZUNG: "Unterstützung", REVIEW: "Weekly", FRAGE: "Frage" };
+  const kindLabel: Record<string, string> = { AKTION: "Aufgabe", UEBERGABE: "Übergabe", VORSCHLAG: "Vorschlag", UNTERSTUETZUNG: "Unterstützung", REVIEW: "Weekly", FRAGE: "Frage" };
 
   // e64: dieselbe Zählung wie „Einsätze › enden in 8 Wochen“ (laufende Einsätze, nicht nur bestätigte Aufträge)
   const in56 = new Date(Date.parse(`${today}T00:00:00Z`) + 56 * 86400000).toISOString().slice(0, 10);
@@ -617,7 +618,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
               {renewals.map((r) => (
                 <tr key={r.orderId}>
                   <td>{r.engagementId ? <Link href={`/einsaetze/${r.engagementId}`}><strong>{r.person ?? "?"}</strong></Link> : <strong>{r.person ?? "?"}</strong>} · {r.accountName}</td>
-                  <td className="text-sm muted"><Link href={r.engagementId ? `/einsaetze/${r.engagementId}` : `/bedarfe/${r.opportunityId}`}>{r.title}</Link></td>
+                  <td className="text-sm muted"><Link href={r.engagementId ? `/einsaetze/${r.engagementId}` : `/chancen/${r.opportunityId}`}>{r.title}</Link></td>
                   <td className="text-sm" style={{ fontVariantNumeric: "tabular-nums" }}>{fmtDate(r.plannedEnd)} (noch {r.daysToEnd} Tage)</td>
                   <td className="text-sm">
                     {r.escalate && <Status label="Eskalation: ohne Fortschritt" />} {r.decisionStatus ? `${renewalStatusLabel[r.decisionStatus] ?? r.decisionStatus}${r.decisionTo ? ` bis ${fmtDate(r.decisionTo)}` : ""}` : r.runStatus === "LAEUFT" ? `Vorgehen läuft – ${r.currentStep ?? "Schritt offen"}` : r.runStatus === "ABGESCHLOSSEN" ? "Vorgehen abgeschlossen" : "offen"}
@@ -693,7 +694,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
                   {c.missing.length === 0 ? <p className="muted">Grundlagen vollständig.</p> : <ul className="space-y-1">{c.missing.map((m, i) => <li key={i}>{m}</li>)}</ul>}
                 </div>
                 <div>
-                  <div className="font-medium mb-1">Naheliegende Züge</div>
+                  <div className="font-medium mb-1">Nächste Schritte</div>
                   {c.moves.length === 0 ? <p className="muted">Nichts vorbereitet – Assistent fragen.</p> : <ul className="space-y-1">{c.moves.map((m, i) => <li key={i}><Link href={m.href}>{m.text}</Link></li>)}</ul>}
                 </div>
               </div>
@@ -703,7 +704,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
                   {c.setups.map((s) => (
                     <li key={s.setupId}>
                       <Link href={`/setups/${s.setupId}`}>{s.setupName}</Link>
-                      <span className="muted"> · {pl(s.counts.openActions, "Aktion", "Aktionen")}{s.counts.overdueActions ? `, ${s.counts.overdueActions} überfällig` : ""} · {pl(s.counts.opportunities, "Chance", "Chancen")} · {pl(s.counts.persons, "Person", "Personen")}{s.counts.openSuggestions ? ` · ${s.counts.openSuggestions} Vorschläge` : ""}</span>
+                      <span className="muted"> · {pl(s.counts.openActions, "Aufgabe", "Aufgaben")}{s.counts.overdueActions ? `, ${s.counts.overdueActions} überfällig` : ""} · {pl(s.counts.opportunities, "Chance", "Chancen")} · {pl(s.counts.persons, "Person", "Personen")}{s.counts.openSuggestions ? ` · ${s.counts.openSuggestions} Vorschläge` : ""}</span>
                       <span className="ml-2"><Link href={`/setups/${s.setupId}/strategie`}>Strategiefaden</Link> · <Link href={`/setups/${s.setupId}?assistent=1`}>Assistent</Link></span>
                     </li>
                   ))}
@@ -715,7 +716,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
             <details className="card">
               <summary>Weitere Kunden ({d.accounts.length - FOCUS}) – weniger Aufmerksamkeit nötig</summary>
               <div className="table-wrap"><table className="list mt-2 text-sm">
-                <thead><tr><th>Kunde</th><th>Health-Check</th><th>Blockiert</th><th>Fehlt</th><th>Züge</th><th>Letzte Änderung</th></tr></thead>
+                <thead><tr><th>Kunde</th><th>Health-Check</th><th>Blockiert</th><th>Fehlt</th><th>Nächste Schritte</th><th>Letzte Änderung</th></tr></thead>
                 <tbody>
                   {d.accounts.slice(FOCUS).map((c) => (
                     <tr key={c.accountId}>
@@ -800,7 +801,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
             </table></div>
             </>
           )}
-          <Hint>Aktivität der letzten 7 Tage, gezählt aus dokumentierten Objekten (Weeklys, Beobachtungen, Aktionen, Vorschläge, Kontakte). Aktivitätskoeffizient: Menge × Anzahl beteiligter Rollen (Principal, BD, Kontaktpate) ÷ 3.</Hint>
+          <Hint>Aktivität der letzten 7 Tage, gezählt aus dokumentierten Objekten (Weeklys, Beobachtungen, Aufgaben, Vorschläge, Kontakte). Aktivitätskoeffizient: Menge × Anzahl beteiligter Rollen (Principal, BD, Kontaktpate) ÷ 3.</Hint>
         </details>
       )}
 
@@ -831,7 +832,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
               <div className="font-medium mb-1">Eigene Aktivität (letzte {d.bdPerformance.sinceDays} Tage): {d.bdPerformance.totalMyActivities}</div>
               <ul className="space-y-1">
                 <li>Beobachtungen erfasst: {d.bdPerformance.myActivities.beobachtungenErfasst}</li>
-                <li>Aktionen erfasst/erledigt: {d.bdPerformance.myActivities.aktionenErfasstOderErledigt}</li>
+                <li>Aufgaben erfasst/erledigt: {d.bdPerformance.myActivities.aktionenErfasstOderErledigt}</li>
                 <li>Vorschläge entschieden: {d.bdPerformance.myActivities.vorschlaegeEntschieden}</li>
                 <li>Weeklys bestätigt: {d.bdPerformance.myActivities.weeklysBestaetigt}</li>
                 <li>Kontakte gepflegt: {d.bdPerformance.myActivities.kontakteGepflegt}</li>

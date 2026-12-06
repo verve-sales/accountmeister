@@ -42,7 +42,7 @@ export function GfKpis({ o }: { o: GfOverview }) {
       <KpiTile value={k.persons} label={<>Köpfe im Einsatz<span className="muted"> · {k.heads} Einsätze</span>{t("persons", true)}<Sparkline values={o.headsTrend.map((p) => p.value)} futureFrom={13} /></>} href="#koepfe" />
       <Kpi value={k.endingUndecided} label={`enden in ${EXPIRY_WINDOW_LABEL}, offen`} href="#laeuft-aus" warn={k.endingUndecided > 0} trend={t("endingUndecided", false)} />
       {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueRunning", true, true)} />}
-      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "–"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, 20)} />
+      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "ohne Satz"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, 20)} />
       <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span></>} label={`Kunden mit Handlungsbedarf · ${k.yellow} beobachten`} href="#kunden" warn={k.red > 0} trend={t("red", false)} />
       <Kpi value={k.teamOverdue} label="überfällig im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
@@ -142,7 +142,7 @@ export function GfPipeline({ o }: { o: GfOverview }) {
           <tbody>
             {o.pipeline.map((p) => (
               <tr key={p.opportunityId}>
-                <td><Link href={`/bedarfe/${p.opportunityId}`}><strong>{p.title}</strong></Link></td>
+                <td><Link href={`/chancen/${p.opportunityId}`}><strong>{p.title}</strong></Link></td>
                 <td><Link href={`/kunden/${p.accountId}`}>{p.accountName}</Link></td>
                 <td>{opportunityStatusLabel[p.status] ?? p.status}{p.stageLag && <span className="chip" data-tone="warn" title="Einsatz läuft bereits – Stufe auf der Chance nachziehen" style={{ marginLeft: 6 }}>Einsatz läuft</span>}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: p.daysInStage >= 30 ? "var(--danger)" : p.daysInStage >= 14 ? "#8a5a00" : undefined }}>{sinceLabel(p.daysInStage).replace(/^seit /, "")}</td>

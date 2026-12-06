@@ -59,7 +59,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href="/auftragseingang">Angebot &amp; Bestellung</Link><span>{c.number}</span></nav>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link><span>{c.number}</span></nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{draft ? "Prüfen und bestätigen" : `${c.role ?? "Vorgang"}${c.personName ? ` – ${c.personName}` : ""}`}</h1>
         <span className="status" data-tone={draft ? "warn" : c.status === "BEAUFTRAGT" ? "ok" : undefined}>{caseStatusLabel[c.status] ?? c.status}</span>
@@ -137,7 +137,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {base && (
             <div className="callout mb-3" role="note">
               <Icon name="link" size={18} />
-              <div>Gehört vermutlich zu <Link href={`/auftragseingang/${base.id}`}>{base.number}</Link> ({sug.matchReason}).{dev.length > 0 && <> <strong>Abweichungen zum Angebot:</strong> {dev.join("; ")}.</>}</div>
+              <div>Gehört vermutlich zu <Link href={`/angebot-bestellung/${base.id}`}>{base.number}</Link> ({sug.matchReason}).{dev.length > 0 && <> <strong>Abweichungen zum Angebot:</strong> {dev.join("; ")}.</>}</div>
             </div>
           )}
           {sug.parallelNote && (
@@ -278,7 +278,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <div><dt className="muted text-xs">Zeitraum</dt><dd>{c.startDate ? isoDe(c.startDate) : "?"} – {c.endDate ? isoDe(c.endDate) : "?"}</dd></div>
               <div><dt className="muted text-xs">Tagessatz</dt><dd>{c.dailyRate ? `${Number(c.dailyRate).toLocaleString("de-DE")} €` : "–"}{c.days ? ` · ${c.days} Tage` : ""}</dd></div>
               <div><dt className="muted text-xs">Nummern</dt><dd className="text-sm">{[c.offerNumber && `Angebot ${c.offerNumber}`, c.brokerRef && `Ref. ${c.brokerRef}`, c.orderNumber && `Bestellung ${c.orderNumber}`].filter(Boolean).join(" · ") || "–"}</dd></div>
-              <div><dt className="muted text-xs">Im Accountmeister</dt><dd className="text-sm">{opp ? <Link href={`/bedarfe/${opp.id}`}>Chance</Link> : "–"}{eng ? <> · <Link href={`/einsaetze/${eng.id}`}>Einsatz</Link></> : null}</dd></div>
+              <div><dt className="muted text-xs">Im Accountmeister</dt><dd className="text-sm">{opp ? <Link href={`/chancen/${opp.id}`}>Chance</Link> : "–"}{eng ? <> · <Link href={`/einsaetze/${eng.id}`}>Einsatz</Link></> : null}</dd></div>
             </dl>
             {c.open.length > 0 && <div className="callout mt-3" data-tone="warn" role="note"><Icon name="alert" size={18} /><div><strong>Fehlt noch:</strong> {c.open.join(", ")}.</div></div>}
             {c.statusReason && <p className="muted text-sm mt-2">Notiz: {c.statusReason}</p>}

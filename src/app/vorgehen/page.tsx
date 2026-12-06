@@ -26,7 +26,7 @@ export default async function VorgehenPage({ searchParams }: { searchParams: Sea
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Vorgehensmuster</h1>
-      <p className="muted text-sm max-w-3xl">Standard-Vorgehen als Gerüst: Jeder Schritt hat ein Ziel, einen MEDDPICC-Bezug, einen Vorschlag und ein Erledigt-Kriterium. Angewendet auf einen Kunden, ein Projekt oder eine Chance wird immer der aktuelle Schritt als Aktion angelegt. Orientierung, keine Pflichtschleuse – jeder Schritt darf begründet übersprungen werden.</p>
+      <p className="muted text-sm max-w-3xl">Standard-Vorgehen als Gerüst: Jeder Schritt hat ein Ziel, einen MEDDPICC-Bezug, einen Vorschlag und ein Erledigt-Kriterium. Angewendet auf einen Kunden, ein Projekt oder eine Chance wird immer der aktuelle Schritt als Aufgabe angelegt. Orientierung, keine Pflichtschleuse – jeder Schritt darf begründet übersprungen werden.</p>
       <Feedback params={sp} />
 
       <section className="card" id="fokus">
@@ -54,7 +54,7 @@ export default async function VorgehenPage({ searchParams }: { searchParams: Sea
 
       <section className="card">
         <h2 className="font-semibold mb-2">Reaktivierung prüfen – ruhende Kunden ({dormant.length})</h2>
-        <p className="muted text-sm mb-2">Kunden, die als „ruhend“ markiert sind oder seit mehr als {DORMANT_AFTER_DAYS} Tagen keine Aktivität hatten (Projekte, Aktionen, Beobachtungen, Chancen). Längste Inaktivität zuerst.</p>
+        <p className="muted text-sm mb-2">Kunden, die als „ruhend“ markiert sind oder seit mehr als {DORMANT_AFTER_DAYS} Tagen keine Aktivität hatten (Projekte, Aufgaben, Beobachtungen, Chancen). Längste Inaktivität zuerst.</p>
         {dormant.length === 0 ? <p className="empty">Keine ruhenden Kunden in deinem Berechtigungsbereich.</p> : (
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Kunde</th><th>Status</th><th>Letzte Aktivität</th><th>Vorgehen</th></tr></thead>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listNotifications, needsAction, notificationKindLabel, type NotificationKind } from "@/modules/notifications/service";
+import { groupNotifications, listNotifications, needsAction, notificationKindLabel, type NotificationKind } from "@/modules/notifications/service";
 import type { Actor } from "@/modules/identity/actor";
 import { fmtDateTime } from "@/lib/labels";
 import { markNotificationsReadAction, openNotificationAction } from "@/app/actions";
@@ -13,7 +13,7 @@ const urgentRenewal = (t: string) => /^Verlängerung (klären|zu klären|bestät
  * dann die übrigen ungelesenen und die jüngsten gelesenen. Ein Klick öffnet das Objekt und markiert gelesen.
  */
 export async function NotificationBell({ actor, unread }: { actor: Actor; unread: number }) {
-  const list = await listNotifications(actor, 40).catch(() => []);
+  const list = groupNotifications(await listNotifications(actor, 40).catch(() => []));
   const rank = (n: { kind: string; title: string; readAt: Date | null }) => (n.readAt ? 9 : n.kind === "SOS" ? 0 : n.kind === "UEBERFAELLIG" ? 1 : urgentRenewal(n.title) ? 2 : needsAction(n.kind) ? 3 : 4);
   const shown = [...list].sort((a, b) => rank(a) - rank(b) || b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 12);
   const open = list.filter((n) => !n.readAt);

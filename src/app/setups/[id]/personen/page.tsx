@@ -55,10 +55,10 @@ export default async function PersonenPage({ params, searchParams }: { params: P
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        <Link href="/kunden">Kunden</Link> › <Link href={`/kunden/${ctx.account.id}`}>{ctx.account.name}</Link> › <Link href={`/setups/${id}`}>{ctx.setup.name}</Link> › Personen & Zugang
-      </p>
-      <h1 className="text-2xl font-semibold">Personen & Zugang – {ctx.setup.name}</h1>
+      <nav className="crumbs" aria-label="Pfad">
+        <Link href="/kunden">Kunden</Link><Link href={`/kunden/${ctx.account.id}`}>{ctx.account.name}</Link><Link href={`/setups/${id}`}>{ctx.setup.name}</Link><span>Personen & Zugang</span>
+      </nav>
+      <h1 className="text-2xl font-semibold">Personen & Zugang: {ctx.setup.name}</h1>
       <SetupTabs setupId={id} active="personen" />
       <Feedback params={sp} />
       <p className="muted text-sm">

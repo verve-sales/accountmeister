@@ -351,7 +351,7 @@ describe("Etappe 31: Moco-Anbindung", () => {
     expect(deal.company?.id).toBe(101);
     expect(deal.user?.id).toBe(502);
     expect(deal.category?.id).toBe(cand.suggestedCategoryId);
-    expect(deal.info).toMatch(new RegExp(`/bedarfe/${opp.id}`));
+    expect(deal.info).toMatch(new RegExp(`/chancen/${opp.id}`));
     expect(deal.info).toMatch(/Testautomatisierer/);
     expect(deal.tags).toContain("Accountmeister");
     expect((await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opp.id) }))?.mocoDealId).toBe(deal.id);

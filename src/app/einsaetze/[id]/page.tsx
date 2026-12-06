@@ -135,34 +135,33 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   return (
     <div className="space-y-5">
       <div>
-        <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href={`/kunden/${e.accountId}`}>{e.accountName}</Link><span>{personName}</span></nav>
-        <h1 className="text-2xl font-semibold mt-1">{personName} <span className="muted font-normal">bei</span> {e.accountName}</h1>
-        <p className="text-sm muted">{titleWithoutPerson(e.title, personName)}{e.mocoProjectId ? ` · Moco-Projekt ${e.mocoProjectId}` : ""}</p>
-        {/* e85: die Kette mit echten Namen – woher der Einsatz kommt */}
-        <nav className="chain text-xs" aria-label="Herkunft des Einsatzes">
+        {/* e138: ein Pfad mit der ganzen Herkunft, darunter die Eckdaten als Raster */}
+        <nav className="crumbs" aria-label="Pfad">
+          <Link href="/einsaetze">Einsätze</Link>
+          <Link href={`/kunden/${e.accountId}`}>{e.accountName}</Link>
           {chain.setup && <Link href={`/setups/${e.setupId}`} title="Projekt">{chain.setup}</Link>}
-          {chain.opportunity && <Link href={`/bedarfe/${e.opportunityId}`} title="Chance">{chain.opportunity}</Link>}
+          {chain.opportunity && <Link href={`/chancen/${e.opportunityId}`} title="Chance">{chain.opportunity}</Link>}
           {chain.position && (a.commercial ? <Link href={`/besetzung/${e.positionId}`} title="Position">{chain.position}</Link> : <span title="Position">{chain.position}</span>)}
-          {viaCase && <Link href={`/auftragseingang/${viaCase.id}`} title="Vorgang aus Angebot & Bestellung">Vorgang {viaCase.number}</Link>}
           <span aria-current="page">Einsatz</span>
         </nav>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline mt-1 text-sm">
-          <span className="status">{engagementStatusLabel[e.status] ?? e.status}</span>
-          {nextDue && (nextDue < today ? (nextDueKind === "Verlängerung anstoßen"
-            // e86: wie auf Start und im Wochenplan – die Verlängerung ist „jetzt dran“ (seit dem Auslöser), nicht „überfällig“; rot erst in den letzten 30 Tagen
-            ? <span className="status" style={e.daysToEnd !== null && e.daysToEnd <= 30 ? { background: "#fdecea", color: RED, fontWeight: 600 } : { background: "#fdf2e0", color: "#8a5a00" }}>Verlängerung jetzt anstoßen{e.daysToEnd !== null ? ` · Ende in ${e.daysToEnd} Tagen` : ""}</span>
-            : <span className="status" style={{ background: "#fdecea", color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span>) : <span className="muted text-xs">nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
-          {viaCase ? null : <span className="muted text-xs" title="Vor dem Auftragseingang angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}
-          <span>{e.freelancerId ? <>Freelancer: <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link></> : <>Besetzt mit: {e.freelancerName}</>}</span>
-          <span>Betreuung: {e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</span>
-          {e.mocoProjectId && <span className="muted text-xs">aus Moco (Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">in Moco öffnen</a></> : null}) – Laufzeit und Zuweisung führt Moco</span>}
-          <span>Laufzeit: {fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? `${fmtDate(e.plannedEnd)}${e.daysToEnd !== null ? ` · ${e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}` : ""}` : "offen"}</span>
-          {e.orderReference && <span>Bestellnummer: <strong>{e.orderReference}</strong></span>}
-          {travelCase && <span>Reisekosten-Budget: <Link href={`/auftragseingang/${travelCase.id}`}>{travelCase.travelBudget!.toLocaleString("de-DE", { maximumFractionDigits: 2 })} €</Link></span>}
-          {!final && (a.manage || a.care) && (
-            <details className="inline-block">
-              <summary className="text-xs" style={{ cursor: "pointer" }}>{e.orderReference ? "ändern" : "Bestellnummer nachtragen"}</summary>
-              {!e.orderReference && <p className="muted text-xs mt-1">Liegt die Bestellung als Datei vor? <Link href="/auftragseingang">Unter „Angebot &amp; Bestellung“ hochladen</Link> – dann stehen Nummer, Periode, Moco und Ablage auf einmal.</p>}
+        <h1 className="text-2xl font-semibold mt-1">{personName} <span className="muted font-normal">bei</span> {e.accountName}</h1>
+        <p className="text-sm muted">{titleWithoutPerson(e.title, personName)}</p>
+        <dl className="facts">
+          <div><dt>Status</dt><dd className="flex flex-wrap gap-1 items-center">
+            <span className="status">{engagementStatusLabel[e.status] ?? e.status}</span>
+            {nextDue && (nextDue < today ? (nextDueKind === "Verlängerung anstoßen"
+              // e86: wie auf Start und im Wochenplan – die Verlängerung ist „jetzt dran“ (seit dem Auslöser), nicht „überfällig“; rot erst in den letzten 30 Tagen
+              ? <span className="status" style={e.daysToEnd !== null && e.daysToEnd <= 30 ? { background: "#fdecea", color: RED, fontWeight: 600 } : { background: "#fdf2e0", color: "#8a5a00" }}>Verlängerung jetzt anstoßen</span>
+              : <span className="status" style={{ background: "#fdecea", color: RED, fontWeight: 600 }}>{nextDueKind} überfällig seit {fmtDate(nextDue)}</span>) : <span className="muted text-xs">nächste Frist ({nextDueKind}) {fmtDate(nextDue)}</span>)}
+          </dd></div>
+          <div><dt>Laufzeit</dt><dd>{fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? fmtDate(e.plannedEnd) : "offen"}{e.plannedEnd && e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}</dd></div>
+          <div><dt>{e.freelancerId ? "Freelancer" : "Besetzt mit"}</dt><dd>{e.freelancerId ? <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link> : e.freelancerName}</dd></div>
+          <div><dt>Betreuung</dt><dd>{e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</dd></div>
+          <div><dt>Bestellnummer</dt><dd>{e.orderReference ? <strong>{e.orderReference}</strong> : <span className="muted">fehlt</span>}
+                {!final && (a.manage || a.care) && (
+            <details className="inline-block" data-inline>
+              <summary className="text-xs" style={{ cursor: "pointer" }}>{e.orderReference ? "ändern" : "nachtragen"}</summary>
+              {!e.orderReference && <p className="muted text-xs mt-1">Liegt die Bestellung als Datei vor? <Link href="/angebot-bestellung">Unter „Angebot &amp; Bestellung“ hochladen</Link> – dann stehen Nummer, Periode, Moco und Ablage auf einmal.</p>}
               <form action={setOrderReferenceAction} className="inline-flex flex-wrap gap-1 items-center mt-1">
                 <input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={back} />
                 <input name="orderReference" className="input" required minLength={2} maxLength={200} defaultValue={e.orderReference ?? ""} placeholder="z. B. 4500123456" style={{ width: 160 }} />
@@ -170,8 +169,12 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
               </form>
             </details>
           )}
-          <span className="muted text-xs ml-auto">{a.commercial ? "BD-Kontext" : a.ops ? "Sales Operations" : a.readOnly ? "Coach (nur lesen)" : `Betreuung (${a.careRoles.map((r) => careRoleLabel[r]).join(", ")})`}</span>
-        </div>
+          </dd></div>
+          <div><dt>Moco</dt><dd>{e.mocoProjectId ? <>Projekt {e.mocoProjectId}{e.externalRef ? <> · <a href={e.externalRef} target="_blank" rel="noreferrer">öffnen</a></> : null}<div className="muted text-xs">Laufzeit und Zuweisung führt Moco</div></> : <span style={{ color: RED }}>nicht verknüpft</span>}</dd></div>
+          <div><dt>Herkunft</dt><dd>{viaCase ? <Link href={`/angebot-bestellung/${viaCase.id}`} title="Vorgang aus Angebot & Bestellung">Vorgang {viaCase.number}</Link> : <span className="muted" title="Vor „Angebot & Bestellung“ angelegt. Die nächste Bestellung oder Verlängerung per Upload unter „Angebot & Bestellung“ holt den Einsatz ins Verfahren.">Altbestand</span>}</dd></div>
+          {travelCase && <div><dt>Reisekosten-Budget</dt><dd><Link href={`/angebot-bestellung/${travelCase.id}`}>{travelCase.travelBudget!.toLocaleString("de-DE", { maximumFractionDigits: 2 })} €</Link></dd></div>}
+          <div><dt>Deine Sicht</dt><dd className="muted">{a.commercial ? "BD-Kontext" : a.ops ? "Sales Operations" : a.readOnly ? "Coach (nur lesen)" : `Betreuung (${a.careRoles.map((r) => careRoleLabel[r]).join(", ")})`}</dd></div>
+        </dl>
         <div className="head-actions">
         {!final && (a.manage || a.care) && (asgUser || !(openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH")) && (
           <details className="head-action">
@@ -193,7 +196,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         )}
         {mayCorrect && (
           <details className="head-action" id="korrektur" open={(sp as { korrektur?: string }).korrektur === "1"}>
-            <summary>Einsatz korrigieren (Status, Laufzeit, Satz)</summary>
+            <summary title="Einsatz korrigieren (Status, Laufzeit, Satz)">Einsatz korrigieren<span className="sum-note"> (Status, Laufzeit, Satz)</span></summary>
             <form action={correctEngagementAction} className="grid sm:grid-cols-2 gap-2 mt-2 text-sm">
               <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="version" value={e.version} /><input type="hidden" name="back" value={back} />
               <p className="muted text-xs sm:col-span-2">Für falsch angelegte Einsätze: Die Werte werden direkt richtiggestellt – ohne neue Periode, ohne Übergabe ans Backoffice und ohne Änderung in Moco. Vorher und Nachher stehen im Verlauf.</p>
@@ -262,7 +265,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
                 {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
                 {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
                 {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
-                {p.actions.includes("MOCO") && p.caseId && <Link href={`/auftragseingang/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
+                {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
                 {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
               </li>
             ))}
@@ -357,13 +360,13 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         <h2 className="font-semibold mb-2">Betreuung</h2>
         <ul className="text-sm space-y-1">
           {d.cares.map((c) => (
-            <li key={c.id} className={c.toDate ? "muted" : ""}>{careRoleLabel[c.role] ?? c.role}: <strong>{c.name}</strong> seit {fmtDate(c.fromDate)}{c.toDate ? ` bis ${fmtDate(c.toDate)}${c.endedReason ? ` (${c.endedReason})` : ""}` : ""} · erteilt von {c.grantedName}{c.handoverWorkItemId ? <> · <Link href={`/vorgaenge/${c.handoverWorkItemId}`}>Übergabe</Link></> : ""}</li>
+            <li key={c.id} className={c.toDate ? "muted" : ""}>{careRoleLabel[c.role] ?? c.role}: <strong>{c.name}</strong> seit {fmtDate(c.fromDate)}{c.toDate ? ` bis ${fmtDate(c.toDate)}${c.endedReason ? ` (${c.endedReason})` : ""}` : ""} · erteilt von {c.grantedName}{c.handoverWorkItemId ? <> · <Link href={`/aufgaben/${c.handoverWorkItemId}`}>Übergabe</Link></> : ""}</li>
           ))}
           {d.cares.length === 0 && <li className="muted">Noch keine Betreuung zugeordnet.</li>}
         </ul>
         {!final && (a.manage || a.care) && (
           <details className="mt-3">
-            <summary>Betreuung übergeben (Vorgang mit Annahme)</summary>
+            <summary title="Betreuung übergeben (Aufgabe mit Annahme)">Betreuung übergeben<span className="sum-note"> (Aufgabe mit Annahme)</span></summary>
             <form action={requestCareHandoverAction} className="grid sm:grid-cols-2 gap-2 mt-2">
               <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="back" value={`${back}#betreuung`} />
               <div><label className="label">Funktion</label><select name="role" className="input" defaultValue="CUSTOMER_CARE"><option value="CUSTOMER_CARE">Kundenbetreuung</option><option value="FREELANCER_CARE">Freelancer-Betreuung</option></select></div>
@@ -387,7 +390,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         )}
         {a.manage && !final && (
           <details className="mt-2">
-            <summary>Direkt umstellen (ohne Übergabe, z. B. Korrektur)</summary>
+            <summary title="Direkt umstellen (ohne Übergabe, z. B. Korrektur)">Direkt umstellen<span className="sum-note"> (ohne Übergabe, z. B. Korrektur)</span></summary>
             <form action={setCareDirectAction} className="flex flex-wrap gap-2 items-end mt-2">
               <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="back" value={`${back}#betreuung`} />
               <select name="role" className="input" defaultValue="CUSTOMER_CARE" aria-label="Funktion"><option value="CUSTOMER_CARE">Kundenbetreuung</option><option value="FREELANCER_CARE">Freelancer-Betreuung</option></select>
@@ -483,7 +486,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         )}
         {!final && (a.manage || a.care) && (
           <>
-            <p className="text-sm mt-3 muted">Neue Bestellung oder Verlängerungsangebot? <Link href="/auftragseingang">Unter „Angebot &amp; Bestellung“ hochladen</Link> – das legt Periode, Moco und Ablage mit an. Die Wege darunter sind für sonstige Unterlagen und Korrekturen.</p>
+            <p className="text-sm mt-3 muted">Neue Bestellung oder Verlängerungsangebot? <Link href="/angebot-bestellung">Unter „Angebot &amp; Bestellung“ hochladen</Link> – das legt Periode, Moco und Ablage mit an. Die Wege darunter sind für sonstige Unterlagen und Korrekturen.</p>
             {spFiles && (
               <details className="mt-3" open={spFiles.groups.length > 0 && d.documents.length === 0}>
                 <summary>Aus SharePoint übernehmen</summary>
@@ -507,7 +510,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
               </details>
             )}
             <details className="mt-3">
-              <summary>Unterlage hinzufügen (Datei oder Link)</summary>
+              <summary title="Unterlage hinzufügen (Datei oder Link)">Unterlage hinzufügen<span className="sum-note"> (Datei oder Link)</span></summary>
               <form action={addContractDocumentAction} className="grid sm:grid-cols-3 gap-2 mt-2" encType="multipart/form-data">
                 <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="back" value={`${back}#vertraege`} />
                 <div><label className="label">Seite</label><select name="side" className="input" defaultValue={firstMissing?.side ?? "KUNDE"}><option value="KUNDE">Kunde ↔ Verve</option>{e.freelancerId && <option value="FREELANCER">Verve ↔ Freelancer</option>}</select></div>
@@ -584,7 +587,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
             </form>
           </details>
           <details className="mt-2">
-            <summary className="muted text-sm">Erweitert: Periode von Hand anlegen (Korrektur)</summary>
+            <summary className="muted text-sm" title="Erweitert: Periode von Hand anlegen (Korrektur)">Erweitert: Periode von Hand anlegen<span className="sum-note"> (Korrektur)</span></summary>
             <form action={addPeriodAction} className="grid sm:grid-cols-4 gap-2 mt-2">
               <input type="hidden" name="engagementId" value={id} /><input type="hidden" name="back" value={`${back}#konditionen`} />
               <div><label className="label">Art</label><select name="kind" className="input" defaultValue="BESTAETIGT"><option value="PLAN">Plan</option><option value="BESTAETIGT">bestätigt</option></select></div>

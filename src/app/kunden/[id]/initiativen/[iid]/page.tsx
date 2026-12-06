@@ -61,9 +61,9 @@ export default async function InitiativePage({ params, searchParams }: { params:
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        <Link href="/kunden">Kunden</Link> › <Link href={`/kunden/${id}`}>{account.name}</Link> › <Link href={`/kunden/${id}?b=strategie`}>Strategie</Link> › {ini.title}
-      </p>
+      <nav className="crumbs" aria-label="Pfad">
+        <Link href="/kunden">Kunden</Link><Link href={`/kunden/${id}`}>{account.name}</Link><Link href={`/kunden/${id}?b=strategie`}>Strategie</Link><span>{ini.title}</span>
+      </nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{ini.title}</h1>
         <span className="muted text-sm">{initiativeKindLabel[ini.kind as InitiativeKind] ?? ini.kind}{ini.dueDate || ini.dueHint ? ` · Termin ${ini.dueDate ? fmtDate(ini.dueDate) : `„${ini.dueHint}“`}` : ""}{ini.status !== "OFFEN" ? ` · ${ini.status === "ERLEDIGT" ? "erledigt" : "verworfen"}` : ""}</span>
@@ -125,16 +125,16 @@ export default async function InitiativePage({ params, searchParams }: { params:
 
       {openChanceWork.length > 0 && (
         <section className="card">
-          <h2 className="font-semibold mb-2">Offene Vorgänge an diesen Chancen ({openChanceWork.length})</h2>
+          <h2 className="font-semibold mb-2">Offene Aufgaben an diesen Chancen ({openChanceWork.length})</h2>
           <ul className="space-y-1 text-sm">
             {openChanceWork.map((w) => (
-              <li key={w.id}><Link href={`/vorgaenge/${w.id}`}>{w.title}</Link> <span className="muted">· {workStatusLabel[w.status] ?? w.status}{w.dueDate ? ` · fällig ${fmtDate(w.dueDate)}` : ""} · {mine.find((o) => o.id === w.subjectId)?.title}</span></li>
+              <li key={w.id}><Link href={`/aufgaben/${w.id}`}>{w.title}</Link> <span className="muted">· {workStatusLabel[w.status] ?? w.status}{w.dueDate ? ` · fällig ${fmtDate(w.dueDate)}` : ""} · {mine.find((o) => o.id === w.subjectId)?.title}</span></li>
             ))}
           </ul>
         </section>
       )}
 
-      <WorkBlock actor={actor} subjectType="INITIATIVE" subjectId={ini.id} back={back} title="Vorgänge zur Initiative" canCreate={!ro && ini.status === "OFFEN"} />
+      <WorkBlock actor={actor} subjectType="INITIATIVE" subjectId={ini.id} back={back} title="Aufgaben zur Initiative" canCreate={!ro && ini.status === "OFFEN"} />
     </div>
   );
 }

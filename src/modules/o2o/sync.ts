@@ -82,13 +82,13 @@ export async function dailyCheck(workspaceId: string, deps: { moco?: MocoFullCli
       const engOf = new Map(engs.map((e) => [e.id, e]));
       for (const c of cases) {
         const ids = idsOf(c);
-        const href = `/auftragseingang/${c.id}#moco`;
+        const href = `/angebot-bestellung/${c.id}#moco`;
         if (ids.dealId) {
           const d = deals.get(ids.dealId);
           const ext = mocoDealUrl(ids.dealId);
           if (!d) add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: "Lead ist in Moco nicht mehr vorhanden (gelöscht?).", href, external: ext });
-          else if (c.status === "ANGEBOT_VERSENDET" && d.status === "won") add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: "In Moco als gewonnen markiert – hier fehlt die Bestellung. Bestellung hochladen.", href: "/auftragseingang", external: ext });
-          else if (c.status === "ANGEBOT_VERSENDET" && (d.status === "lost" || d.status === "dropped")) add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: `In Moco als ${d.status === "lost" ? "verloren" : "fallen gelassen"} markiert – hier noch offen. Vorgang absagen?`, href: `/auftragseingang/${c.id}#absage`, external: ext });
+          else if (c.status === "ANGEBOT_VERSENDET" && d.status === "won") add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: "In Moco als gewonnen markiert – hier fehlt die Bestellung. Bestellung hochladen.", href: "/angebot-bestellung", external: ext });
+          else if (c.status === "ANGEBOT_VERSENDET" && (d.status === "lost" || d.status === "dropped")) add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: `In Moco als ${d.status === "lost" ? "verloren" : "fallen gelassen"} markiert – hier noch offen. Vorgang absagen?`, href: `/angebot-bestellung/${c.id}#absage`, external: ext });
           else if (c.status === "BEAUFTRAGT" && d.status !== "won") add({ kind: "MOCO_LEAD", caseId: c.id, number: c.number, label: label(c), detail: `Hier beauftragt, in Moco steht der Lead auf „${d.status}“.`, href, external: ext });
         }
         if (c.status === "BEAUFTRAGT" && ids.projectId) {
@@ -118,7 +118,7 @@ export async function dailyCheck(workspaceId: string, deps: { moco?: MocoFullCli
         if (p.updated_at && p.updated_at.slice(0, 10) < since) continue;
         if (p.start_date && p.start_date < startFrom) continue;
         if (isInternalMocoCompany(p.customer?.name)) continue;
-        add({ kind: "MOCO_OHNE_VORGANG", caseId: null, number: p.identifier, label: `${p.customer?.name ?? "?"} – ${p.name}`, detail: `Projekt ${de(p.start_date)} bis ${de(p.finish_date)} ist in Moco, hier gibt es keinen Vorgang. Bestellung hochladen oder ausblenden.`, href: "/auftragseingang", external: mocoProjectUrl(p.id), key: `MOCO_OHNE_VORGANG:${p.id}` });
+        add({ kind: "MOCO_OHNE_VORGANG", caseId: null, number: p.identifier, label: `${p.customer?.name ?? "?"} – ${p.name}`, detail: `Projekt ${de(p.start_date)} bis ${de(p.finish_date)} ist in Moco, hier gibt es keinen Vorgang. Bestellung hochladen oder ausblenden.`, href: "/angebot-bestellung", external: mocoProjectUrl(p.id), key: `MOCO_OHNE_VORGANG:${p.id}` });
       }
     } catch (err) {
       error = `Moco: ${(err as Error).message.slice(0, 200)}`;
@@ -137,7 +137,7 @@ export async function dailyCheck(workspaceId: string, deps: { moco?: MocoFullCli
         if (st !== "FEHLER") continue;
         const r = await fileCaseDocuments(c.id, { client: sp });
         if (r.state === "ABGELEGT") retried++;
-        else add({ kind: "SHAREPOINT_FEHLER", caseId: c.id, number: c.number, label: label(c), detail: `Ablage schlägt weiter fehl: ${r.note ?? "unbekannter Fehler"}`, href: `/auftragseingang/${c.id}`, external: null });
+        else add({ kind: "SHAREPOINT_FEHLER", caseId: c.id, number: c.number, label: label(c), detail: `Ablage schlägt weiter fehl: ${r.note ?? "unbekannter Fehler"}`, href: `/angebot-bestellung/${c.id}`, external: null });
       }
       // Dateien, die an der App vorbei abgelegt wurden (Notfall-Schreibrecht, R6) – je Kunde mit Vorgang, laufendes Jahr
       const { folderName, KUNDE_SUB, LIB, libraryMap } = await import("@/modules/sharepoint/service");
@@ -156,7 +156,7 @@ export async function dailyCheck(workspaceId: string, deps: { moco?: MocoFullCli
             for (const f of files) {
               if (f.folder || knownItems.has(f.id)) continue;
               if (f.modified && f.modified < fresh) continue;
-              add({ kind: "SHAREPOINT_OHNE_VORGANG", caseId: null, number: null, label: `${a.name} › ${sub}`, detail: `„${f.name}“ liegt in SharePoint, hier gibt es keinen Vorgang dazu. Über „Angebot & Bestellung“ hochladen oder ausblenden.`, href: "/auftragseingang", external: f.webUrl, key: `SHAREPOINT_OHNE_VORGANG:${f.id}` });
+              add({ kind: "SHAREPOINT_OHNE_VORGANG", caseId: null, number: null, label: `${a.name} › ${sub}`, detail: `„${f.name}“ liegt in SharePoint, hier gibt es keinen Vorgang dazu. Über „Angebot & Bestellung“ hochladen oder ausblenden.`, href: "/angebot-bestellung", external: f.webUrl, key: `SHAREPOINT_OHNE_VORGANG:${f.id}` });
             }
           }
         }

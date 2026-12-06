@@ -105,7 +105,7 @@ export function AsgTimeline({ engagements, opportunities = [], today, monthsBack
               const r = pos(o.end);
               const st = OPP_STYLE[o.phase];
               const tip = `${o.href ? "Angebot" : "Chance"}: ${o.person} bei ${o.accountName} – ${o.title} · ${asgOppPhaseLabel[o.phase]} · ${fmtDate(o.start)} – ${fmtDate(o.end)}${o.estimated ? " (Zeitraum geschätzt)" : ""}${o.conflict ? ` · Achtung: ${o.conflict}` : ""}${o.note ? ` · ${o.note}` : ""}`;
-              return <Link key={o.id} href={o.href ?? `/bedarfe/${o.opportunityId}`} className="tl-bar tl-opp" title={tip} style={{ top: `${0.35 + laneCount(p.rows) * LANE + oi * 1.45}rem`, left: `${l}%`, width: `${Math.max(r - l, 0.8)}%`, ...st, outline: o.conflict ? "2px solid #c0392b" : undefined, outlineOffset: 1 }}>{o.accountName} · {o.href ? "Angebot" : asgOppPhaseLabel[o.phase]}</Link>;
+              return <Link key={o.id} href={o.href ?? `/chancen/${o.opportunityId}`} className="tl-bar tl-opp" title={tip} style={{ top: `${0.35 + laneCount(p.rows) * LANE + oi * 1.45}rem`, left: `${l}%`, width: `${Math.max(r - l, 0.8)}%`, ...st, outline: o.conflict ? "2px solid #c0392b" : undefined, outlineOffset: 1 }}>{o.accountName} · {o.href ? "Angebot" : asgOppPhaseLabel[o.phase]}</Link>;
             })}
           </div>
         </div>

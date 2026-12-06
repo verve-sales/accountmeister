@@ -118,13 +118,13 @@ export default async function PrincipalTalkPage({ params, searchParams }: { para
       </section>
 
       <section className="card space-y-2" id="vereinbarungen">
-        {step(4, "Vereinbarungen", "jede wird ein Vorgang mit Frist beim Principal")}
+        {step(4, "Vereinbarungen", "jede wird eine Aufgabe mit Frist beim Principal")}
         {t.agreements.length === 0 ? <p className="empty">Noch keine Vereinbarungen.</p> : (
           <ul className="space-y-1 text-sm">
             {t.agreements.map((a) => (
               <li key={a.id} style={a.done ? { opacity: 0.6 } : undefined}>
                 <span className="status mr-2">{a.done ? "erledigt" : a.overdue ? "überfällig" : "offen"}</span>
-                {a.workItemId ? <Link href={`/vorgaenge/${a.workItemId}`}>{a.text}</Link> : a.text}
+                {a.workItemId ? <Link href={`/aufgaben/${a.workItemId}`}>{a.text}</Link> : a.text}
                 <span className="muted"> · Frist {a.dueDate ? fmtDate(a.dueDate) : "–"} · {a.quarter.replace(/(\d{4})-Q(\d)/, "Q$2 $1")}</span>
                 {a.overdue && <span style={{ color: RED, fontWeight: 600 }}> · überfällig</span>}
               </li>

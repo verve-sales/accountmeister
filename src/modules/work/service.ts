@@ -57,7 +57,7 @@ export function assertWorkTransition(from: string, to: WorkStatus): void {
   if (!allowed.includes(to)) throw new TransitionError(`Übergang von „${workStatusLabel[from] ?? from}“ nach „${workStatusLabel[to] ?? to}“ ist nicht vorgesehen.`);
 }
 
-const link = (id: string) => `/vorgaenge/${id}`;
+const link = (id: string) => `/aufgaben/${id}`;
 const truthy = (v: unknown) => v === true || v === "true" || v === "on";
 const issues = (e: z.ZodError) => e.issues.map((i) => i.message).join("; ");
 
@@ -78,7 +78,7 @@ export const createWorkItemInput = z
     subjectType: z.enum(subjectTypeValues).default("OHNE"),
     subjectId: z.string().optional().or(z.literal("")),
     /** Ziel: „me“, eine Person (userId) oder ein Team (team:<id>) */
-    target: z.string().min(1, "Bitte wählen, wer den Vorgang bearbeitet."),
+    target: z.string().min(1, "Bitte wählen, wer die Aufgabe bearbeitet."),
     serviceTypeId: z.string().optional().or(z.literal("")),
     dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
     priority: z.enum(["NORMAL", "HOCH"]).default("NORMAL"),
@@ -100,13 +100,13 @@ export async function createWorkItem(actor: Actor, raw: unknown, tx0?: Tx) {
   let parent: WorkItem | null = null;
   if (i.parentId) {
     parent = await requireVisible(actor, i.parentId);
-    if (FINAL.includes(parent.status as WorkStatus)) throw new ValidationError("Zu einem abgeschlossenen Vorgang können keine Unteraufgaben angelegt werden.");
+    if (FINAL.includes(parent.status as WorkStatus)) throw new ValidationError("Zu einer abgeschlossenen Aufgabe können keine Unteraufgaben angelegt werden.");
   }
   const subject: ResolvedSubject =
     parent && (i.subjectType === "OHNE" || !i.subjectId)
       ? await resolveSubject(actor, parent.subjectType, parent.subjectId)
       : await resolveSubject(actor, i.subjectType, i.subjectId || null);
-  if (subject.accountId && isReadOnlyFor(actor, subject.accountId)) throw new ForbiddenError("Der Coach-Zugang ist nur lesend – Vorgänge legen BD, Kontaktpate oder Sales Operations an.");
+  if (subject.accountId && isReadOnlyFor(actor, subject.accountId)) throw new ForbiddenError("Der Coach-Zugang ist nur lesend – Aufgaben legen BD, Kontaktpate oder Sales Operations an.");
 
   // Ziel bestimmen
   let assigneeUserId: string | null = null;
@@ -183,7 +183,7 @@ export async function createWorkItem(actor: Actor, raw: unknown, tx0?: Tx) {
         createdBy: actor.userId,
       })
       .returning();
-    if (!row) throw new Error("Vorgang konnte nicht angelegt werden");
+    if (!row) throw new Error("Aufgabe konnte nicht angelegt werden");
     await recordAudit(tx, actor, "work.created", "WORK_ITEM", row.id, { art: kind, status, an: assigneeUserId ?? `team:${teamId}`, bezug: subject.type });
     if (!self) {
       if (assigneeUserId) await notify(tx, { workspaceId: actor.workspaceId, userIds: [assigneeUserId], kind: "ZUGEWIESEN", title: `${actor.displayName}: ${row.title}`, link: link(row.id), actorUserId: actor.userId });
@@ -230,7 +230,7 @@ export async function canViewWorkItem(actor: Actor, item: WorkItem): Promise<boo
 
 async function requireVisible(actor: Actor, id: string): Promise<WorkItem> {
   const item = await db.query.workItems.findFirst({ where: and(eq(schema.workItems.id, id), eq(schema.workItems.workspaceId, actor.workspaceId)) });
-  if (!item || !(await canViewWorkItem(actor, item))) throw new NotFoundError("Vorgang");
+  if (!item || !(await canViewWorkItem(actor, item))) throw new NotFoundError("Aufgabe");
   return item;
 }
 
@@ -256,7 +256,7 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
   const i = parsed.data;
   const item = await requireVisible(actor, id);
   // Veralteter Stand (z. B. parallele Übernahme durch eine Kollegin): verständlicher Konflikt statt Statusfehler
-  if (i.version !== item.version) throw new ConflictError(item.assigneeUserId && item.assigneeUserId !== actor.userId ? "Der Vorgang wurde inzwischen von jemand anderem übernommen oder geändert. Bitte neu laden." : undefined);
+  if (i.version !== item.version) throw new ConflictError(item.assigneeUserId && item.assigneeUserId !== actor.userId ? "Die Aufgabe wurde inzwischen von jemand anderem übernommen oder geändert. Bitte neu laden." : undefined);
   const r = await rolesOn(actor, item);
   const worker = r.assignee || (!item.assigneeUserId && r.teamMember);
   const deny = (msg: string): never => {
@@ -270,7 +270,7 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
 
   switch (i.action) {
     case "ANNEHMEN": {
-      if (item.status !== "ANGEFRAGT") throw new TransitionError("Der Vorgang ist bereits angenommen.");
+      if (item.status !== "ANGEFRAGT") throw new TransitionError("Die Aufgabe ist bereits angenommen.");
       if (!(r.assignee || (!item.assigneeUserId && (r.teamMember || r.teamLead)))) deny("Annehmen kann nur die angefragte Person oder ein Mitglied des Teams.");
       to = "OFFEN";
       patch.assigneeUserId = item.assigneeUserId ?? actor.userId;
@@ -280,7 +280,7 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
     case "UEBERNEHMEN": {
       // Team-Vorgang selbst übernehmen – auch wenn eine Kollegin ihn schon hatte (z. B. Ausfall)
       if (!item.teamId || !(r.teamMember || r.teamLead)) deny("Übernehmen können Mitglieder des Teams.");
-      if (item.assigneeUserId === actor.userId) throw new ValidationError("Der Vorgang liegt bereits bei dir.");
+      if (item.assigneeUserId === actor.userId) throw new ValidationError("Die Aufgabe liegt bereits bei dir.");
       to = item.status === "ANGEFRAGT" ? "OFFEN" : (item.status as WorkStatus);
       patch.assigneeUserId = actor.userId;
       const prev = item.assigneeUserId;
@@ -295,12 +295,12 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
       break;
     case "STARTEN":
     case "FORTSETZEN":
-      if (!worker) deny("Nur die bearbeitende Person kann den Vorgang bearbeiten.");
+      if (!worker) deny("Nur die bearbeitende Person kann die Aufgabe bearbeiten.");
       to = "IN_ARBEIT";
       if (!item.assigneeUserId) patch.assigneeUserId = actor.userId;
       break;
     case "BLOCKIEREN":
-      if (!worker) deny("Nur die bearbeitende Person kann den Vorgang als blockiert markieren.");
+      if (!worker) deny("Nur die bearbeitende Person kann die Aufgabe als blockiert markieren.");
       if (!i.note || i.note.length < 3) throw new ValidationError("Bitte kurz festhalten, was blockiert.");
       to = "BLOCKIERT";
       patch.statusNote = i.note;
@@ -377,7 +377,7 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
     case "ABGEBEN": {
       // Angenommenen Vorgang zurückgeben: Team-Vorgang in die Warteschlange, sonst zurück an die Auftraggeber:in
       if (!r.assignee) deny("Abgeben kann nur die bearbeitende Person.");
-      if (!i.note || i.note.length < 3) throw new ValidationError("Bitte kurz begründen, warum du den Vorgang abgibst.");
+      if (!i.note || i.note.length < 3) throw new ValidationError("Bitte kurz begründen, warum du die Aufgabe abgibst.");
       if (item.teamId) {
         to = "ANGEFRAGT";
         patch.assigneeUserId = null;
@@ -449,13 +449,13 @@ export async function reassignWorkItem(actor: Actor, id: string, raw: unknown) {
   const p = reassignInput.safeParse(raw);
   if (!p.success) throw new ValidationError(issues(p.error));
   const item = await requireVisible(actor, id);
-  if (FINAL.includes(item.status as WorkStatus)) throw new TransitionError("Der Vorgang ist abgeschlossen.");
+  if (FINAL.includes(item.status as WorkStatus)) throw new TransitionError("Die Aufgabe ist abgeschlossen.");
   const r = await rolesOn(actor, item);
   if (!(r.requester || r.teamLead || r.assignee)) throw new ForbiddenError("Umverteilen können Auftraggeber:in, Team-Leitung oder die bisherige Bearbeiter:in.");
   const target = await activeUser(actor, p.data.target);
   if (item.teamId) {
     const team = (await db.query.teams.findFirst({ where: eq(schema.teams.id, item.teamId) }))!;
-    if (!(await teamMemberIds(team)).includes(target.id)) throw new ValidationError("Team-Vorgänge gehen nur an Mitglieder des Teams.");
+    if (!(await teamMemberIds(team)).includes(target.id)) throw new ValidationError("Team-Aufgaben gehen nur an Mitglieder des Teams.");
   }
   let assignee = target.id;
   let deputyFor: string | null = null;
@@ -508,7 +508,7 @@ export async function updateWorkItem(actor: Actor, id: string, raw: unknown) {
   const r = await rolesOn(actor, item);
   if (!(r.requester || r.teamLead || r.assignee)) throw new ForbiddenError("Frist und Priorität ändern Auftraggeber:in, Bearbeiter:in oder Team-Leitung.");
   if (p.data.blockedById) {
-    if (p.data.blockedById === id) throw new ValidationError("Ein Vorgang kann nicht auf sich selbst warten.");
+    if (p.data.blockedById === id) throw new ValidationError("Eine Aufgabe kann nicht auf sich selbst warten.");
     await requireVisible(actor, p.data.blockedById);
   }
   return db.transaction(async (tx) => {

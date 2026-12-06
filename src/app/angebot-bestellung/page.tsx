@@ -81,7 +81,7 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
       <section className="card">
         <div className="flex flex-wrap items-baseline gap-3 mb-2">
           <h2 className="font-semibold">Vorgänge ({cases.length})</h2>
-          <Segmented label="Ansicht" className="ml-auto" items={[{ href: "/auftragseingang", label: "offen", active: filter === "offen" }, { href: "/auftragseingang?ansicht=alle", label: "alle", active: filter === "alle" }]} />
+          <Segmented label="Ansicht" className="ml-auto" items={[{ href: "/angebot-bestellung", label: "offen", active: filter === "offen" }, { href: "/angebot-bestellung?ansicht=alle", label: "alle", active: filter === "alle" }]} />
         </div>
         {cases.length === 0 ? (
           <p className="empty">{filter === "offen" ? "Nichts offen – jedes Angebot und jede Bestellung ist vollständig verarbeitet." : "Noch keine Vorgänge. Lade oben das erste Angebot oder die erste Bestellung hoch."}</p>
@@ -91,7 +91,7 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
             <tbody>
               {cases.map((c) => (
                 <tr key={c.id}>
-                  <td><Link href={`/auftragseingang/${c.id}`}><strong>{c.number}</strong></Link><div className="muted text-xs">{channelLabel[c.channel]}{c.isRenewal ? " · Verlängerung" : ""}</div></td>
+                  <td><Link href={`/angebot-bestellung/${c.id}`}><strong>{c.number}</strong></Link><div className="muted text-xs">{channelLabel[c.channel]}{c.isRenewal ? " · Verlängerung" : ""}</div></td>
                   <td><span className="status" data-tone={c.status === "ENTWURF" ? "warn" : c.status === "BEAUFTRAGT" ? "ok" : undefined}>{caseStatusLabel[c.status] ?? c.status}</span></td>
                   <td>{c.partnerName ?? "–"}{c.channel === "VERMITTLER" && <div className="muted text-xs">→ {c.endCustomerName ?? c.endCustomerHint ?? "Endkunde offen"}</div>}</td>
                   <td>{c.personName ?? "–"}<div className="muted text-xs">{c.role ?? ""}</div></td>
@@ -136,13 +136,13 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
             {rec.followUp.length > 0 && (
               <div>
                 <div className="font-medium mb-1">Angebote ohne Antwort ({rec.followUp.length})</div>
-                <ul className="space-y-1">{rec.followUp.slice(0, 8).map((c) => <li key={c.id}><Link href={`/auftragseingang/${c.id}`}>{c.number}</Link> {c.label} <span className={c.expired ? "tone-warn" : "muted"}>· {c.days} Tage{c.expired ? " – absagen oder nachfassen" : " – nachfassen"}</span></li>)}</ul>
+                <ul className="space-y-1">{rec.followUp.slice(0, 8).map((c) => <li key={c.id}><Link href={`/angebot-bestellung/${c.id}`}>{c.number}</Link> {c.label} <span className={c.expired ? "tone-warn" : "muted"}>· {c.days} Tage{c.expired ? " – absagen oder nachfassen" : " – nachfassen"}</span></li>)}</ul>
               </div>
             )}
             {mocoOn && rec.notInMoco.length > 0 && (
               <div>
                 <div className="font-medium mb-1">Beauftragt, noch nicht in Moco ({rec.notInMoco.length})</div>
-                <ul className="space-y-1">{rec.notInMoco.slice(0, 8).map((c) => <li key={c.id}><Link href={`/auftragseingang/${c.id}#moco`}>{c.number}</Link> {c.label}</li>)}</ul>
+                <ul className="space-y-1">{rec.notInMoco.slice(0, 8).map((c) => <li key={c.id}><Link href={`/angebot-bestellung/${c.id}#moco`}>{c.number}</Link> {c.label}</li>)}</ul>
               </div>
             )}
             {rec.withoutCase.length > 0 && (

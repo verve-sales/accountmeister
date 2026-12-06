@@ -12,7 +12,7 @@ import { getAccount } from "@/modules/accounts/service";
  */
 export const subjectTypeValues = ["KUNDE", "SETUP", "CHANCE", "SOS", "POSITION", "EINSATZ", "INITIATIVE", "OHNE"] as const;
 export type SubjectType = (typeof subjectTypeValues)[number];
-export const subjectTypeLabel: Record<string, string> = { KUNDE: "Kunde", SETUP: "Projekt", CHANCE: "Chance", SOS: "SOS", POSITION: "Position", EINSATZ: "Einsatz", INITIATIVE: "Initiative", OHNE: "ohne Bezug", VORGANG: "Vorgang" };
+export const subjectTypeLabel: Record<string, string> = { KUNDE: "Kunde", SETUP: "Projekt", CHANCE: "Chance", SOS: "SOS", POSITION: "Position", EINSATZ: "Einsatz", INITIATIVE: "Initiative", OHNE: "ohne Bezug", VORGANG: "Aufgabe" };
 
 export type ResolvedSubject = { type: SubjectType; id: string | null; accountId: string | null; label: string; link: string | null };
 
@@ -33,7 +33,7 @@ export async function resolveSubject(actor: Actor, type: string, id: string | nu
       if (!o) throw new NotFoundError("Chance");
       const ctx = await loadSetupContext(actor, o.setupId);
       if (!ctx || !canViewSetup(actor, ctx)) throw new NotFoundError("Chance");
-      return { type, id, accountId: ctx.account.id, label: `${ctx.account.name} · ${o.title}`, link: `/bedarfe/${id}` };
+      return { type, id, accountId: ctx.account.id, label: `${ctx.account.name} · ${o.title}`, link: `/chancen/${id}` };
     }
     case "SOS": {
       const s = await db.query.sosReports.findFirst({ where: and(eq(schema.sosReports.id, id), eq(schema.sosReports.workspaceId, actor.workspaceId)) });

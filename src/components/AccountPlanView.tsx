@@ -56,7 +56,7 @@ export function AccountPlanView({ plan, live, children }: { plan: Plan; live: bo
 
         <section>
           <h3 className="font-medium mb-1">Offene Fragen und Risiken ({plan.openQuestions.length})</h3>
-          {plan.openQuestions.length === 0 ? <p className="empty">Keine zurückgestellten Beobachtungen oder blockierten Aktionen.</p> : (
+          {plan.openQuestions.length === 0 ? <p className="empty">Keine zurückgestellten Beobachtungen oder blockierten Aufgaben.</p> : (
             <ul className="text-sm list-disc ml-5">{plan.openQuestions.map((q, i) => <li key={i}><Status label={q.kind === "BLOCKIERT" ? "Blockiert" : "Zurückgestellt"} /> {q.text} <span className="muted">({q.setupName})</span></li>)}</ul>
           )}
         </section>
@@ -85,8 +85,8 @@ export function AccountPlanView({ plan, live, children }: { plan: Plan; live: bo
 
       <div className="grid lg:grid-cols-2 gap-4">
         <section>
-          <h3 className="font-medium mb-1">Vereinbarte Aktionen ({plan.actions.length})</h3>
-          {plan.actions.length === 0 ? <p className="empty">Keine offenen Aktionen.</p> : (
+          <h3 className="font-medium mb-1">Vereinbarte Aufgaben ({plan.actions.length})</h3>
+          {plan.actions.length === 0 ? <p className="empty">Keine offenen Aufgaben.</p> : (
             <ul className="text-sm list-disc ml-5">{plan.actions.map((a) => <li key={a.id}>{a.title} – {a.owner} <Status label={actionStatusLabel[a.status] ?? a.status} /> <span className="muted">{a.dueDate ? `bis ${fmtDate(a.dueDate)}` : ""} ({a.setupName})</span></li>)}</ul>
           )}
           {plan.handovers.length > 0 && <ul className="text-sm list-disc ml-5 mt-2">{plan.handovers.map((h, i) => <li key={i}>Übergabe: {h.responsibility} – {h.from} → {h.to} <Status label={handoverStatusLabel[h.status] ?? h.status} /></li>)}</ul>}

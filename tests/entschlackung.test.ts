@@ -122,11 +122,11 @@ describe("e44: Namen nach vorn, Verlängerung entschlackt, Benachrichtigungen oh
     await db.update(schema.workItems).set({ dueDate: plusDaysIso(todayIso(), -2) }).where(eq(schema.workItems.id, item.id));
     await generateOverdueNotifications(s.workspaceId);
     await generateOverdueNotifications(s.workspaceId);
-    const mine = (await listNotifications(nina, 500)).filter((n) => n.link === `/vorgaenge/${item.id}` && n.kind === "UEBERFAELLIG");
+    const mine = (await listNotifications(nina, 500)).filter((n) => n.link === `/aufgaben/${item.id}` && n.kind === "UEBERFAELLIG");
     expect(mine).toHaveLength(1);
     expect(await unreadCount(nina)).toBeGreaterThanOrEqual(1);
-    await db.update(schema.notifications).set({ createdAt: new Date(Date.now() - 86400000) }).where(and(eq(schema.notifications.userId, nina.userId), eq(schema.notifications.link, `/vorgaenge/${item.id}`)));
+    await db.update(schema.notifications).set({ createdAt: new Date(Date.now() - 86400000) }).where(and(eq(schema.notifications.userId, nina.userId), eq(schema.notifications.link, `/aufgaben/${item.id}`)));
     await generateOverdueNotifications(s.workspaceId); // am nächsten Tag: kein zweiter Hinweis
-    expect((await listNotifications(nina, 500)).filter((n) => n.link === `/vorgaenge/${item.id}` && n.kind === "UEBERFAELLIG")).toHaveLength(1);
+    expect((await listNotifications(nina, 500)).filter((n) => n.link === `/aufgaben/${item.id}` && n.kind === "UEBERFAELLIG")).toHaveLength(1);
   });
 });

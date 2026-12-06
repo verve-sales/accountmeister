@@ -31,7 +31,7 @@ export default async function QuellePage({ params, searchParams }: { params: Pro
   return (
     <div className="space-y-6 max-w-3xl">
       <p className="text-sm">{q.setup ? <Link href={`/setups/${q.setup.id}`}>← Zurück zum Projekt „{q.setup.name}“</Link> : <Link href="/meine-arbeit">← Meine Arbeit</Link>}</p>
-      <div className="flex flex-wrap items-baseline gap-3"><h1 className="text-2xl font-semibold">{q.source.title}</h1>{q.source.isLocked && <Status label="Gesperrt" />}</div>
+      <div className="flex flex-wrap items-baseline gap-3"><h1 className="text-2xl font-semibold">{q.source.title.charAt(0).toUpperCase() + q.source.title.slice(1)}</h1>{q.source.isLocked && <Status label="Gesperrt" />}</div>
       <Feedback params={sp} />
       <section className="card">
         <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">

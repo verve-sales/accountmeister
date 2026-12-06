@@ -21,7 +21,7 @@ export default async function FreelancerPoolPage({ searchParams }: { searchParam
   }
   return (
     <div className="space-y-5">
-      <nav className="crumbs" aria-label="Pfad"><Link href="/besetzung">Besetzung</Link></nav>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/chancen">Pipeline</Link><span>Freelancer-Pool</span></nav>
       <h1 className="text-2xl font-semibold">Freelancer-Pool</h1>
       <p className="muted text-sm">Nur Stammdaten: Name, erlaubte Kontaktdaten, Firma, Skills, zuletzt bestätigte Verfügbarkeit, externe CV-/Tool-Referenzen. Keine Bank-, Ausweis- oder Steuerdaten. Kandidaturen entstehen an der Position.</p>
       <Feedback params={sp} />

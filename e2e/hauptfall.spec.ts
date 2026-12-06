@@ -454,7 +454,7 @@ test("Etappe 5: Bedarf direkt erfassen → bestätigen mit Beleg → Buyingcente
   await page.locator("#opNeed").fill("Der Kunde braucht kurzfristig Unterstützung in der Testkoordination für das Q4-Release.");
   await page.getByLabel(/Direkte Anfrage/).check();
   await page.getByRole("button", { name: "Chance anlegen" }).click();
-  await expect(page).toHaveURL(/\/bedarfe\//);
+  await expect(page).toHaveURL(/\/chancen\//);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText("In Klärung", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Direkte Anfrage (Fast-Track)")).toBeVisible();
@@ -813,7 +813,7 @@ test("Etappe 10: Chance mit Wofür erfassen (Art, Standardrolle, antizipiert) �
   await page.getByLabel(/Antizipiert/).check();
   await page.getByRole("button", { name: "Chance anlegen" }).click();
   // Detailseite: Wofür und Schritt „in Klärung nehmen“
-  await expect(page).toHaveURL(/\/bedarfe\//);
+  await expect(page).toHaveURL(/\/chancen\//);
   await expect(page.getByText("Chance angelegt.")).toBeVisible();
   await expect(page.getByText(/Ausschreibung · Solution Architect · 3× · Q1 2027/)).toBeVisible();
   await expect(page.getByText(/antizipiert – vom Kunden noch nicht ausgesprochen/)).toBeVisible();

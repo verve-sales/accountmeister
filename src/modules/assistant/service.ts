@@ -799,7 +799,7 @@ export async function applyCard(actor: Actor, res0: Resolved, item: AssistantIte
       const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, f.id), columns: { freelancerId: true } });
       const chance = { ...item, kind: e?.freelancerId ? ("FREELANCER_EXPERTE" as const) : ("VERVE_EXPERTE" as const), headcount: 1, positions: [] };
       const r = await applyCardInner(actor, { ref: { type: "SETUP", id: ctx.setup.id }, ctx, account: ctx.account, canWrite: true }, chance, env);
-      return { ...r, note: `Chance „${item.title}“ für ${f.person} bei ${f.accountName} im Projekt „${f.setupName}“ angelegt${f.end ? ` (Einsatz läuft bis ${f.end.split("-").reverse().join(".")})` : ""}. /bedarfe/${r.id}`, rebind: { type: "SETUP", id: ctx.setup.id, title: "Assistent · Projekt" } };
+      return { ...r, note: `Chance „${item.title}“ für ${f.person} bei ${f.accountName} im Projekt „${f.setupName}“ angelegt${f.end ? ` (Einsatz läuft bis ${f.end.split("-").reverse().join(".")})` : ""}. /chancen/${r.id}`, rebind: { type: "SETUP", id: ctx.setup.id, title: "Assistent · Projekt" } };
     }
   }
   if (!res0.ctx && res0.account && NEEDS_SETUP.has(item.type)) {
@@ -933,7 +933,7 @@ async function applyCardInner(actor: Actor, res: Resolved, item: AssistantItem, 
       who = "den zuständigen BD";
     } else if (item.target === "PERSON" || item.target === "PRINCIPAL" || item.target === "BD") {
       const u = item.personName ? await matchUserByName(actor.workspaceId, item.personName) : null;
-      if (!u) throw new ValidationError(`Ich finde ${item.personName ? `„${item.personName}“` : "die Person"} nicht eindeutig unter den Zugängen – lege den Vorgang bitte selbst an und wähle die Person aus.`);
+      if (!u) throw new ValidationError(`Ich finde ${item.personName ? `„${item.personName}“` : "die Person"} nicht eindeutig unter den Zugängen – lege die Aufgabe bitte selbst an und wähle die Person aus.`);
       if (u.id !== actor.userId) {
         target = u.id;
         who = u.displayName;

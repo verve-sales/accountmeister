@@ -97,7 +97,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
               <tr key={r.userId}>
                 <td style={{ minWidth: 170, whiteSpace: "nowrap" }}><strong>{r.name}</strong>{r.lead && <div className="muted text-xs">Leitung</div>}</td>
                 {f.team.all && <td className="text-xs">{r.teams.length ? r.teams.join(", ") : <span className="muted">–</span>}</td>}
-                <td style={{ minWidth: 270 }}>
+                <td style={{ minWidth: 200 }}>
                   {r.engagements.length === 0 ? <span className="muted">kein laufender Einsatz{r.freeSince ? ` · zuletzt bis ${fmtDate(r.freeSince)}` : ""}</span> : (
                     <ul className="space-y-0.5">{r.engagements.map((e) => <li key={e.id}>{openable.has(e.id) ? <Link href={`/einsaetze/${e.id}`} className="link">{e.accountName}</Link> : <span className="font-medium">{e.accountName}</span>} <span className="muted text-xs">· {e.future ? `startet ${fmtDate(e.start!)}` : statusLabel[e.status] ?? e.status}{e.end ? <> bis <span className={!e.future && e.end <= soon ? "tone-warn font-semibold" : undefined}>{fmtDate(e.end)}</span></> : " · offenes Ende"}</span></li>)}</ul>
                   )}
@@ -110,7 +110,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                       {card && card.levels.length > 0 && (
                         <form action={setUserRateLevelAction} className="flex items-center gap-1 mt-1" data-inline>
                           <input type="hidden" name="userId" value={r.userId} /><input type="hidden" name="back" value={`/mein-team?team=${teamId}`} />
-                          <select name="level" className="input" style={{ width: "auto", padding: "2px 4px" }} defaultValue={r.rate.level?.code ?? ""} aria-label={`Ratecard-Level ${r.name}`}>
+                          <select name="level" className="input" style={{ width: "auto", minWidth: "7.5rem", padding: "2px 22px 2px 6px" }} defaultValue={r.rate.level?.code ?? ""} aria-label={`Ratecard-Level ${r.name}`}>
                             <option value="">– kein –</option>
                             {card.levels.map((l) => <option key={l.code} value={l.code}>{l.code} · {l.title}</option>)}
                           </select>

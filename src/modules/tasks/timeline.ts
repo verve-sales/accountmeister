@@ -41,6 +41,6 @@ export async function teamTimeline(actor: Actor, hat: string | null): Promise<Ti
       const st = a.setupId ? sn.get(a.setupId) : null;
       return { key: `a-${a.id}`, kind: "AUFGABE" as const, title: a.title, context: `${un.get(a.ownerUserId) ?? "?"} · ${st ? an.get(st.accountId) ?? st.name : ""}`, due: a.dueDate, priority: (["HOCH", "NIEDRIG"].includes(a.priority) ? a.priority : "NORMAL") as TimelineTask["priority"], href: a.setupId ? `/setups/${a.setupId}#aktionen` : "/start" };
     }),
-    ...works.map((w) => ({ key: `w-${w.id}`, kind: "VORGANG" as const, title: w.title, context: `${un.get(w.assigneeUserId!) ?? "?"}${w.accountId ? ` · ${an.get(w.accountId) ?? ""}` : ""}`, due: w.dueDate, priority: (w.priority === "HOCH" ? "HOCH" : "NORMAL") as TimelineTask["priority"], href: `/vorgaenge/${w.id}` })),
+    ...works.map((w) => ({ key: `w-${w.id}`, kind: "VORGANG" as const, title: w.title, context: `${un.get(w.assigneeUserId!) ?? "?"}${w.accountId ? ` · ${an.get(w.accountId) ?? ""}` : ""}`, due: w.dueDate, priority: (w.priority === "HOCH" ? "HOCH" : "NORMAL") as TimelineTask["priority"], href: `/aufgaben/${w.id}` })),
   ];
 }

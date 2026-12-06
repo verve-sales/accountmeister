@@ -124,7 +124,7 @@ export async function accountPicture(actor: Actor, accountId: string, opts: { si
   }
   for (const o of opps) {
     const f = facts.get(o.id);
-    add({ ...base, layer: "FAKT", topic: `Chance ${o.title}`, source: "Chance", href: `/bedarfe/${o.id}`, who: who(o.ownerUserId), at: iso(o.updatedAt), setupId: o.setupId, opportunityId: o.id,
+    add({ ...base, layer: "FAKT", topic: `Chance ${o.title}`, source: "Chance", href: `/chancen/${o.id}`, who: who(o.ownerUserId), at: iso(o.updatedAt), setupId: o.setupId, opportunityId: o.id,
       text: `Chance „${o.title}“ (${setupName.get(o.setupId) ?? "Projekt"}): ${opportunityStatusLabel[o.status] ?? o.status}${f ? `, seit ${f.daysInStage} Tagen in dieser Stufe` : ""}${f?.stageLag ? ", Einsatz läuft schon – Stufe nachziehen" : ""}${f?.next ? `; nächster Schritt: ${f.next}` : ""}.` });
   }
   for (const p of persons) {
@@ -137,7 +137,7 @@ export async function accountPicture(actor: Actor, accountId: string, opts: { si
   for (const o of opps.filter((x) => x.status !== "BEAUFTRAGT")) {
     const roles = participations.filter((x) => x.opportunityId === o.id);
     if (!roles.length && ["BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(o.status))
-      add({ ...base, layer: "FAKT", topic: `Chance ${o.title}`, source: "Buying Center", href: `/bedarfe/${o.id}?reiter=buying`, who: null, at: null, setupId: o.setupId, opportunityId: o.id, text: `Buying Center von „${o.title}“: noch keine Rolle erfasst.` });
+      add({ ...base, layer: "FAKT", topic: `Chance ${o.title}`, source: "Buying Center", href: `/chancen/${o.id}?reiter=buying`, who: null, at: null, setupId: o.setupId, opportunityId: o.id, text: `Buying Center von „${o.title}“: noch keine Rolle erfasst.` });
   }
 
   // ── AUSSAGEN ─────────────────────────────────────────────────────────
@@ -177,13 +177,13 @@ export async function accountPicture(actor: Actor, accountId: string, opts: { si
   for (const a of advice) {
     if (seenOpp.has(a.opportunityId)) continue;
     seenOpp.add(a.opportunityId);
-    add({ ...base, layer: "EINSCHAETZUNG", topic: `Chance ${oppTitle.get(a.opportunityId) ?? ""}`.trim(), source: "Chancen-Berater", href: `/bedarfe/${a.opportunityId}`, who: who(a.createdBy), at: iso(a.createdAt), opportunityId: a.opportunityId, text: `${clip(a.summary, 260)} Nächster Schritt: ${clip(a.nextStep, 140)}` });
+    add({ ...base, layer: "EINSCHAETZUNG", topic: `Chance ${oppTitle.get(a.opportunityId) ?? ""}`.trim(), source: "Chancen-Berater", href: `/chancen/${a.opportunityId}`, who: who(a.createdBy), at: iso(a.createdAt), opportunityId: a.opportunityId, text: `${clip(a.summary, 260)} Nächster Schritt: ${clip(a.nextStep, 140)}` });
   }
   const seenBc = new Set<string>();
   for (const a of bcAdvice) {
     if (seenBc.has(a.opportunityId)) continue;
     seenBc.add(a.opportunityId);
-    add({ ...base, layer: "EINSCHAETZUNG", topic: `Chance ${oppTitle.get(a.opportunityId) ?? ""}`.trim(), source: "Buying-Center-Berater", href: `/bedarfe/${a.opportunityId}?reiter=buying`, who: who(a.createdBy), at: iso(a.createdAt), opportunityId: a.opportunityId, text: clip(a.summary, 260) });
+    add({ ...base, layer: "EINSCHAETZUNG", topic: `Chance ${oppTitle.get(a.opportunityId) ?? ""}`.trim(), source: "Buying-Center-Berater", href: `/chancen/${a.opportunityId}?reiter=buying`, who: who(a.createdBy), at: iso(a.createdAt), opportunityId: a.opportunityId, text: clip(a.summary, 260) });
   }
 
   // ── PLAN UND AUFGABEN ────────────────────────────────────────────────
@@ -208,7 +208,7 @@ export async function accountPicture(actor: Actor, accountId: string, opts: { si
     if (age === null || age > 42) gaps.push({ text: age === null ? `Zu ${label(e)} ist noch keine Kundenstimmung festgehalten` : `Kundenstimmung zu ${label(e)} ist ${age} Tage alt`, href: `/einsaetze/${e.id}#checkins`, who: "BETREUUNG" });
   }
   for (const o of opps.filter((x) => x.status !== "BEAUFTRAGT")) {
-    if (["BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(o.status) && !participations.some((p) => p.opportunityId === o.id)) gaps.push({ text: `Buying Center von „${o.title}“ ist leer`, href: `/bedarfe/${o.id}?reiter=buying`, who: "BD" });
+    if (["BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(o.status) && !participations.some((p) => p.opportunityId === o.id)) gaps.push({ text: `Buying Center von „${o.title}“ ist leer`, href: `/chancen/${o.id}?reiter=buying`, who: "BD" });
   }
   if (setups.length && !threads.length) gaps.push({ text: "Noch kein Strategiefaden zu diesem Kunden", href: setups[0] ? `/setups/${setups[0].id}/strategie` : null, who: "PRINCIPAL" });
   const ageLast = ageOf(lastStatementAt);

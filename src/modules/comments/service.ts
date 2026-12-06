@@ -21,9 +21,9 @@ type Target = { label: string; link: string; accountId: string | null; participa
 async function resolveTarget(actor: Actor, type: CommentSubject, id: string): Promise<Target> {
   if (type === "VORGANG") {
     const w = await db.query.workItems.findFirst({ where: and(eq(schema.workItems.id, id), eq(schema.workItems.workspaceId, actor.workspaceId)) });
-    if (!w || !(await canViewWorkItem(actor, w))) throw new NotFoundError("Vorgang");
+    if (!w || !(await canViewWorkItem(actor, w))) throw new NotFoundError("Aufgabe");
     const watchers = await db.query.workWatchers.findMany({ where: eq(schema.workWatchers.workItemId, id) });
-    return { label: w.title, link: `/vorgaenge/${id}`, accountId: w.accountId, participants: [w.requesterUserId, w.assigneeUserId, ...watchers.map((x) => x.userId)] };
+    return { label: w.title, link: `/aufgaben/${id}`, accountId: w.accountId, participants: [w.requesterUserId, w.assigneeUserId, ...watchers.map((x) => x.userId)] };
   }
   const s = await resolveSubject(actor, type, id);
   const participants: (string | null)[] = [];

@@ -53,7 +53,7 @@ export default async function ChancenPage({ searchParams }: { searchParams: Prom
             <tbody>
               {r.chances.map((c) => (
                 <tr key={c.id}>
-                  <td><Link href={`/bedarfe/${c.id}`}>{c.title}</Link><div className="muted text-xs">{c.kind}</div></td>
+                  <td><Link href={`/chancen/${c.id}`}>{c.title}</Link><div className="muted text-xs">{c.kind}</div></td>
                   <td><Link href={`/kunden/${c.accountId}?b=strategie`}>{c.accountName}</Link>{c.setupName ? <span className="muted"> · {c.setupName}</span> : null}</td>
                   <td>{c.status}{c.stageLag && <span className="chip" data-tone="warn" title="Einsatz läuft bereits – Stufe auf der Chance nachziehen" style={{ marginLeft: 6 }}>Einsatz läuft</span>}</td>
                   <td>{c.bdName}</td>

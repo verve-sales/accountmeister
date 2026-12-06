@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Db, type Tx } from "@/db/client";
 import { getConfig } from "@/lib/config";
@@ -22,7 +22,7 @@ export const notificationKindLabel: Record<NotificationKind, string> = {
   ABGELEHNT: "Meine Anfrage wurde abgelehnt",
   ZUR_PRUEFUNG: "Ergebnis zur Prüfung",
   ZURUECKGEGEBEN: "Zur Nacharbeit zurückgegeben",
-  ERLEDIGT: "Vorgang erledigt",
+  ERLEDIGT: "Aufgabe erledigt",
   KOMMENTAR: "Neuer Kommentar",
   ERWAEHNT: "Ich wurde erwähnt",
   UEBERFAELLIG: "Überfällig",
@@ -105,7 +105,15 @@ export async function notify(tx: Tx | Db, n: NotifyInput): Promise<number> {
     const name = (await tx.query.users.findFirst({ where: eq(schema.users.id, absent), columns: { displayName: true } }))?.displayName ?? "Kolleg:in";
     values.push({ workspaceId: n.workspaceId, userId: deputy, kind: n.kind, title: `Vertretung für ${name}: ${n.title}`, link: n.link, actorUserId: n.actorUserId ?? null, dedupeKey: n.dedupeKey ? `${n.dedupeKey}:vertretung:${absent}` : null, emailState: stateFor(deputy) });
   }
-  const inserted = await tx.insert(schema.notifications).values(values).onConflictDoNothing().returning({ id: schema.notifications.id });
+  const inserted = await tx.insert(schema.notifications).values(values).onConflictDoNothing().returning({ id: schema.notifications.id, userId: schema.notifications.userId });
+  // e138: je Sache ein aktueller Hinweis – ein neuer Hinweis auf dieselbe Seite ersetzt ältere ungelesene derselben Person
+  // (z. B. „Check-in fällig“ und später „Check-in überfällig“). Die älteren bleiben im Verlauf, zählen aber nicht mehr.
+  for (const r of inserted) {
+    await tx
+      .update(schema.notifications)
+      .set({ readAt: new Date() })
+      .where(and(eq(schema.notifications.userId, r.userId), eq(schema.notifications.link, n.link), isNull(schema.notifications.readAt), ne(schema.notifications.id, r.id)));
+  }
   return inserted.length;
 }
 
@@ -115,6 +123,24 @@ export async function listNotifications(actor: Actor, limit = 100) {
   const users = actorIds.length ? await db.query.users.findMany({ where: inArray(schema.users.id, actorIds), columns: { id: true, displayName: true } }) : [];
   const un = new Map(users.map((u) => [u.id, u.displayName]));
   return rows.map((r) => ({ ...r, actorName: r.actorUserId ? un.get(r.actorUserId) ?? null : null }));
+}
+
+export type NotificationRow = Awaited<ReturnType<typeof listNotifications>>[number];
+export type NotificationGroup = NotificationRow & { earlier: NotificationRow[] };
+
+/** e138: eine Zeile je Sache (gleiches Ziel) – die neueste vorn, frühere Hinweise dazu aufklappbar. Reihenfolge bleibt. */
+export function groupNotifications(list: NotificationRow[]): NotificationGroup[] {
+  const out: NotificationGroup[] = [];
+  const byLink = new Map<string, NotificationGroup>();
+  for (const n of list) {
+    const key = n.link.split("#")[0]!;
+    const g = byLink.get(key);
+    if (g) { g.earlier.push(n); if (!n.readAt && g.readAt) g.readAt = null; continue; }
+    const ng = { ...n, earlier: [] };
+    byLink.set(key, ng);
+    out.push(ng);
+  }
+  return out;
 }
 
 /** Zahl an der Glocke: ungelesene Hinweise, die eine Handlung verlangen. */

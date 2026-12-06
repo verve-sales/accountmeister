@@ -30,7 +30,7 @@ export function WorkList({ items, empty, showAccount = true, perspective }: { it
       {items.map((w) => (
         <li key={w.id} className="text-sm" style={{ borderLeft: `3px solid ${w.overdue ? RED : w.priority === "HOCH" ? AMBER : "var(--border)"}`, paddingLeft: ".6rem" }}>
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <Link href={`/vorgaenge/${w.id}`}>
+            <Link href={`/aufgaben/${w.id}`}>
               <strong>{w.title}</strong>
             </Link>
             <span className="status">{workStatusLabel[w.status] ?? w.status}</span>
@@ -55,7 +55,7 @@ export function WorkList({ items, empty, showAccount = true, perspective }: { it
 }
 
 /** Block „Vorgänge“ an Kunde, Projekt, Chance oder SOS: offene Vorgänge, zuletzt erledigte, neuer Vorgang. */
-export async function WorkBlock({ actor, subjectType, subjectId, back, title = "Vorgänge", canCreate = true }: { actor: Actor; subjectType: "KUNDE" | "SETUP" | "CHANCE" | "SOS" | "INITIATIVE"; subjectId: string; back: string; title?: string; canCreate?: boolean }) {
+export async function WorkBlock({ actor, subjectType, subjectId, back, title = "Aufgaben", canCreate = true }: { actor: Actor; subjectType: "KUNDE" | "SETUP" | "CHANCE" | "SOS" | "INITIATIVE"; subjectId: string; back: string; title?: string; canCreate?: boolean }) {
   const [list, targets, subject] = await Promise.all([listWorkForSubject(actor, subjectType, subjectId), workTargets(actor), resolveSubject(actor, subjectType, subjectId).catch(() => null)]);
   // Coach-Zugang: nur lesen – keine Vorgänge anlegen
   if (subject && isReadOnlyFor(actor, subject.accountId)) canCreate = false;
@@ -66,9 +66,9 @@ export async function WorkBlock({ actor, subjectType, subjectId, back, title = "
           {title}
           {list.open.length ? ` (${list.open.length} offen)` : ""}
         </h2>
-        <span className="muted text-xs">Aufgaben und Anfragen an Kolleg:innen oder Teams.</span>
+        <span className="muted text-xs">an Kolleg:innen oder Teams.</span>
       </div>
-      <WorkList items={list.open} empty="Keine offenen Vorgänge." showAccount={false} />
+      <WorkList items={list.open} empty="Keine offenen Aufgaben." showAccount={false} />
       {list.done.length > 0 && (
         <details className="text-sm mt-2">
           <summary>Zuletzt abgeschlossen ({list.done.length})</summary>
@@ -79,7 +79,7 @@ export async function WorkBlock({ actor, subjectType, subjectId, back, title = "
       )}
       {canCreate && (
         <details className="mt-2">
-          <summary>Vorgang anlegen oder anfragen<Term k="VORGANG" /></summary>
+          <summary>Aufgabe anlegen oder anfragen<Term k="VORGANG" /></summary>
           <WorkCreateForm users={targets.users} teams={targets.teams} subjectType={subjectType} subjectId={subjectId} back={`${back}#vorgaenge`} idPrefix={`wb-${subjectType}`} />
         </details>
       )}

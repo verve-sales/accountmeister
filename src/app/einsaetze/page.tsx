@@ -1,7 +1,7 @@
 import { titleWithoutPerson } from "@/lib/labels";
 import Link from "next/link";
+import { Pills } from "@/components/ViewSwitch";
 import { EinsatzViews } from "@/components/EinsatzViews";
-import { Pills, Segmented } from "@/components/ViewSwitch";
 import { AsgTimeline } from "@/components/AsgTimeline";
 import type { AsgEngagement, AsgOpportunity, AsgState } from "@/modules/assignments/service";
 import { pl } from "@/lib/labels";
@@ -84,11 +84,10 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Einsätze</h1>
-        <EinsatzViews active="liste" asg={!!asg} />
-        {!asg && <Segmented label="Ansicht der Einsätze" items={[{ href: `/einsaetze?f=${filter}${qs}`, label: "Liste", active: !asTimeline }, { href: `/einsaetze?f=${filter}${qs}&ansicht=zeitleiste`, label: "Zeitleiste", active: asTimeline }]} />}
+        <EinsatzViews active={!asg && asTimeline ? "zeitleiste" : "liste"} asg={!!asg} query={`?f=${filter}${qs}`} />
         <span className="flex gap-3 ml-auto text-sm">
           {/* e132: der Knopf führte ohne das Recht auf eine Seite „nicht gefunden“ */}
-          {mayIntake && <Link href="/auftragseingang" className="btn btn-small">Bestellung hochladen</Link>}
+          {mayIntake && <Link href="/angebot-bestellung" className="btn btn-small">Bestellung hochladen</Link>}
         </span>
       </div>
 

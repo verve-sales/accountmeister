@@ -14,7 +14,7 @@ const MARKER = "===KARTEN===";
 
 type Item = Record<string, unknown> & { type: string; evidenceQuote: string };
 type Card = { id: string; item: Item; status: "NEU" | "UEBERNOMMEN" | "VERWORFEN"; resultType?: string; resultId?: string; note?: string; auto?: boolean; error?: string };
-const RESULT_HREF: Record<string, string> = { SETUP: "/setups/", VORGANG: "/vorgaenge/", OPPORTUNITY: "/bedarfe/", POSITION: "/besetzung/", ENGAGEMENT: "/einsaetze/", ACCOUNT: "/kunden/" };
+const RESULT_HREF: Record<string, string> = { SETUP: "/setups/", VORGANG: "/aufgaben/", OPPORTUNITY: "/chancen/", POSITION: "/besetzung/", ENGAGEMENT: "/einsaetze/", ACCOUNT: "/kunden/" };
 type Message = { id: string; role: string; text: string; cards: Card[]; missing: string[]; pending?: boolean };
 type OpenPoint = { kind: string; text: string; href: string | null };
 type View = {
@@ -26,7 +26,7 @@ type View = {
   ai: { enabled: boolean; description: string };
 };
 
-const TYPE_LABEL: Record<string, string> = { KUNDE: "Kunde + Projekt", SETUP: "Projekt", PERSON: "Person", SIGNAL: "Beobachtung", CHANCE: "Chance", ACCOUNTZIEL: "Accountziel", AKTION: "Folgeaktivität", KONTAKT: "Kontaktaufnahme", FRAGE: "Offene Frage", EINSORTIERUNG: "Einsortierung", ANSPRECHPARTNER: "Verlängerung läuft über", EINSATZ_VERLAENGERN: "Verlängerung", VERMITTLER_ANFRAGE: "Vermittler-Anfrage", INITIATIVE: "Kundenagenda", BESCHAFFUNG: "Beschaffung", EINSATZ: "Laufender Einsatz", RISIKO: "Risiko", SOS: "SOS", HEBEL: "Hebel / Vorhaben", TEAM: "Verve-Team", VORGANG: "Vorgang / Anfrage", BESETZUNG: "Besetzung (Position)" };
+const TYPE_LABEL: Record<string, string> = { KUNDE: "Kunde + Projekt", SETUP: "Projekt", PERSON: "Person", SIGNAL: "Beobachtung", CHANCE: "Chance", ACCOUNTZIEL: "Accountziel", AKTION: "Aufgabe", KONTAKT: "Kontaktaufnahme", FRAGE: "Offene Frage", EINSORTIERUNG: "Einsortierung", ANSPRECHPARTNER: "Verlängerung läuft über", EINSATZ_VERLAENGERN: "Verlängerung", VERMITTLER_ANFRAGE: "Vermittler-Anfrage", INITIATIVE: "Kundenagenda", BESCHAFFUNG: "Beschaffung", EINSATZ: "Laufender Einsatz", RISIKO: "Risiko", SOS: "SOS", HEBEL: "Hebel / Vorhaben", TEAM: "Verve-Team", VORGANG: "Aufgabe / Anfrage", BESETZUNG: "Besetzung (Position)" };
 const INITIATIVE_LABEL: Record<string, string> = { PRIORITAET: "Priorität des Kunden", INITIATIVE: "Schlüssel-Initiative", HERAUSFORDERUNG: "Herausforderung" };
 const LEVER_LABEL: Record<string, string> = { VERLAENGERN: "Verlängern", AUSWEITEN: "Ausweiten", VERTIEFEN: "Vertiefen", UEBERTRAGEN: "Übertragen", REAKTIVIEREN: "Reaktivieren" };
 const RISK_LABEL: Record<string, string> = { UMSTRUKTURIERUNG: "Umstrukturierung", BUDGETKUERZUNG: "Budgetkürzung", WETTBEWERBER: "Wettbewerber aktiv", FUERSPRECHER_WEG: "Fürsprecher geht", INSOURCING: "Insourcing", EINKAUF_VERSCHAERFT: "Einkauf verschärft", NACHBARTEAM: "Nachbarteam stellt sich quer" };
@@ -103,8 +103,8 @@ function cardTitle(item: Item): string {
 
 /** Übernahme-Hinweis mit anklickbaren Pfaden (z. B. /einsaetze/…). */
 function NoteText({ text }: { text: string }) {
-  const parts = text.split(/(\/(?:einsaetze|besetzung|bedarfe|vorgaenge)\/[\w-]+)/g);
-  return <>{parts.map((p, i) => (/^\/(einsaetze|besetzung|bedarfe|vorgaenge)\//.test(p) ? <a key={i} href={p}>{p.startsWith("/einsaetze") ? "Einsatz öffnen" : p.startsWith("/besetzung") ? "Position öffnen" : p.startsWith("/bedarfe") ? "Chance öffnen" : "Vorgang öffnen"}</a> : <span key={i}>{p}</span>))}</>;
+  const parts = text.split(/(\/(?:einsaetze|besetzung|chancen|vorgaenge)\/[\w-]+)/g);
+  return <>{parts.map((p, i) => (/^\/(einsaetze|besetzung|chancen|vorgaenge)\//.test(p) ? <a key={i} href={p}>{p.startsWith("/einsaetze") ? "Einsatz öffnen" : p.startsWith("/besetzung") ? "Position öffnen" : p.startsWith("/chancen") ? "Chance öffnen" : "Aufgabe öffnen"}</a> : <span key={i}>{p}</span>))}</>;
 }
 
 function cardDetail(item: Item): string {

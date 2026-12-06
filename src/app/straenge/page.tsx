@@ -26,7 +26,7 @@ export default async function StraengePage({ searchParams }: { searchParams: Sea
     <div className="space-y-6" style={{ maxWidth: 1080 }}>
       <div>
         <h1 className="text-2xl font-semibold">Stränge: Überführung des Bestands</h1>
-        <p className="muted text-sm mt-1">Etappe A des Konzepts „Ein Strang je Einsatz“. Je Person und Konzern ein Strang, in dem Vormerkung, Vorstellung, Bestellungen und Einsätze zusammenhängen. Diese Seite zeigt zuerst, was entstehen würde; überführt wird erst auf Knopfdruck. Danach ordnet der tägliche Lauf Neues selbst zu. Bestehende Seiten ändern sich in dieser Etappe nicht.</p>
+        <p className="muted text-sm mt-1">Je Person und Konzern ein Strang, in dem Vormerkung, Vorstellung, Bestellungen und Einsätze zusammenhängen. Diese Seite zeigt zuerst, was entstehen würde; überführt wird erst auf Knopfdruck. Danach ordnet der tägliche Lauf Neues selbst zu. Bestehende Seiten ändern sich in dieser Etappe nicht.</p>
       </div>
       <Feedback params={sp} />
 

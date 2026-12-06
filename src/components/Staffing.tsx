@@ -122,28 +122,28 @@ export async function StaffingBlock({ actor, opportunityId, back, users, default
     <section className="card" id="besetzung">
       <div className="flex flex-wrap items-baseline gap-2 mb-2">
         <h2 className="font-semibold">Besetzung{sum.total ? ` (${sum.filled}/${sum.total} besetzt)` : ""}</h2>
-        <span className="muted text-xs">Je Platz eine Position. Ist jemand vorgesehen: „Person vorsehen“ (noch kein Einsatz). Hat der Kunde zugesagt: „Besetzen“ legt den Einsatz an. Sonst Bedarf erfassen, Suche an Sales Operations geben, Kandidaten prüfen, vorstellen, auswählen.</span>
+        <span className="muted text-xs">Je Platz eine Position. Ist jemand vorgesehen: „Person vorsehen“ (noch kein Einsatz). Hat der Kunde zugesagt: „Besetzen“ legt den Einsatz an. Sonst Position ohne Person anlegen, Suche an Sales Operations geben, Kandidaten prüfen, vorstellen, auswählen.</span>
         <Link href="/besetzung" className="text-xs ml-auto">Alle Besetzungen</Link>
       </div>
       <PositionList items={sum.items} empty="Noch keine Position an dieser Chance." showAccount={false} />
       {sum.filled > 0 && sum.open > 0 && <p className="text-xs muted mt-2">Teilbesetzung: {sum.filled} Platz/Plätze besetzt, {sum.open} weiter offen. Die Chance wird dadurch nicht automatisch „beauftragt“ – der Abschluss läuft wie bisher über <a href="#auftrag">Angebot und Auftrag</a>.</p>}
-      {sum.filled > 0 && sum.open === 0 && <p className="text-xs mt-2">Alle Positionen besetzt. Weiter unter <Link href="/auftragseingang">Angebot &amp; Bestellung</Link>: Angebot oder Bestellung hochladen.</p>}
+      {sum.filled > 0 && sum.open === 0 && <p className="text-xs mt-2">Alle Positionen besetzt. Weiter unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link>: Angebot oder Bestellung hochladen.</p>}
       {manage && !closed && (
         <>
           <details className="mt-3" open={sum.total === 0}>
-            <summary><strong>Person vorsehen</strong> – noch ohne Zusage des Kunden: Position mit dieser Person, kein Einsatz</summary>
+            <summary title="Noch ohne Zusage des Kunden: Position mit dieser Person, kein Einsatz">Person vorsehen<span className="sum-note"> – noch ohne Zusage des Kunden: Position mit dieser Person, kein Einsatz</span></summary>
             <QuickFillForm mode="vorsehen" opportunityId={opportunityId} back={back} users={users} freelancers={freelancers} />
           </details>
           <details className="mt-2">
-            <summary><strong>Besetzen</strong> – Kunde hat zugesagt: Person auswählen und Einsatz anlegen</summary>
+            <summary title="Kunde hat zugesagt: Person auswählen und Einsatz anlegen">Besetzen<span className="sum-note"> – Kunde hat zugesagt: Person auswählen und Einsatz anlegen</span></summary>
             <QuickFillForm needsYes={needsYes} opportunityId={opportunityId} back={back} users={users} freelancers={freelancers} />
           </details>
           <details className="mt-2">
-            <summary>Position ohne Person anlegen (Bedarf erfassen; danach Suche an Sales Operations geben)</summary>
+            <summary title="Position ohne Person anlegen (Bedarf erfassen; danach Suche an Sales Operations geben)">Position ohne Person anlegen<span className="sum-note"> (Bedarf erfassen; danach Suche an Sales Operations geben)</span></summary>
             <PositionForm opportunityId={opportunityId} back={back} users={users} defaultBdId={defaultBdId} roles={roles} />
           </details>
           <details className="mt-2">
-            <summary>Aus Text übernehmen (E-Mail oder Notiz einfügen)</summary>
+            <summary title="Aus Text übernehmen (E-Mail oder Notiz einfügen)">Aus Text übernehmen<span className="sum-note"> (E-Mail oder Notiz einfügen)</span></summary>
             <form action={createStaffingIntakeAction} className="mt-2 space-y-2">
               <input type="hidden" name="opportunityId" value={opportunityId} />
               <input type="hidden" name="back" value={back} />

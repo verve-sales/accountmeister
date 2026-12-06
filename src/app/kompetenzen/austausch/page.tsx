@@ -27,7 +27,7 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
       <p className="page-lead">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden nur die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen, E-Mail-Adressen oder Teams.</p>
       <section className="card">
         <table className="list text-sm"><tbody>
-          <tr><td>Austausch</td><td><strong>{on ? (s.mode === "fixture" ? "Testdaten" : "eingeschaltet") : "ausgeschaltet"}</strong>{!on && <span className="muted"> – auf dem Server ACADEMY_MODE, ACADEMY_BASE_URL und ACADEMY_API_KEY setzen</span>}</td></tr>
+          <tr><td>Austausch</td><td><strong>{on ? (s.mode === "fixture" ? "Testdaten" : "eingeschaltet") : "ausgeschaltet"}</strong>{!on && <><span className="muted"> – einschalten kann die Betriebsverwaltung</span><details className="techdetails text-xs muted"><summary>Technik</summary>Servereinstellungen ACADEMY_MODE, ACADEMY_BASE_URL und ACADEMY_API_KEY.</details></>}</td></tr>
           <tr><td>Katalog</td><td>{s.catalogVersion ? `Stand ${s.catalogVersion}, übernommen ${when(s.catalogSyncedAt)}` : "noch nicht übernommen"}</td></tr>
           <tr><td>Selbsteinschätzungen und Kursbelege</td><td>zuletzt abgeholt: {when(s.assessmentsSyncedAt)}</td></tr>
           <tr><td>Ausstehende Sendungen</td><td>{s.pending}{s.failed ? ` (davon ${s.failed} nach einem Fehler)` : ""}</td></tr>

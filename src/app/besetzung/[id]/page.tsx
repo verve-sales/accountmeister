@@ -38,7 +38,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
   if (!a.full) {
     return (
       <div className="space-y-5">
-        <nav className="crumbs" aria-label="Pfad"><Link href="/besetzung">Besetzung</Link></nav>
+        <nav className="crumbs" aria-label="Pfad"><Link href="/chancen">Pipeline</Link><Link href="/besetzung">Besetzung</Link></nav>
         <h1 className="text-2xl font-semibold">{v.title}</h1>
         <Feedback params={sp} />
         <section className="card text-sm space-y-2">
@@ -52,7 +52,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
             <div><dt className="muted">Stand</dt><dd>{v.progress}</dd></div>
           </dl>
           {v.mustHave && <div><div className="muted">Muss-Anforderungen</div><div style={{ whiteSpace: "pre-wrap" }}>{v.mustHave}</div></div>}
-          {d.search && <p>Suchauftrag: <Link href={`/vorgaenge/${d.search.id}`}>{workStatusLabel[d.search.status] ?? d.search.status}</Link>{d.search.dueDate ? ` · bis ${fmtDate(d.search.dueDate)}` : ""} – dort übernehmen.</p>}
+          {d.search && <p>Suchauftrag: <Link href={`/aufgaben/${d.search.id}`}>{workStatusLabel[d.search.status] ?? d.search.status}</Link>{d.search.dueDate ? ` · bis ${fmtDate(d.search.dueDate)}` : ""} – dort übernehmen.</p>}
         </section>
       </div>
     );
@@ -75,7 +75,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
     <div className="space-y-5">
       <div>
         <nav className="crumbs" aria-label="Pfad">
-          <Link href="/besetzung">Besetzung</Link><Link href={`/bedarfe/${p.opportunityId}#besetzung`}>{v.accountName} · {v.opportunityTitle}</Link>
+          <Link href="/chancen">Pipeline</Link><Link href="/besetzung">Besetzung</Link><Link href={`/chancen/${p.opportunityId}#besetzung`}>{v.accountName} · {v.opportunityTitle}</Link>
           {p.copiedFromId && <Link href={`/besetzung/${p.copiedFromId}`}>Kopie von</Link>}
         </nav>
         <h1 className="text-2xl font-semibold mt-1">{filledName ? <>{filledName} <span className="muted font-normal">als</span> {p.title}</> : <>{p.title} <span className="muted font-normal">· noch offen</span></>} <span className="muted font-normal text-base">bei {v.accountName}</span></h1>
@@ -96,7 +96,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
           {p.status === "ENTWURF" && (d.readiness.length ? `Für „offen“ fehlt noch: ${d.readiness.join(", ")}.` : "Mindestangaben vollständig – Position auf „offen“ setzen.")}
           {p.status === "OFFEN" && !d.search && "Suchauftrag an Sales Operations erteilen (unten) oder selbst Kandidaturen anlegen."}
           {p.status === "OFFEN" && d.search?.status === "ANGEFRAGT" && `Suchauftrag wartet auf Übernahme durch Sales Operations (bis ${fmtDate(d.search.dueDate)}).`}
-          {p.status === "OFFEN" && d.search?.status === "RUECKFRAGE" && <>Rückfrage von Sales Operations offen: „{d.search.statusNote}“ – <Link href={`/vorgaenge/${d.search.id}`}>beantworten</Link>.</>}
+          {p.status === "OFFEN" && d.search?.status === "RUECKFRAGE" && <>Rückfrage von Sales Operations offen: „{d.search.statusNote}“ – <Link href={`/aufgaben/${d.search.id}`}>beantworten</Link>.</>}
           {p.status === "OFFEN" && d.search && !["ANGEFRAGT", "RUECKFRAGE"].includes(d.search.status) && (activeCands.some((c) => c.status === "VORGESCHLAGEN") ? "Shortlist prüfen: vorgeschlagene Kandidaturen freigeben oder absagen." : activeCands.some((c) => c.status === "FREIGEGEBEN") ? "Freigegebene Kandidatur beim Kunden vorstellen und dokumentieren." : activeCands.some((c) => ["VORGESTELLT", "INTERVIEW"].includes(c.status)) ? "Interview dokumentieren bzw. Auswahl bestätigen." : `Suche läuft bei ${d.search.assigneeName ?? "Sales Operations"} – Kandidaturen werden hier sichtbar.`)}
           {p.status === "PAUSIERT" && `Pausiert: ${p.statusReason ?? ""} – Prüftermin ${fmtDate(p.holdReviewDate)}.`}
         </section>
@@ -214,7 +214,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
       )}
       {final && a.manage && (
         <section className="card text-sm flex flex-wrap gap-3 items-center">
-          <span>{p.status === "BESETZT" ? <>Besetzt am {fmtDate(p.filledAt)}. Weiter im Abschluss der Chance: <Link href={`/bedarfe/${p.opportunityId}#auftrag`}>Angebot/Auftrag</Link>.</> : `Abgebrochen: ${p.statusReason ?? ""}`}</span>
+          <span>{p.status === "BESETZT" ? <>Besetzt am {fmtDate(p.filledAt)}. Weiter unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link>.</> : `Abgebrochen: ${p.statusReason ?? ""}`}</span>
           <form action={copyPositionAction} className="ml-auto">
             <input type="hidden" name="positionId" value={p.id} /><input type="hidden" name="back" value={back} />
             <button className="btn btn-secondary btn-small" type="submit">{p.status === "BESETZT" ? "Nachbesetzung / weiterer Platz (Kopie)" : "Erneut anlegen (Kopie)"}</button>
@@ -239,7 +239,7 @@ export default async function PositionPage({ params, searchParams }: { params: P
         <h2 className="font-semibold mb-1">Suchauftrag</h2>
         {d.search ? (
           <p className="text-sm">
-            <Link href={`/vorgaenge/${d.search.id}`}>Vorgang öffnen</Link> · {workStatusLabel[d.search.status] ?? d.search.status}
+            <Link href={`/aufgaben/${d.search.id}`}>Aufgabe öffnen</Link> · {workStatusLabel[d.search.status] ?? d.search.status}
             {d.search.assigneeName ? ` · bearbeitet von ${d.search.assigneeName}` : " · noch nicht übernommen"}
             {d.search.dueDate ? ` · bis ${fmtDate(d.search.dueDate)}` : ""}
             {d.search.status === "RUECKFRAGE" && d.search.statusNote ? <> · Rückfrage: „{d.search.statusNote}“</> : null}

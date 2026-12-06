@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function peek(actor: Actor, type: string, id: string): Promise<Peek> {
   if (!UUID.test(id)) throw new NotFoundError("Eintrag");
-  if (type === "bedarfe") {
+  if (type === "chancen" || type === "bedarfe") {
     const { getOpportunityDetail } = await import("@/modules/opportunities/service");
     const d = await getOpportunityDetail(actor, id);
     const o = d.opp;
@@ -45,7 +45,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       ],
       // eine Quelle (opportunities/facts): Schritt der Stufe, dahinter die geplante Aufgabe
       next: [f.next, f.planned ? `Geplant: ${f.planned.title}${f.planned.due ? ` (fällig ${de(f.planned.due)})` : ""}` : null].filter(Boolean).join(" · ") || null,
-      href: `/bedarfe/${id}`,
+      href: `/chancen/${id}`,
       links: [{ label: "Kunde", href: `/kunden/${d.ctx.account.id}` }, { label: "Projekt", href: `/setups/${d.ctx.setup.id}` }, ...engs.slice(0, 1).map((e) => ({ label: "Einsatz", href: `/einsaetze/${e.id}` }))],
       deleteChance: (await (await import("@/modules/deletion/objects")).canQuickDeleteChance(actor, id)) ? { id, mocoLead: !!o.mocoDealId } : null,
     };

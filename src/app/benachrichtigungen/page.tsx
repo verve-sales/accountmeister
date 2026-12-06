@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
-import { listNotifications, needsAction, notificationKindLabel, type NotificationKind } from "@/modules/notifications/service";
+import { groupNotifications, listNotifications, needsAction, notificationKindLabel, type NotificationGroup, type NotificationKind } from "@/modules/notifications/service";
 import { ensureOverdueNotificationsSafe } from "@/modules/work/service";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDateTime } from "@/lib/labels";
@@ -13,7 +13,7 @@ export default async function BenachrichtigungenPage({ searchParams }: { searchP
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   await ensureOverdueNotificationsSafe(actor);
-  const list = await listNotifications(actor, 150);
+  const list = groupNotifications(await listNotifications(actor, 150));
   const unread = list.filter((n) => !n.readAt);
   // e67: Verlängerungen, die zu klären oder zu entscheiden sind, gehören zu „braucht dich“ – dringende zuerst
   const urgentRenewal = (t: string) => /^Verlängerung (klären|zu klären|bestätigen|entscheiden|anstoßen)/.test(t) || /^Freigabe: Verlängerung/.test(t);
@@ -55,7 +55,7 @@ export default async function BenachrichtigungenPage({ searchParams }: { searchP
   );
 }
 
-function Rows({ list }: { list: Awaited<ReturnType<typeof listNotifications>> }) {
+function Rows({ list }: { list: NotificationGroup[] }) {
   return (
     <ul className="notif-list">
       {list.map((n) => (
@@ -66,10 +66,16 @@ function Rows({ list }: { list: Awaited<ReturnType<typeof listNotifications>> })
               <span className="notif-dot" aria-hidden="true" />
               <span className="notif-body">
                 <span className="notif-title">{deDates(n.title)}</span>
-                <span className="notif-meta"><span className="status">{notificationKindLabel[n.kind as NotificationKind] ?? n.kind}</span> {fmtDateTime(n.createdAt)}</span>
+                <span className="notif-meta"><span className="status">{notificationKindLabel[n.kind as NotificationKind] ?? n.kind}</span> {fmtDateTime(n.createdAt)}{n.earlier.length ? ` · dazu ${n.earlier.length} ${n.earlier.length === 1 ? "früherer Hinweis" : "frühere Hinweise"}` : ""}</span>
               </span>
             </button>
           </form>
+          {n.earlier.length > 0 && (
+            <details className="notif-earlier text-xs muted" data-inline>
+              <summary>Frühere Hinweise zur selben Sache</summary>
+              <ul>{n.earlier.map((x) => <li key={x.id}>{fmtDateTime(x.createdAt)} · {notificationKindLabel[x.kind as NotificationKind] ?? x.kind}: {deDates(x.title)}</li>)}</ul>
+            </details>
+          )}
         </li>
       ))}
     </ul>

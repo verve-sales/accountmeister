@@ -67,7 +67,7 @@ export default async function TeamsVerwaltungPage({ searchParams }: { searchPara
                 <label className="label" htmlFor={`mr-${d.team.id}`}>Rolle im Team</label>
                 <select id={`mr-${d.team.id}`} name="role" className="input" defaultValue="MITGLIED">
                   <option value="MITGLIED">Mitglied</option>
-                  <option value="LEITUNG">Leitung (verteilt Vorgänge)</option>
+                  <option value="LEITUNG">Leitung (verteilt Aufgaben)</option>
                 </select>
               </div>
               <button className="btn btn-secondary btn-small" type="submit">Hinzufügen / ändern</button>

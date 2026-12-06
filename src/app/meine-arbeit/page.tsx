@@ -78,7 +78,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   // e69 (E2): eine Liste für alles, was an mich geht – Aktionen, Vorgänge, Übernahmen, Unterstützungsaufträge
   const todayStr = new Date().toISOString().slice(0, 10);
   const others = [
-    ...work.assigned.map((w) => ({ key: `w-${w.id}`, kind: "Vorgang", title: w.title, from: w.requesterName, context: w.accountName ?? "", status: w.status === "ANGEFRAGT" ? "angefragt" : w.status === "BLOCKIERT" ? "blockiert" : w.status === "ZUR_PRUEFUNG" ? "zur Prüfung" : "in Arbeit", due: w.dueDate, href: `/vorgaenge/${w.id}` })),
+    ...work.assigned.map((w) => ({ key: `w-${w.id}`, kind: "Aufgabe", title: w.title, from: w.requesterName, context: w.accountName ?? "", status: w.status === "ANGEFRAGT" ? "angefragt" : w.status === "BLOCKIERT" ? "blockiert" : w.status === "ZUR_PRUEFUNG" ? "zur Prüfung" : "in Arbeit", due: w.dueDate, href: `/aufgaben/${w.id}` })),
     ...openIncoming.map((h) => ({ key: `h-${h.id}`, kind: "Übernahme", title: h.responsibility, from: h.senderName, context: "", status: "angefragt", due: h.dueDate, href: "#uebernahmen" })),
     ...openSupport.filter((x) => x.isAddressee).map((x) => ({ key: `s-${x.id}`, kind: "Unterstützung", title: x.task, from: x.requesterName, context: x.setupName, status: x.status === "ANGEFRAGT" ? "angefragt" : "angenommen", due: (x as { dueDate?: string | null }).dueDate ?? null, href: "#unterstuetzung" })),
   ].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
@@ -123,7 +123,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       {/* e73: drei Reiter statt einer langen Seite – Zu tun (alles, was an mich geht), Vorgänge, Mein Bestand */}
       <DetailTabsBar initial={initialTab} label="Bereiche von Meine Arbeit" tabs={[
         { key: "zutun", label: "Zu tun", count: load.total || null },
-        { key: "vorgaenge", label: "Vorgänge", count: work.counts.requested + outgoing.length || null },
+        { key: "vorgaenge", label: "Im Team", count: work.counts.requested + outgoing.length || null },
         { key: "bestand", label: "Mein Bestand", count: null },
       ]} />
       <TabPanel tab="zutun" initial={initialTab}>
@@ -144,7 +144,15 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
 
       <section className="card" id="aktionen">
         <h2 className="font-semibold mb-2">Meine Aufgaben <span className="muted text-sm font-normal">· {actions.length + others.length} in dieser Liste</span></h2>
-        {actions.length + others.length === 0 ? (<p className="empty">Keine offenen Aufgaben.</p>
+        {actions.length + others.length === 0 ? (<div className="empty">
+          <strong>Keine offenen Aufgaben – alles erledigt.</strong>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <Link href="/meine-arbeit?v=vorgaenge#neu" className="btn btn-secondary btn-small">Neue Aufgabe anlegen</Link>
+            {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/kundenrunde" className="btn btn-secondary btn-small">Kundenrunde vorbereiten</Link>}
+            {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/meine-bds" className="btn btn-secondary btn-small">Meine BDs ansehen</Link>}
+            <Link href="/chancen" className="btn btn-secondary btn-small">Chancen</Link>
+          </div>
+        </div>
         ) : (
           <>
           {[...agreementCount.entries()].filter(([, n]) => n > 1).map(([text, n]) => (
@@ -199,7 +207,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       <TabPanel tab="vorgaenge" initial={initialTab}>
       <section className="card" id="vorgaenge">
         <div className="flex flex-wrap items-baseline gap-2 mb-2">
-          <h2 className="font-semibold">Vorgänge</h2>
+          <h2 className="font-semibold">Aufgaben im Team</h2>
           <span className="muted text-xs">Aufträge an andere und an Teams; was an dich geht, steht unter „Meine Aufgaben“.</span>
           {work.myTeams.map((t) => (
             <Link key={t.id} href={`/team/${t.id}`} className="text-xs">
@@ -212,8 +220,8 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
           <Pills label="Filter" items={FILTERS.map((f) => ({ href: `/meine-arbeit?v=${tab}&f=${f.key}#vorgaenge`, label: f.label, active: filter === f.key }))} />
         </div>
         <WorkList items={tabItems} empty={filter === "alle" ? "Nichts offen." : "Nichts in diesem Filter."} perspective={tab === "mir" ? "assignee" : tab === "beauftragt" ? "requester" : "queue"} />
-        <details className="mt-3">
-          <summary>Neuer Vorgang<Term k="VORGANG" /></summary>
+        <details className="mt-3" id="neu">
+          <summary>Neue Aufgabe<Term k="VORGANG" /></summary>
           <WorkCreateForm users={targets.users} teams={targets.teams} back="/meine-arbeit?v=beauftragt#vorgaenge" idPrefix="ma" />
         </details>
       </section>
@@ -312,7 +320,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
           <h2 className="font-semibold mb-2">Meine Chancen in Arbeit ({myOpportunities.filter((o) => o.status !== "BEAUFTRAGT").length}){myOpportunities.some((o) => o.status === "BEAUFTRAGT") ? <span className="muted text-sm font-normal"> · {myOpportunities.filter((o) => o.status === "BEAUFTRAGT").length} beauftragt – siehe <Link href="/einsaetze">Einsätze</Link></span> : null}</h2>
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Chance</th><th>Kunde</th><th>Status</th><th>Geändert</th></tr></thead>
-            <tbody>{myOpportunities.filter((o) => o.status !== "BEAUFTRAGT").map((o) => <tr key={o.id}><td><Link href={`/bedarfe/${o.id}`}>{o.title}</Link>{o.fastTrack && <span className="muted text-sm"> · direkte Anfrage</span>}</td><td>{o.accountName}</td><td><Status label={opportunityStatusLabel[o.status] ?? o.status} /></td><td>{fmtDate(o.updatedAt)}</td></tr>)}</tbody>
+            <tbody>{myOpportunities.filter((o) => o.status !== "BEAUFTRAGT").map((o) => <tr key={o.id}><td><Link href={`/chancen/${o.id}`}>{o.title}</Link>{o.fastTrack && <span className="muted text-sm"> · direkte Anfrage</span>}</td><td>{o.accountName}</td><td><Status label={opportunityStatusLabel[o.status] ?? o.status} /></td><td>{fmtDate(o.updatedAt)}</td></tr>)}</tbody>
           </table></div>
         </section>
       )}

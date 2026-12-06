@@ -61,7 +61,7 @@ export default async function ZielePage({ searchParams }: { searchParams: Search
                 {chancen.rows.map((r) => (
                   <tr key={r.id}>
                     <td><Link href={`/kunden/${r.accountId}`}>{r.accountName}</Link></td>
-                    <td><Link href={`/bedarfe/${r.id}`}>{r.title}</Link><span className="muted"> · {r.setupName}</span></td>
+                    <td><Link href={`/chancen/${r.id}`}>{r.title}</Link><span className="muted"> · {r.setupName}</span></td>
                     <td>{r.kindLabel}{r.roleName ? ` · ${r.roleName}` : ` · ${r.familyLabel}`}{r.headcount > 1 ? ` · ${r.headcount}×` : ""}</td>
                     <td><Status label={maturityLabel[r.maturity]} /></td>
                     <td>{r.horizon ?? <span className="muted">–</span>}</td>
@@ -79,7 +79,7 @@ export default async function ZielePage({ searchParams }: { searchParams: Search
           <h2 className="font-semibold mb-2">Portfolio ({pl(portfolio.entries.length, "Kunde", "Kunden")})</h2>
           <p className="muted text-sm mb-2">{portfolio.note}</p>
           <div className="table-wrap"><table className="list">
-            <thead><tr><th>Kunde</th><th>BD</th><th>Projekte</th><th title="Offene Beobachtungen">Beobachtungen</th><th title="Offene Fragen">Fragen</th><th title="Zugangslücken">Lücken</th><th title="Prioritäten: vereinbart / vorgeschlagen">Prioritäten <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>vereinbart / vorgeschlagen</span></th><th title="Aktionen: offen / blockiert">Aktionen <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>offen / blockiert</span></th><th title="Unterstützung offen">Unterstützung</th><th title="Letztes bestätigtes Weekly">Weekly</th></tr></thead>
+            <thead><tr><th>Kunde</th><th>BD</th><th>Projekte</th><th title="Offene Beobachtungen">Beobachtungen</th><th title="Offene Fragen">Fragen</th><th title="Zugangslücken">Lücken</th><th title="Prioritäten: vereinbart / vorgeschlagen">Prioritäten <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>vereinbart / vorgeschlagen</span></th><th title="Aufgaben: offen / blockiert">Aufgaben <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>offen / blockiert</span></th><th title="Unterstützung offen">Unterstützung</th><th title="Letztes bestätigtes Weekly">Weekly</th></tr></thead>
             <tbody>
               {portfolio.entries.map((e) => (
                 <tr key={e.accountId}>
@@ -150,7 +150,7 @@ export default async function ZielePage({ searchParams }: { searchParams: Search
         )}
         {isLeader && (
           <details className="mt-3">
-            <summary>Ziel anlegen (Entwurf)</summary>
+            <summary title="Ziel anlegen (Entwurf)">Ziel anlegen<span className="sum-note"> (Entwurf)</span></summary>
             <form action={createGoalAction} className="mt-2 grid sm:grid-cols-2 gap-3">
               <div><label className="label" htmlFor="gTitle">Titel</label><input id="gTitle" name="title" className="input" required minLength={3} /></div>
               <div>

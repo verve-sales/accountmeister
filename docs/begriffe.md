@@ -1,0 +1,24 @@
+# Begriffe im Accountmeister
+
+Ein Wort je Sache (festgelegt in e138). Neue Oberflächentexte halten sich daran; die Hilfe „Begriffe“ erklärt dasselbe.
+
+| Begriff | Bedeutung | Nicht mehr verwenden |
+|---|---|---|
+| Kunde | die Organisation; die Seite eines Kunden heißt „Kunde“ | Kundenakte, Account |
+| Projekt | Arbeitszusammenhang beim Kunden (Team, Bereich, Vorhaben) | Setup, Zielsetup |
+| Chance | mögliche Vermittlung im Projekt, antizipiert bis beauftragt; Adresse `/chancen/…` | Bedarf (als Objekt) |
+| Position | ein Platz in einer Chance; Besetzung = der Bereich dafür | – |
+| Einsatz | Person arbeitet für einen Kunden | Assignment, Assignmentmanager |
+| Strang | verbindet Einsätze derselben Person beim selben Kunden | – |
+| Angebot & Bestellung | einziger Weg vom Angebot zum Einsatz und nach Moco; Adresse `/angebot-bestellung` | Auftragseingang, Angebot/Auftrag |
+| Vorgang | nur: ein Fall in Angebot & Bestellung (VG-…) | Vorgang für Aufgaben |
+| Aufgabe | alles mit Frist und Verantwortlichem – beim Kunden oder intern; Adresse `/aufgaben/…` | Aktion, Vorgang |
+| Vorschlag | KI- oder Regelvorschlag, wird erst durch Bestätigung wirksam | – |
+| Nächster Schritt | Empfehlung des KI-Beraters | Zug, Züge |
+| Health-Check | Einschätzung, wie sicher wir beim Kunden sitzen | Ampel (als Name) |
+| Stufen der Chance | Antizipiert · In Klärung · Bestätigt · Profil/Angebot vorgestellt · Auswahl/Bestellung · Beauftragt | konvertiert, im Angebot |
+
+Rollen: BD, Principal (je Kunde eine Kundenverantwortung: Principal oder Account Lead), Kontaktpate, Teamleitung,
+Sales Operations, Backoffice, Geschäftsführung.
+
+Interne Bezeichner im Code (z. B. `setups`, `workItems`, `actions`, `orderCases`) bleiben unverändert.

@@ -64,14 +64,14 @@ export async function rightsOf(viewer: Actor, userId: string) {
   add("Verträge und Rechnungsdaten", contractual ? "alle" : "keine", contractual ? "sehen" : "nicht sehen", contractual ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : "Backoffice") : "nur Geschäftsführung, Sales Operations, Backoffice");
   const bdOf = engagements.filter((e) => e.bdUserId === userId).length;
   add("Einkaufssätze (EK)", contractual ? "alle" : bdOf ? "eigene" : "keine", contractual ? "alle sehen" : bdOf ? `bei ${bdOf} Einsätzen, deren BD die Person ist` : "keine", contractual ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : "Backoffice") : bdOf ? "BD des Einsatzes" : "Einkäufe sehen nur GF, Sales Operations, Backoffice und der BD des Einsatzes");
-  add("Einsätze verwalten (Assignmentmanager)", assignmentsOk ? "alle" : "keine", assignmentsOk ? "ja" : "nein", assignmentsOk ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : backoffice ? "Backoffice" : "Verwaltung") : "nur Sales Operations, Backoffice, Geschäftsführung");
+  add("Einsatzübersicht aller Einsätze", assignmentsOk ? "alle" : "keine", assignmentsOk ? "ja" : "nein", assignmentsOk ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : backoffice ? "Backoffice" : "Verwaltung") : "nur Sales Operations, Backoffice, Geschäftsführung");
   add("Sales-Ops-Sicht", canUseSalesOps(a) ? "ja" : "keine", canUseSalesOps(a) ? "ja" : "nein", canUseSalesOps(a) ? (salesOps ? "Sales Operations" : ceo ? "Geschäftsführung" : "Verwaltung") : "–");
   add("Timesheets: Monatstafel und Abrechnung", backoffice ? "alle" : "keine", backoffice ? "ja" : "nein", backoffice ? "Mitglied im Team Backoffice" : "nur Team Backoffice");
   const own = engagements.filter((e) => e.internalUserId === userId).length;
   add("Timesheets: eigene hochladen", own ? "eigene" : "keine", own ? (own === 1 ? "für 1 eigenen Einsatz" : `für ${own} eigene Einsätze`) : "kein eigener Einsatz", own ? "als Person am Einsatz eingetragen" : "nicht als Person an einem Einsatz eingetragen");
   const leads = teamRows.filter((t) => t.lead && t.key !== "SALES_OPS");
   add("Teamleitung", ceo ? "alle" : leads.length ? "eigene" : "keine", ceo ? "Fakten zu allen Teams" : leads.length ? `Fakten zu ${leads.map((t) => t.name).join(", ")}` : "nein", ceo ? "Geschäftsführung" : leads.length ? "Leitung im Team (aus Moco oder von Hand)" : "leitet kein Team");
-  add("Ziele setzen", canSetTargets(a) ? "ja" : "keine", canSetTargets(a) ? "ja" : "nein", canSetTargets(a) ? "Geschäftsführung" : "–");
+  add("Ziele für Principals setzen", canSetTargets(a) ? "ja" : "keine", canSetTargets(a) ? "ja" : "nein", canSetTargets(a) ? "Geschäftsführung" : "–");
   add("Moco-Import und Abgleich", canRunMocoImport(a) ? "ja" : "keine", canRunMocoImport(a) ? "ja" : "nein", canRunMocoImport(a) ? (ceo ? "Geschäftsführung" : "Principal") : "nur Geschäftsführung und Principal");
   add("Bereinigung", canClean(a) ? "ja" : "keine", canClean(a) ? "ja" : "nein", canClean(a) ? "Geschäftsführung oder Sales Operations" : "–");
   add("Verwaltung (Betrieb)", a.roles.has("ADMIN") ? "ja" : "keine", a.roles.has("ADMIN") ? "ja – ohne automatischen Inhaltszugriff" : "nein", a.roles.has("ADMIN") ? "Rolle Administration" : "–");

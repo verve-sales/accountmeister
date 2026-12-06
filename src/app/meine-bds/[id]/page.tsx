@@ -74,7 +74,7 @@ export default async function MeineBdsKundePage({ params, searchParams }: { para
           {p.chances.length === 0 ? <p className="empty">Keine Chance in Arbeit.</p> : (
             <ul className="text-sm space-y-1">
               {p.chances.map((c) => (
-                <li key={c.id} className="flex flex-wrap gap-x-2 items-baseline"><Link href={`/bedarfe/${c.id}`}>{c.title}</Link><Status label={opportunityStatusLabel[c.status] ?? c.status} /><span className="muted text-xs ml-auto">{c.ownerName} · {fmtDate(c.updatedAt)}</span></li>
+                <li key={c.id} className="flex flex-wrap gap-x-2 items-baseline"><Link href={`/chancen/${c.id}`}>{c.title}</Link><Status label={opportunityStatusLabel[c.status] ?? c.status} /><span className="muted text-xs ml-auto">{c.ownerName} · {fmtDate(c.updatedAt)}</span></li>
               ))}
             </ul>
           )}
@@ -84,7 +84,7 @@ export default async function MeineBdsKundePage({ params, searchParams }: { para
       {canLeaveDecision(actor, id) && (
       <section className="card" id="entscheidung">
         <h2 className="font-semibold mb-1">Entscheidung oder Hinweis für den BD</h2>
-        <p className="muted text-xs mb-2">Wird ein Vorgang bei {row.bdName}, verknüpft mit dem Kunden – erscheint bei ihm oben auf Start. Du siehst unten, ob er erledigt ist.</p>
+        <p className="muted text-xs mb-2">Wird eine Aufgabe bei {row.bdName}, verknüpft mit dem Kunden – erscheint bei ihm oben auf Start. Du siehst unten, ob er erledigt ist.</p>
         <form action={portfolioDecisionAction} className="flex flex-wrap gap-2 items-end text-sm">
           <input type="hidden" name="accountId" value={id} /><input type="hidden" name="back" value={`${back}#entscheidung`} />
           <div style={{ flex: "1 1 24rem" }}><label className="label" htmlFor="pdText">Text</label><input id="pdText" name="text" className="input" required minLength={3} maxLength={2000} placeholder="z. B. Verlängerung UX bis Freitag mit Frau Knoche klären; VK nicht unter 1.050." /></div>
@@ -94,7 +94,7 @@ export default async function MeineBdsKundePage({ params, searchParams }: { para
         </form>
         {p.hints.length > 0 && (
           <ul className="text-xs mt-3 space-y-1">
-            {p.hints.map((h) => <li key={h.id}><Link href={`/vorgaenge/${h.id}`}>{h.title}</Link> · {h.assigneeName} · <span className="status">{workStatusLabel[h.status] ?? h.status}</span>{h.dueDate ? ` · bis ${fmtDate(h.dueDate)}` : ""}</li>)}
+            {p.hints.map((h) => <li key={h.id}><Link href={`/aufgaben/${h.id}`}>{h.title}</Link> · {h.assigneeName} · <span className="status">{workStatusLabel[h.status] ?? h.status}</span>{h.dueDate ? ` · bis ${fmtDate(h.dueDate)}` : ""}</li>)}
           </ul>
         )}
       </section>

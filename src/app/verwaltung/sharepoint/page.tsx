@@ -90,7 +90,7 @@ export default async function SharePointPage({ searchParams }: { searchParams: S
       </section>
 
       <details className="card text-sm">
-        <summary className="font-semibold" style={{ cursor: "pointer" }}>3. Ansichten (optional)</summary>
+        <summary className="font-semibold" style={{ cursor: "pointer" }} title="3. Ansichten (optional)">3. Ansichten<span className="sum-note"> (optional)</span></summary>
         <div className="space-y-2 mt-2">
           <p>Ansichten kann der Accountmeister nicht anlegen. Wer sie möchte: Bibliothek öffnen → über der Liste <strong>Filter</strong> setzen → oben rechts <strong>Ansicht speichern unter</strong>. Damit Dateien aus allen Ordnern erscheinen: Ansicht bearbeiten → <strong>Ordner</strong> → „Alle Elemente ohne Ordner anzeigen“.</p>
           <ul className="list-disc ml-5">

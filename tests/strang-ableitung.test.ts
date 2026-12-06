@@ -95,7 +95,7 @@ describe("e107 Akte zeigt den Strang", () => {
     const v = await strandSections(s.workspaceId, r1.engagementId!);
     expect(v?.sections.map((x) => x.kind)).toEqual(["EINSATZ", "ANGEBOT"]);
     expect(v?.sections[0]!.current).toBe(true);
-    expect(v?.sections[1]!.href).toMatch(/^\/auftragseingang\//);
+    expect(v?.sections[1]!.href).toMatch(/^\/angebot-bestellung\//);
     expect((await strandKeysFor(s.workspaceId)).get(r1.engagementId!)).toBeTruthy();
   });
 });

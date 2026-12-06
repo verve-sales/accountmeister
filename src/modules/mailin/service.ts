@@ -187,7 +187,7 @@ async function processForUser(
         const r = await pres.createFromPresentation(actor, route, { subject: title, receivedAt: m.receivedAt, recipients: parts.filter((x) => x.email).map((x) => x.name).slice(0, 4).join(", "), persons });
         await record("AUSGEWERTET", `Vorstellung: ${r.created.length} Chance(n)${r.skipped.length ? `, ${r.skipped.length} übersprungen` : ""}`, { cardCount: r.created.length });
         const lines = [...r.created.map((c) => `${c.person} → „${c.title}“${c.lead ? ` (${c.lead})` : ""}`), ...r.skipped.map((x) => `${x.person}: ${x.reason}`)];
-        await notify(db, { workspaceId: user.workspaceId, userIds: [user.id], kind: r.created.length ? "ZUGEWIESEN" : "ABGELEHNT", title: `Vorstellung bei ${route.account.name}: ${lines.join("; ").slice(0, 240)}`, link: r.created[0] ? `/bedarfe/${r.created[0].opportunityId}` : "/eingang", dedupeKey: `mailin:${m.key}` });
+        await notify(db, { workspaceId: user.workspaceId, userIds: [user.id], kind: r.created.length ? "ZUGEWIESEN" : "ABGELEHNT", title: `Vorstellung bei ${route.account.name}: ${lines.join("; ").slice(0, 240)}`, link: r.created[0] ? `/chancen/${r.created[0].opportunityId}` : "/eingang", dedupeKey: `mailin:${m.key}` });
         res.ausgewertet++;
         res.karten += r.created.length;
         return;

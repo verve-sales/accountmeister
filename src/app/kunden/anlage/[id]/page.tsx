@@ -36,7 +36,7 @@ export default async function AnlagevorschlagPage({ params, searchParams }: { pa
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">{d.targetCtx ? <><Link href="/kunden">Kunden</Link> › <Link href={`/kunden/${d.targetCtx.account.id}`}>{d.targetCtx.account.name}</Link> › <Link href={`/setups/${d.targetCtx.setup.id}`}>{d.targetCtx.setup.name}</Link> › Vorschlag</> : <Link href="/kunden">← Kunden</Link>}</p>
+      <nav className="crumbs" aria-label="Pfad">{d.targetCtx ? <><Link href="/kunden">Kunden</Link><Link href={`/kunden/${d.targetCtx.account.id}`}>{d.targetCtx.account.name}</Link><Link href={`/setups/${d.targetCtx.setup.id}`}>{d.targetCtx.setup.name}</Link><span>Vorschlag</span></> : <Link href="/kunden">← Kunden</Link>}</nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{d.targetCtx ? `Ergänzungsvorschlag für „${d.targetCtx.setup.name}“` : `Anlagevorschlag ${p.organization?.name ? `„${p.organization.name}“` : ""}`}</h1>
         <Status label={intakeStatusLabel[d.proposal.status] ?? d.proposal.status} />
@@ -185,7 +185,7 @@ export default async function AnlagevorschlagPage({ params, searchParams }: { pa
                   <div key={i} className="grid sm:grid-cols-[auto_1fr] gap-2 items-start border-t pt-2">
                     <label className="flex items-center gap-2 text-sm pt-2"><input type="checkbox" name={`actions.${i}.include`} defaultChecked /> übernehmen</label>
                     <div className="grid sm:grid-cols-[1fr_auto_auto] gap-2">
-                      <input name={`actions.${i}.title`} className="input" defaultValue={x.title} aria-label="Aktion" maxLength={300} />
+                      <input name={`actions.${i}.title`} className="input" defaultValue={x.title} aria-label="Aufgabe" maxLength={300} />
                       <select name={`actions.${i}.ownerRole`} className="select" defaultValue={x.ownerRole} aria-label="Rolle"><option value="BD">BD</option><option value="ANKER">Kontaktpate</option><option value="PRINCIPAL">Principal</option></select>
                       <input name={`actions.${i}.dueHint`} className="input" defaultValue={x.dueHint} placeholder="Frist" aria-label="Frist" maxLength={100} style={{ width: "10rem" }} />
                       <input name={`actions.${i}.description`} className="input sm:col-span-3" defaultValue={x.description} placeholder="Beschreibung (optional)" aria-label="Beschreibung" maxLength={2000} />

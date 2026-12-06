@@ -452,7 +452,7 @@ describe("e72 Zeitleiste zeigt versendete Angebote", () => {
     expect(offers).toHaveLength(2);
     expect(offers[0]!.phase).toBe("ANGEBOT");
     expect(offers[0]!.personId).toBe(offers[1]!.personId);
-    expect(offers[0]!.href).toContain("/auftragseingang/");
+    expect(offers[0]!.href).toContain("/angebot-bestellung/");
   });
 });
 

@@ -31,7 +31,7 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
         <section key={g.bdName} className="card">
           <div className="flex flex-wrap items-baseline gap-3 mb-2"><h2 className="font-semibold">{g.bdName} <span className="muted text-sm font-normal">· {pl(g.rows.length, "Kunde", "Kunden")} · {g.rows.reduce((n, r) => n + r.runningEngagements, 0)} laufende Einsätze · {g.rows.reduce((n, r) => n + r.chancesInWork + r.chancesAnticipated, 0)} offene Chancen{g.rows.some((r) => r.chancesAnticipated) ? ` (davon ${g.rows.reduce((n, r) => n + r.chancesAnticipated, 0)} antizipiert)` : ""}</span></h2>{mayLead && g.bdUserId && <form action={proposeDevelopmentAction} className="ml-auto" data-inline><input type="hidden" name="bdUserId" value={g.bdUserId} /><PendingButton className="btn btn-secondary btn-small" busy="Lese das Lagebild …">Vorschläge für {g.bdName.replace(/ \(.*\)$/, "")} (KI)</PendingButton></form>}</div>
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Kunde</th><th>Team</th><th>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th><th>Offen</th><th>Ampel</th></tr></thead>
+            <thead><tr><th>Kunde</th><th>Team</th><th>Einsätze</th><th>Nächstes Ende</th><th>Chancen</th><th>Letzter Kontakt</th><th>Offen</th><th>Health-Check</th></tr></thead>
             <tbody>
               {g.rows.map((r) => (
                 <tr key={r.accountId}>
@@ -49,7 +49,7 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
           </table></div>
         </section>
       ))}
-      <p className="muted text-xs">Letzter Kontakt = jüngstes dokumentiertes Ereignis (Weekly, Beobachtung, Aktion, Kontakt, Check-in). Zählungen, keine Bewertungen von Personen.</p>
+      <p className="muted text-xs">Letzter Kontakt = jüngstes dokumentiertes Ereignis (Weekly, Beobachtung, Aufgabe, Kontakt, Check-in). Zählungen, keine Bewertungen von Personen.</p>
     </div>
   );
 }

@@ -41,9 +41,9 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        <Link href="/weeklys">Weeklys</Link> › <Link href={`/setups/${ctx.setup.id}`}>{ctx.setup.name}</Link> › {review.title}
-      </p>
+      <nav className="crumbs" aria-label="Pfad">
+        <Link href="/weeklys">Weeklys</Link><Link href={`/setups/${ctx.setup.id}`}>{ctx.setup.name}</Link><span>{review.title}</span>
+      </nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{review.title}</h1>
         <Status label={reviewStatusLabel[review.status] ?? review.status} />
@@ -64,7 +64,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
           <div className="text-sm space-y-1">
             <p>Letzter bestätigter Stand: <strong>{p.lastConfirmed.reviewTitle}</strong> ({fmtDate(p.lastConfirmed.scheduledFor)}), bestätigt von {p.lastConfirmed.confirmedBy} am {fmtDateTime(p.lastConfirmed.confirmedAt)}.</p>
             {p.lastConfirmed.note && <details><summary className="text-sm">Notiz des letzten Weeklys</summary><pre className="whitespace-pre-wrap text-sm mt-1" style={{ fontFamily: "inherit" }}>{p.lastConfirmed.note}</pre></details>}
-            <p className="muted">Damals offen: {p.lastConfirmed.snapshot.openSignalCount} Beobachtungen, {p.lastConfirmed.snapshot.openActionCount} Aktionen, {p.lastConfirmed.snapshot.openHandoverCount} Übergaben.</p>
+            <p className="muted">Damals offen: {p.lastConfirmed.snapshot.openSignalCount} Beobachtungen, {p.lastConfirmed.snapshot.openActionCount} Aufgaben, {p.lastConfirmed.snapshot.openHandoverCount} Übergaben.</p>
           </div>
         ) : (
           <p className="muted text-sm">Noch kein bestätigtes Weekly für dieses Projekt – dies ist der erste dokumentierte Stand.</p>
@@ -79,11 +79,11 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
             {p.openHandovers.length === 0 ? <p className="muted">keine</p> : <ul className="list-disc ml-5">{p.openHandovers.map((h) => <li key={h.id}>{h.responsibility} – {name(h.senderUserId)} → {name(h.receiverUserId)} <Status label={handoverStatusLabel[h.status] ?? h.status} /></li>)}</ul>}
           </div>
           <div>
-            <h3 className="font-medium">Vereinbarte Aktionen, Stand heute ({p.openActions.length} offen)</h3>
-            {p.openActions.length === 0 ? <p className="muted">keine offenen Aktionen</p> : <ul className="list-disc ml-5">{p.openActions.map((a) => <li key={a.id}>{a.title} – {name(a.ownerUserId)} <Status label={actionStatusLabel[a.status] ?? a.status} /> {a.dueDate && <span className="muted">bis {fmtDate(a.dueDate)}</span>}</li>)}</ul>}
+            <h3 className="font-medium">Vereinbarte Aufgaben, Stand heute ({p.openActions.length} offen)</h3>
+            {p.openActions.length === 0 ? <p className="muted">keine offenen Aufgaben</p> : <ul className="list-disc ml-5">{p.openActions.map((a) => <li key={a.id}>{a.title} – {name(a.ownerUserId)} <Status label={actionStatusLabel[a.status] ?? a.status} /> {a.dueDate && <span className="muted">bis {fmtDate(a.dueDate)}</span>}</li>)}</ul>}
           </div>
           <div>
-            <h3 className="font-medium">Seitdem veränderte Aktionen ({p.changedActions.length})</h3>
+            <h3 className="font-medium">Seitdem veränderte Aufgaben ({p.changedActions.length})</h3>
             {p.changedActions.length === 0 ? <p className="muted">keine</p> : <ul className="list-disc ml-5">{p.changedActions.map((a) => <li key={a.id}>{a.title} → <Status label={actionStatusLabel[a.status] ?? a.status} />{a.result && <span className="muted"> – {a.result}</span>}</li>)}</ul>}
           </div>
         </div>
@@ -126,7 +126,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
             )}
           </>
         ) : (
-          <p className="muted text-sm">KI-Anbieter deaktiviert. Beobachtungen, Aktionen und Entscheidungen werden manuell über die Felder unten festgehalten.</p>
+          <p className="muted text-sm">KI-Anbieter deaktiviert. Beobachtungen, Aufgaben und Entscheidungen werden manuell über die Felder unten festgehalten.</p>
         )}
         {openSuggestions.length > 0 && (
           <ul className="space-y-3 mt-3">
@@ -154,7 +154,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
             {p.inThisReview.signals.length === 0 ? <p className="muted">keine</p> : <ul className="list-disc ml-5">{p.inThisReview.signals.map((s) => <li key={s.id}>{s.observation}{s.relevanceHypothesis && <div className="muted">Vermutung: {s.relevanceHypothesis}</div>}</li>)}</ul>}
           </div>
           <div>
-            <h3 className="font-medium">Aktionen ({p.inThisReview.actions.length})</h3>
+            <h3 className="font-medium">Aufgaben ({p.inThisReview.actions.length})</h3>
             {p.inThisReview.actions.length === 0 ? <p className="muted">keine</p> : <ul className="list-disc ml-5">{p.inThisReview.actions.map((a) => <li key={a.id}>{a.title} – {name(a.ownerUserId)} <Status label={actionStatusLabel[a.status] ?? a.status} />{a.status === "VORGESCHLAGEN" && <span className="muted"> (Idee, noch nicht angenommen)</span>}</li>)}</ul>}
           </div>
           <div>
@@ -178,7 +178,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
               </form>
             </details>
             <details>
-              <summary className="text-sm">Aktion festhalten</summary>
+              <summary className="text-sm">Aufgabe festhalten</summary>
               <form action={createActionAction} className="mt-2 space-y-2">
                 <input type="hidden" name="setupId" value={ctx.setup.id} />
                 <input type="hidden" name="reviewId" value={review.id} />
@@ -190,7 +190,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
                 </div>
                 <div><label className="label" htmlFor="actD">Termin</label><input id="actD" name="dueDate" type="date" className="input" /></div>
                 <label className="text-sm flex items-center gap-2"><input type="checkbox" name="agreedInConversation" value="true" /> Gemeinsam vereinbart (sonst bleibt es eine Idee)</label>
-                <button className="btn btn-small" type="submit">Aktion speichern</button>
+                <button className="btn btn-small" type="submit">Aufgabe speichern</button>
               </form>
             </details>
             <details>
@@ -238,7 +238,7 @@ export default async function WeeklyPage({ params, searchParams }: { params: Pro
           <form action={confirmReviewAction} className="space-y-2">
             <input type="hidden" name="reviewId" value={review.id} />
             <input type="hidden" name="version" value={review.version} />
-            <p className="text-sm muted">Mit der Bestätigung wird der oben gezeigte Stand (Notiz, Beobachtungen, Aktionen, Entscheidungen, offene Punkte) als Version 1 festgeschrieben. Ideen bleiben Vorschläge, bis die verantwortliche Person sie annimmt.</p>
+            <p className="text-sm muted">Mit der Bestätigung wird der oben gezeigte Stand (Notiz, Beobachtungen, Aufgaben, Entscheidungen, offene Punkte) als Version 1 festgeschrieben. Ideen bleiben Vorschläge, bis die verantwortliche Person sie annimmt.</p>
             <button className="btn" type="submit" disabled={!inProgress}>Stand bestätigen</button>
             {!inProgress && <p className="muted text-sm">Bitte zuerst die Notiz speichern (Weekly durchführen).</p>}
           </form>
