@@ -157,6 +157,8 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
   const runningEngs = oppEngagements.filter((x) => ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"].includes(x.status));
   const initialTab = ["ueberblick", "besetzung", "buying", "verlauf"].includes(sp.reiter ?? "") ? sp.reiter! : sp.bcberater ? "buying" : "ueberblick";
   const convs = staffingOn ? await listConversions(actor, opp.id).catch(() => []) : [];
+  // e139: der Reiter zählt die Positionen mit (vorher stand dort 0, obwohl eine Position besetzt war)
+  const positionCount = staffingOn ? (await db.query.staffingPositions.findMany({ where: eq(schema.staffingPositions.opportunityId, opp.id), columns: { id: true, status: true } })).filter((p) => p.status !== "ABGEBROCHEN").length : 0;
   // Namen in den Kopf (e44): alle besetzten Positionen, nicht nur die erste
   const seatNames = convs.filter((x) => x.conversion.status !== "ABGEBROCHEN").map((x) => x.position?.personName).filter((x): x is string => !!x);
   const staffedNames = seatNames.length ? seatNames : staffedByText ? [staffedByText] : [];
@@ -242,7 +244,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
           </div>
         </div>
       )}
-      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, ...(staffingOn ? [{ key: "besetzung", label: "Besetzung & Auftrag", count: d.orders.length + d.offers.length + runningEngs.length }] : [{ key: "besetzung", label: "Angebot & Auftrag", count: d.orders.length + d.offers.length }]), { key: "buying", label: "Buying Center", count: d.participations.length }, { key: "verlauf", label: "Kommentare & Verwaltung" }]} />
+      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, ...(staffingOn ? [{ key: "besetzung", label: "Besetzung & Auftrag", count: Math.max(positionCount, runningEngs.length) + d.orders.length + d.offers.length }] : [{ key: "besetzung", label: "Angebot & Auftrag", count: d.orders.length + d.offers.length }]), { key: "buying", label: "Buying Center", count: d.participations.length }, { key: "verlauf", label: "Kommentare & Verwaltung" }]} />
       <TabPanel tab="ueberblick" initial={initialTab}>
       {/* Persönlicher KI-Berater für diese Chance (Etappe 15, BD-Wunsch: „nächste Schritte zur Konvertierung“) */}
       <section className="card">

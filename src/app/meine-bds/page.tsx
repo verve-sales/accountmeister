@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Segmented } from "@/components/ViewSwitch";
 import { PendingButton } from "@/components/PendingButton";
 import { canLeadDevelopment } from "@/modules/development/service";
 import { proposeDevelopmentAction } from "../actions";
@@ -22,8 +23,9 @@ export default async function MeineBdsPage({ searchParams }: { searchParams: Sea
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Meine BDs</h1>
-        <span className="muted text-sm">{pl(rows.length, "Kunde", "Kunden")} mit Projekt bei {pl(byBd.length, "BD", "BDs")} – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
+        <h1 className="text-2xl font-semibold">Kunden</h1>
+        <Segmented label="Ansicht der Kunden" className="ml-auto" items={[{ href: "/kunden", label: "Alle Kunden", active: false }, { href: "/meine-bds", label: "Nach BD zum Durchgehen", active: true }]} />
+        <span className="muted text-sm w-full">{pl(rows.length, "Kunde", "Kunden")} mit Projekt bei {pl(byBd.length, "BD", "BDs")} – eine Zeile je Kunde, Klick öffnet die Kurzfassung zum Durchgehen.</span>
       </div>
       <Feedback params={sp} />
       {byBd.length === 0 && <p className="card muted text-sm">Keine zugeordneten Kunden.</p>}

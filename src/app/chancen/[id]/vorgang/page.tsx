@@ -10,7 +10,6 @@ import { Feedback } from "@/components/Feedback";
 import { filesFor } from "@/modules/sharepoint/service";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate, fmtDateTime, pl } from "@/lib/labels";
-import { conversionStepAction } from "@/app/actions";
 
 export const metadata = { title: "Konvertierungsvorgang" };
 
@@ -60,9 +59,11 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   }
   const c = v.conversion;
   const step = (k: Step["key"]) => v.steps.find((s) => s.key === k)!;
-  const act = conversionStepAction.bind(null, id, c.id);
+  // e139: nur noch Verlauf – keine Schritte mehr bearbeitbar
+  const act = "";
+  const canEdit = false;
   const noOffer = v.offerPath === "KEIN_ANGEBOT";
-  const spf = v.canEdit ? await filesFor({ accountName: v.accountName, kinds: ["KUNDE_ANGEBOT", "KUNDE_BESTELLUNG"] }) : null;
+  const spf = canEdit ? await filesFor({ accountName: v.accountName, kinds: ["KUNDE_ANGEBOT", "KUNDE_BESTELLUNG"] }) : null;
   const offerFiles = spf?.groups.find((g) => g.kind === "KUNDE_ANGEBOT")?.files ?? [];
   const orderFiles = spf?.groups.find((g) => g.kind === "KUNDE_BESTELLUNG")?.files ?? [];
   const freelancerPositions = v.positions.filter((p) => p.resourceKind === "FREELANCER");
@@ -73,7 +74,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Konvertierungsvorgang{all.length > 1 || v.position ? <span style={{ fontWeight: 400 }}> · {v.label}</span> : null}</h1>
         <span className="status">{CONV_STATUS[c.status] ?? c.status}</span>
-        <span className="muted text-sm">Beschaffungsweg: {CHANNEL[v.channel] ?? v.channel} · Angebotsweg: {offerPathLabel[v.offerPath]} · <Link href={`/setups/${v.opportunity.setupId}#angebotsweg`}>ändern</Link></span>
+        <span className="muted text-sm">Beschaffungsweg: {CHANNEL[v.channel] ?? v.channel} · Angebotsweg: {offerPathLabel[v.offerPath]}</span>
       </div>
       {all.length > 1 && (
         <nav className="card" style={{ padding: ".5rem .9rem" }} aria-label="Vorgänge dieser Chance">
@@ -102,7 +103,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         <section className="card space-y-2" style={{ borderLeft: `3px solid ${AMBER}` }}>
           <h2 className="font-semibold">Prüfhinweis: Freelancer über Vermittler</h2>
           <p className="text-sm">Der Kunde läuft über einen Vermittler und diese Position ist mit einem Freelancer vorgesehen. Bei offenen Ausschreibungen eines Vermittlers bieten wir keine Freelancer an – dann die Chance schließen. Ist der Vermittler nur Rahmenvertragspartner, der unsere Bestellung durchreicht, kurz festhalten, warum ein Freelancer zulässig ist.</p>
-          {v.canEdit && (
+          {canEdit && (
             <form action={act} className="flex flex-wrap gap-2 items-end text-sm">
               <input type="hidden" name="op" value="intermediary" /><input type="hidden" name="step" value="3" />
               <label className="space-y-1" style={{ flex: "1 1 320px" }}><span className="block muted text-xs">Begründung (z. B. Rahmenvertragspartner, Vertragsklausel)</span><input name="note" className="input" required minLength={5} /></label>
@@ -116,7 +117,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
 
       <section className="card space-y-2" id="schritt-2">
         <StepHead s={step("KLAERUNG")} />
-        {step("KLAERUNG").state !== "ERLEDIGT" && v.canEdit && (
+        {step("KLAERUNG").state !== "ERLEDIGT" && canEdit && (
           <form action={act} className="text-sm">
             <input type="hidden" name="op" value="clarify" /><input type="hidden" name="step" value="2" />
             <p className="muted mb-2">Anforderung steht an der <Link href={`/chancen/${id}#chance`}>Chance</Link>; fehlende Pflichtunterlagen (NDA, Rahmenvertrag) zeigt das Beschaffungsprofil des Kunden.</p>
@@ -153,7 +154,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         </p>
         {v.offerPath === "MOCO_KUNDENVORLAGE" && <p className="muted text-xs">Bei Kundenvorlage bleibt das Moco-Angebot intern; an den Kunden geht nur die ausgefüllte Vorlage mit der Moco-Nummer.</p>}
         {c.commitNote && <p className="muted text-xs" style={{ whiteSpace: "pre-wrap" }}>Zusage: {c.commitNote}</p>}
-        {v.canEdit && (
+        {canEdit && (
           <div className="space-y-3">
             <form action={act} className="flex flex-wrap gap-2 items-end text-sm">
               <input type="hidden" name="op" value="offer" /><input type="hidden" name="step" value="4" />
@@ -211,7 +212,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
             {v.handovers.map((h) => <li key={h.id}><Link href={`/uebergaben/${h.id}`}>Übergabe „{handoverKindLabel[h.kind] ?? h.kind}“</Link> <span className="muted">vom {fmtDateTime(h.createdAt)}</span> · {h.status === "QUITTIERT" ? <span style={{ color: GREEN }}>quittiert</span> : <span style={{ color: AMBER }}>wartet auf das Backoffice</span>}</li>)}
           </ul>
         )}
-        {v.canEdit && !(c.orderAt && c.orderReference) && (
+        {canEdit && !(c.orderAt && c.orderReference) && (
           <form action={act} className="flex flex-wrap gap-2 items-end text-sm">
             <input type="hidden" name="op" value="order" /><input type="hidden" name="step" value="6" />
             <label className="space-y-1"><span className="block muted text-xs">Bestellnummer</span><input name="orderReference" className="input" /></label>
@@ -238,7 +239,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         )}
       </section>
 
-      {v.canEdit && (
+      {canEdit && (
         <details className="card">
           <summary className="text-sm cursor-pointer">Vorgang abbrechen</summary>
           <form action={act} className="flex flex-wrap gap-2 items-end text-sm mt-2">

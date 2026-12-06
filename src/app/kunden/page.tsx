@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Pills } from "@/components/ViewSwitch";
+import { Pills, Segmented } from "@/components/ViewSwitch";
 import { redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { listVisibleAccounts, getUsersByIds } from "@/modules/accounts/service";
@@ -55,7 +55,11 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Kunden</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold">Kunden</h1>
+        {/* e139: Kundenliste und „Meine BDs“ sind zwei Ansichten derselben Kunden */}
+        {leaderView && <Segmented label="Ansicht der Kunden" className="ml-auto" items={[{ href: "/kunden", label: "Alle Kunden", active: true }, { href: "/meine-bds", label: "Nach BD zum Durchgehen", active: false }]} />}
+      </div>
       <Feedback params={params} />
       <section className="card">
         {active.length === 0 ? (<p className="empty">Keine Kunden in deinem Berechtigungsbereich.</p>

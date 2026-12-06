@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { pl } from "@/lib/labels";
 import { PendingButton } from "@/components/PendingButton";
 import { redirect } from "next/navigation";
@@ -61,7 +62,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
 
       <section className="card">
         <h2 className="font-semibold mb-2">Projekte mit offener BD-Zuordnung ({open.length})</h2>
-        {open.length === 0 ? <p className="empty">Keine offenen Zuordnungen in deinem Berechtigungsbereich.</p> : (
+        {open.length === 0 ? <EmptyState tone="done" title="Alle Projekte haben einen BD">Neue Projekte ohne zuständigen BD – etwa aus einem Import – erscheinen hier, bis jemand sie übernimmt.</EmptyState> : (
           <div className="table-wrap"><table className="list">
             <thead><tr><th>Projekt</th><th>Kunde</th><th>Angelegt</th></tr></thead>
             <tbody>{open.map(({ setup, account }) => <tr key={setup.id}><td><Link href={`/setups/${setup.id}`}>{setup.name}</Link></td><td><Link href={`/kunden/${account.id}`}>{account.name}</Link></td><td>{fmtDate(setup.createdAt)}</td></tr>)}</tbody>

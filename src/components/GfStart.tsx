@@ -244,12 +244,13 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
             <div className="flex items-baseline gap-2"><span className="text-sm">{x.label}</span><strong className="ml-auto">{x.ist == null ? "–" : x.money ? eur(x.ist) : x.ist}</strong>{x.soll ? <span className="muted text-sm">von {x.money ? eur(x.soll) : x.soll}</span> : <span className="muted text-xs">kein Ziel eingestellt</span>}</div>
             {x.soll && x.ist != null ? (
               <>
-                <div className="sollist-bar" role="progressbar" aria-valuemin={0} aria-valuemax={x.soll} aria-valuenow={x.ist} aria-label={`${x.label}: Ist gegen Ziel`}><span data-tone={x.ist >= x.soll ? "ok" : x.ist >= x.soll * 0.85 ? "warn" : "bad"} style={{ width: `${Math.min(100, Math.round((x.ist / x.soll) * 100))}%` }} /></div>
+                <div className="sollist-bar" role="progressbar" aria-valuemin={0} aria-valuemax={x.soll} aria-valuenow={x.ist} aria-label={`${x.label}: Ist gegen Ziel`}><span data-tone={x.ist >= x.soll ? "ok" : x.ist >= x.soll * 0.7 ? "warn" : "bad"} style={{ width: `${Math.min(100, Math.round((x.ist / x.soll) * 100))}%` }} /></div>
                 <div className="muted text-xs mt-1">{Math.round((x.ist / x.soll) * 100)} % des Ziels{x.ist < x.soll ? ` · es fehlen ${x.money ? eur(x.soll - x.ist) : x.soll - x.ist}` : " · Ziel erreicht"}</div>
               </>
             ) : null}
           </div>
         ))}
+        <p className="legend text-xs" style={{ gridColumn: "1 / -1" }}><span><i style={{ background: "#2f8a4a" }} />Ziel erreicht</span><span><i style={{ background: "#c98a1b" }} />ab 70 % des Ziels</span><span><i style={{ background: "var(--danger)" }} />unter 70 %</span></p>
       </div>
       <h3 className="font-medium text-sm mb-1">Umsatz der nächsten sechs Monate</h3>
       <div className="outlook" role="img" aria-label={`Umsatz-Ausblick: ${out.map((m) => `${mon(m.month)} gesichert ${eur(m.secured)}, offene Verlängerung ${eur(m.open)}, gewichtete Pipeline ${eur(m.weighted)}`).join("; ")}`}>
@@ -279,6 +280,8 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
           {[{ key: "revenueRunning", label: "Umsatz je Monat", money: true, f: 1 }, { key: "pipelineWeightedNet", label: "Pipeline gewichtet je Monat", money: true, f: 20 }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
             const v = series(c.key).map((n) => n * c.f);
             if (v.length < 2) return <div key={c.key}><div className="muted">{c.label}</div><div className="muted text-xs">noch zu wenig Stände</div></div>;
+            // e139: keine leere Linie – solange sich der Wert nicht bewegt hat, steht der Stand als Satz da
+            if (v.every((n) => n === v[0])) return <div key={c.key}><div className="muted">{c.label}</div><div className="text-xs">unverändert {c.money ? eur(v[0]!) : v[0]} seit {fmtDate(hist[0]!.day)}</div></div>;
             const d = v[v.length - 1]! - v[0]!;
             return (
               <div key={c.key}>

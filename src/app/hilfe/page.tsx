@@ -13,6 +13,16 @@ const GROUPS: [string, string[]][] = [
   ["Team und Zusammenarbeit", ["kompetenzen", "vorgaenge", "teams", "delegation", "kommentare", "meine-principals"]],
   ["Steuerung und Betrieb", ["ceo", "sales-ops", "bereinigung", "coach"]],
 ];
+/**
+ * e139: Themen, die nur bestimmte Rollen betreffen. Alles andere gilt für alle. Wer keine dieser Rollen hat, findet das
+ * Thema weiter – eingeklappt unter „Themen anderer Rollen“ (es fällt nichts weg).
+ */
+const TOPIC_ROLES: Record<string, string[]> = {
+  ceo: ["CEO"], coach: ["CEO", "ADMIN", "COACH"], "sales-ops": ["CEO", "SALES_OPS"], bereinigung: ["CEO", "SALES_OPS"], straenge: ["CEO", "SALES_OPS"],
+  moco: ["CEO", "PRINCIPAL", "SALES_OPS", "ADMIN"], "meine-principals": ["CEO"], kundenrunde: ["CEO", "PRINCIPAL"], kundenentwicklung: ["CEO", "PRINCIPAL"],
+  wochenfragen: ["CEO", "PRINCIPAL"], gleichlauf: ["CEO", "SALES_OPS"], "einsatz-korrigieren": ["CEO", "SALES_OPS", "PRINCIPAL"], timesheets: ["CEO", "SALES_OPS", "BACKOFFICE", "CONSULTANT"],
+  konvertierung: ["CEO", "SALES_OPS"], uebergaben: ["CEO", "SALES_OPS", "BACKOFFICE"], provision: ["CEO", "PRINCIPAL", "BD"], ziele: ["CEO", "PRINCIPAL", "BD"],
+};
 function grouped<T extends { id: string }>(sections: T[]): [string, T[]][] {
   const used = new Set<string>();
   const out: [string, T[]][] = GROUPS.map(([label, ids]) => [label, ids.flatMap((id) => { const s = sections.find((x) => x.id === id); if (s) used.add(id); return s ? [s] : []; })]);
@@ -21,13 +31,18 @@ function grouped<T extends { id: string }>(sections: T[]): [string, T[]][] {
   return out.filter(([, xs]) => xs.length > 0);
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; thema?: string }> }) {
   const params = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const hits = q ? searchHelp(q, 5).map((h) => h.section) : [];
-  const sections = q ? hits : HELP_SECTIONS;
+  const myRoles = new Set<string>([...actor.roles, ...[...actor.accountRoles.values()].flatMap((r) => [...r])]);
+  const forMe = (id: string) => !TOPIC_ROLES[id] || TOPIC_ROLES[id]!.some((r) => myRoles.has(r)) || myRoles.has("CEO");
+  const mineSections = HELP_SECTIONS.filter((s) => forMe(s.id));
+  const others = HELP_SECTIONS.filter((s) => !forMe(s.id));
+  const sections = q ? hits : mineSections;
+  const thema = typeof params.thema === "string" ? params.thema : "";
   const mine = await describeMySettings(actor);
   return (
     <div className="space-y-6">
@@ -52,8 +67,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <div className={q ? "" : "help-layout"}>
         {!q && (
           <nav aria-label="Inhalt" className="help-toc">
-            <div className="nav-section-label">Inhalt ({HELP_SECTIONS.length})</div>
-            {grouped(HELP_SECTIONS).map(([label, xs]) => (
+            <div className="nav-section-label">Für deine Rollen ({mineSections.length})</div>
+            {grouped(mineSections).map(([label, xs]) => (
               <div key={label} style={{ marginBottom: ".6rem" }}>
                 <div className="eyebrow" style={{ padding: ".3rem .6rem 0", marginBottom: ".15rem" }}>{label}</div>
                 <ul>{xs.map((s) => <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>)}</ul>
@@ -66,7 +81,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
             <div key={label || "treffer"} className="space-y-2">
               {label && <h2 className="eyebrow" style={{ margin: "1rem 0 .1rem .2rem" }}>{label} · {xs.length}</h2>}
               {xs.map((s) => (
-                <details key={s.id} id={s.id} className="card help-item" open={!!q}>
+                <details key={s.id} id={s.id} className="card help-item" open={!!q || thema === s.id}>
                   <summary>
                     <span className="font-semibold">{s.title}</span>
                   </summary>
@@ -76,6 +91,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
               ))}
             </div>
           ))}
+          {!q && others.length > 0 && (
+            <details className="card" open={others.some((o) => o.id === thema)}>
+              <summary className="font-semibold">Themen anderer Rollen ({others.length})</summary>
+              <div className="space-y-2 mt-2">
+                {others.map((s) => (
+                  <details key={s.id} id={s.id} className="help-item" open={thema === s.id}>
+                    <summary><span className="font-semibold">{s.title}</span></summary>
+                    <p className="muted text-sm mb-2 mt-1">Wo: {s.where}</p>
+                    <div className="text-sm" style={{ whiteSpace: "pre-wrap" }}>{s.body}</div>
+                  </details>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       </div>
     </div>

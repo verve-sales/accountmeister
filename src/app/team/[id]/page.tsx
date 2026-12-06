@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { DomainError } from "@/lib/errors";
@@ -46,7 +47,7 @@ export default async function TeamPage({ params, searchParams }: { params: Promi
 
       <section className="card">
         <h2 className="font-semibold mb-2">Warteschlange ({q.unassigned.length})</h2>
-        {q.unassigned.length === 0 ? (<p className="empty">Alles übernommen.</p>
+        {q.unassigned.length === 0 ? (<EmptyState tone="done" title="Alles übernommen" action={{ href: "/meine-arbeit?v=vorgaenge#neu", label: "Aufgabe an das Team stellen" }}>Neue Anfragen an das Team landen hier, bis jemand sie übernimmt. Wer im Team ist, bekommt dazu eine Benachrichtigung.</EmptyState>
         ) : (
           <ul className="space-y-3">
             {q.unassigned.map((w) => (

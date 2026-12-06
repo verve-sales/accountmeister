@@ -2432,39 +2432,6 @@ function fdObject(fd: FormData): Record<string, string> {
   return out;
 }
 
-export async function conversionStepAction(opportunityId: string, conversionId: string, fd: FormData) {
-  const data = fdObject(fd);
-  const op = data.op ?? "";
-  return run(`/chancen/${opportunityId}/vorgang?v=${conversionId}#schritt-${data.step ?? ""}`, async (actor) => {
-    const c = await import("@/modules/conversion/service");
-    if (op === "clarify") {
-      await c.markClarified(actor, conversionId);
-      throw new PendingInfo("Klärung abgeschlossen.");
-    }
-    if (op === "intermediary") {
-      await c.confirmIntermediaryCheck(actor, conversionId, data.note ?? "");
-      throw new PendingInfo("Prüfhinweis bestätigt.");
-    }
-    if (op === "offer") {
-      await c.saveOffer(actor, conversionId, data);
-      throw new PendingInfo(data.sent ? "Angebot als abgegeben festgehalten." : data.newVersion ? "Neue Angebotsfassung angelegt – bitte erneut abgeben." : "Angebot gespeichert.");
-    }
-    if (op === "commit") {
-      await c.recordCommit(actor, conversionId, data.note ?? "");
-      throw new PendingInfo("Zusage festgehalten.");
-    }
-    if (op === "order") {
-      const r = await c.recordOrder(actor, conversionId, data);
-      throw new PendingInfo(r.kind === "VORLAEUFIG" ? "Start mit Zusage per Mail festgehalten – vorläufige Übergabe ans Backoffice ist raus, „Bestellung offen“ bleibt vermerkt." : r.kind === "BESTELLUNG_NACHGEREICHT" ? "Bestellnummer nachgereicht – das Backoffice ist informiert." : "Beauftragung festgehalten – Übergabe ans Backoffice ist raus.");
-    }
-    if (op === "cancel") {
-      await c.cancelConversion(actor, conversionId, data.reason ?? "");
-      throw new PendingInfo("Vorgang abgebrochen.");
-    }
-    throw new ValidationError("Unbekannter Schritt.");
-  }, "");
-}
-
 export async function saveFreelancerProfileAction(freelancerId: string, fd: FormData) {
   return run(`/besetzung/freelancer/${freelancerId}#profil`, async (actor) => {
     const { saveFreelancerProfile } = await import("@/modules/conversion/profile");
@@ -2489,13 +2456,6 @@ export async function ackHandoverAction(handoverId: string, fd: FormData) {
     const r = await acknowledgeHandover(actor, handoverId, { mocoProjectId: data.mocoProjectIdManual || data.mocoProjectId || "", note: data.note ?? "" });
     throw new PendingInfo(`Quittiert${r.mocoProjectId ? ` – Moco-Projekt ${r.mocoProjectId} steht am Einsatz` : ""}.${r.einsatzblatt?.kunde ? " Einsatzblatt für die Buchhaltung liegt in SharePoint." : ""}${r.sharepointError ? ` SharePoint: ${r.sharepointError}` : ""}`);
   }, "");
-}
-
-export async function setupOfferPathAction(setupId: string, fd: FormData) {
-  return run(`/setups/${setupId}#angebotsweg`, async (actor) => {
-    const { setSetupOfferPath } = await import("@/modules/conversion/service");
-    await setSetupOfferPath(actor, setupId, String(fd.get("offerPath") ?? ""));
-  }, "Angebotsweg gespeichert.");
 }
 
 // --- SharePoint-Ablage (e45) ------------------------------------------------------

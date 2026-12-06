@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { Segmented } from "@/components/ViewSwitch";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -30,7 +31,7 @@ export default async function UebergabenPage({ searchParams }: { searchParams: P
       <Feedback params={sp} />
       <Segmented label="Ansicht" items={[{ href: "/uebergaben", label: "offen", active: filter === "offen" }, { href: "/uebergaben?f=alle", label: "alle", active: filter === "alle" }]} />
       <section className="card">
-        {rows.length === 0 ? <p className="empty">{filter === "offen" ? "Keine offenen Übergaben." : "Noch keine Übergaben."}</p> : (
+        {rows.length === 0 ? (filter === "offen" ? <EmptyState tone="done" title="Nichts von Hand nachzuziehen" action={{ href: "/gleichlauf", label: "Nicht im Gleichlauf öffnen" }} secondary={{ href: "/uebergaben?f=alle", label: "Verlauf ansehen" }}>Was der Accountmeister nicht selbst nach Moco schreiben kann, erscheint hier und in „Nicht im Gleichlauf“. Es schließt sich von selbst, sobald Moco stimmt.</EmptyState> : <p className="empty">Noch keine Übergaben.</p>) : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Was zu tun ist</th><th>Person · Kunde</th><th>Bestellnummer</th><th>Vom</th><th>Stand</th></tr></thead>
             <tbody>

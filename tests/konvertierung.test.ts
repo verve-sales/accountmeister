@@ -3,20 +3,16 @@ import { and, eq } from "drizzle-orm";
 import JSZip from "jszip";
 import { db, schema } from "@/db/client";
 import { resetConfigCacheForTests } from "@/lib/config";
-import { ForbiddenError, ValidationError } from "@/lib/errors";
-import { createOpportunity, changeOpportunityStatus } from "@/modules/opportunities/service";
-import { createPosition, quickFill, requireFreelancer } from "@/modules/staffing/service";
-import { setContractDocumentStatus } from "@/modules/engagements/service";
+import { ForbiddenError } from "@/lib/errors";
+import { createOpportunity } from "@/modules/opportunities/service";
+import { quickFill, requireFreelancer } from "@/modules/staffing/service";
+
 import { renderContract, type ContractData } from "@/modules/conversion/contract";
-import { contractDefaults, generateFreelancerContract } from "@/modules/conversion/contractService";
-import { ensureBackofficeTeam, getFreelancerProfile, saveFreelancerProfile } from "@/modules/conversion/profile";
-import { cancelConversion, getConversion, legacyIntake, listConversions, markClarified, recordCommit, recordOrder, saveOffer, startConversion } from "@/modules/conversion/service";
-import { acknowledgeHandover, getHandover, listHandovers } from "@/modules/conversion/handover";
+
+import { getFreelancerProfile, saveFreelancerProfile } from "@/modules/conversion/profile";
+
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { actorFor, ensureSeed } from "./helpers";
-
-// e136: der Konvertierungsvorgang ist stillgelegt; diese Tests halten den alten Weg lesbar, bis der Code entfernt wird
-legacyIntake.enabled = true;
 
 function env() {
   process.env.FEATURE_BESETZUNG = "true";
@@ -43,7 +39,7 @@ async function setupCase(label: string) {
   return { s, david, opp };
 }
 
-describe("Etappe 51: Konvertierungsvorgang, Freelancer-Profil, Vertrag aus Vorlage, Übergabe ans Backoffice", () => {
+describe("Etappe 51: Freelancer-Profil und Vertrag aus Vorlage", () => {
   it("K01: Vertrag aus der Vorlage – beide Fassungen gefüllt, Aufgaben wiederholt, keine Platzhalter und keine Unterschriftsbilder übrig; fehlende Angabe wird benannt", async () => {
     const p = await docText(await renderContract(base));
     expect(p.text).toContain("Freiberufliche Projektmitarbeit – Scrum Master");
@@ -99,170 +95,4 @@ describe("Etappe 51: Konvertierungsvorgang, Freelancer-Profil, Vertrag aus Vorla
     expect((await requireFreelancer(ceo, fid)).taxNumber).toBeNull();
   });
 
-  it("K03: Vorgang von der Anfrage bis zur quittierten Übergabe – Schritte, Vertrag als Entwurf am Einsatz, Hinweis ohne Konditionen, Quittung mit Moco-Projekt", async () => {
-    env();
-    const { s, david, opp } = await setupCase("Vorgang K03");
-    const nina = await actorFor("nina");
-    await expect(startConversion(await actorFor("lars"), opp.id)).rejects.toThrow();
-    const c = await startConversion(david, opp.id);
-    expect((await startConversion(david, opp.id)).id).toBe(c.id);
-    let v = (await getConversion(david, opp.id))!;
-    expect(v.steps.map((x) => x.state)).toEqual(["ERLEDIGT", "AKTUELL", "OFFEN", "OFFEN", "ENTFAELLT", "OFFEN"]);
-    await markClarified(david, c.id);
-    const q = await quickFill(david, opp.id, { title: "Scrum Master", resourceKind: "FREELANCER", newName: `Selma Scrum ${Date.now().toString(36)} (fiktiv)`, ekRate: "600", vkRate: "960", desiredStart: plusDaysIso(todayIso(), 14), plannedEnd: plusDaysIso(todayIso(), 200), tasks: "Coaching agiler Teams\nModeration agiler Events" });
-    v = (await getConversion(david, opp.id))!;
-    expect(v.steps.find((x) => x.key === "BESETZUNG")!.state).toBe("ERLEDIGT");
-    expect(v.steps.find((x) => x.key === "VERTRAG")!.state).toBe("OFFEN");
-    await expect(saveOffer(david, c.id, { sent: "1" })).rejects.toThrow(/Angebotsnummer/);
-    await expect(recordCommit(david, c.id, "Zusage von Frau Keller")).rejects.toThrow(/abgegeben/);
-    await saveOffer(david, c.id, { offerNumber: "A2611-007", sent: "1" });
-    await recordCommit(david, c.id, "Frau Keller hat am Telefon zugesagt: 960 EUR, Start in zwei Wochen.");
-    // Vertrag: Profil unvollständig → benannt; danach erzeugt und als Entwurf am Einsatz
-    const fid = q.engagement.freelancerId!;
-    const d0 = await contractDefaults(david, q.engagement.id);
-    expect(d0.missingProfile).toEqual(expect.arrayContaining(["Straße", "PLZ und Ort", "Steuernummer"]));
-    expect(d0.aufgaben).toContain("Coaching agiler Teams");
-    expect(d0.stundensatz).toBe("75,00"); // 600 je Tag ÷ 8
-    const input = { rolle: d0.rolle, leistungsbereich: d0.leistungsbereich, aufgaben: d0.aufgaben, endkunde: d0.endkunde, endkundeOrt: "Düsseldorf", beginn: d0.beginn, ende: d0.ende, kontingentTage: "110", stundenJeProjekttag: "8", bedingungFrist: d0.bedingungFrist, einsatzort: "Düsseldorf", stundensatz: d0.stundensatz, zahlungszielTage: "30", kuendigungsfristTage: "14", ort: "Düsseldorf", datum: todayIso() };
-    await expect(generateFreelancerContract(david, q.engagement.id, input)).rejects.toThrow(/Straße des Auftragnehmers/);
-    const ceo = await actorFor("clemens");
-    const f = (await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, fid) }))!;
-    await saveFreelancerProfile(ceo, fid, { version: f.version, legalForm: "PERSON", street: "Musterweg 3", postalCity: "12345 Beispielstadt", taxNumber: "000/222/33333", ekRate: "75", ekUnit: "STUNDE", invoiceNote: "IBAN auf der Rechnung" });
-    await expect(generateFreelancerContract(nina, q.engagement.id, input)).rejects.toThrow();
-    const gen = await generateFreelancerContract(david, q.engagement.id, input);
-    expect(gen.fileName).toMatch(/^\d{4}-\d{2}-\d{2}_Projekteinzelvertrag_Beispielkonzern-AG-fiktiv_fiktiv|Projekteinzelvertrag_/);
-    expect(gen.document.signedStatus).toBe("ENTWURF");
-    expect(gen.document.side).toBe("FREELANCER");
-    expect(gen.document.sourceId).toBeTruthy();
-    v = (await getConversion(david, opp.id))!;
-    expect(v.positions[0]!.contractStatus).toBe("ENTWURF");
-    expect(v.steps.find((x) => x.key === "VERTRAG")!.state).toBe("AKTUELL");
-    await setContractDocumentStatus(david, q.engagement.id, gen.document.id, { version: gen.document.version, signedStatus: "VERSENDET" });
-    v = (await getConversion(david, opp.id))!;
-    expect(v.steps.find((x) => x.key === "VERTRAG")!.state).toBe("ERLEDIGT"); // versendet genügt zum Weitergehen
-    // Beauftragung → Übergabe
-    const team = await ensureBackofficeTeam(s.workspaceId);
-    await db.insert(schema.teamMembers).values({ teamId: team.id, userId: s.users.admin, role: "MITGLIED" }).onConflictDoNothing();
-    await expect(recordOrder(david, c.id, {})).rejects.toThrow(/Bestellnummer/);
-    const r = await recordOrder(david, c.id, { orderReference: "4500123456", orderLink: "https://beispiel.example/bestellung" });
-    expect(r.kind).toBe("BEAUFTRAGT");
-    expect(r.handoverIds).toHaveLength(1);
-    expect((await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, opp.id) }))?.status).toBe("BEAUFTRAGT");
-    const admin = await actorFor("admin");
-    const note = (await db.query.notifications.findMany({ where: eq(schema.notifications.userId, s.users.admin) })).find((n) => n.link === `/uebergaben/${r.handoverIds[0]}`)!;
-    expect(note.title).toMatch(/Angebot in Moco in ein Projekt umwandeln/);
-    expect(note.title).not.toMatch(/(^|[^a-z0-9])(75|600|960)([^a-z0-9]|$)/); // Hinweis ohne Konditionen
-    const hv = await getHandover(admin, r.handoverIds[0]!);
-    expect(hv.payload).toMatchObject({ bestellnummer: "4500123456", angebotsnummer: "A2611-007", personArt: "FREELANCER", freelancerRechnungsdaten: "IBAN auf der Rechnung" });
-    expect(hv.payload.ek).toBeTruthy();
-    expect((await listHandovers(admin)).some((x) => x.id === hv.handover.id)).toBe(true);
-    await expect(getHandover(nina, r.handoverIds[0]!)).rejects.toThrow();
-    await expect(acknowledgeHandover(david, hv.handover.id, { mocoProjectId: "7001" })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(acknowledgeHandover(admin, hv.handover.id, {})).rejects.toBeInstanceOf(ValidationError);
-    v = (await getConversion(david, opp.id))!;
-    expect(v.steps.find((x) => x.key === "BEAUFTRAGUNG")!.state).toBe("AKTUELL");
-    await acknowledgeHandover(admin, hv.handover.id, { mocoProjectId: "7001", note: "Projekt angelegt" });
-    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, q.engagement.id) }))?.mocoProjectId).toBe(7001);
-    v = (await getConversion(david, opp.id))!;
-    expect(v.steps.every((x) => x.state === "ERLEDIGT")).toBe(true);
-    expect(v.conversion.status).toBe("ABGESCHLOSSEN");
-    expect((await db.query.notifications.findMany({ where: eq(schema.notifications.userId, s.users.david) })).some((n) => /Backoffice hat quittiert/.test(n.title))).toBe(true);
-  });
-
-  it("K04: Start mit Zusage per Mail – vorläufige Übergabe, später „Bestellung nachgereicht“; offene Übergaben werden erinnert", async () => {
-    env();
-    const { s, david, opp } = await setupCase("Vorgang K04");
-    const c = await startConversion(david, opp.id);
-    await markClarified(david, c.id);
-    const q = await quickFill(david, opp.id, { title: "Business Analystin", resourceKind: "INTERN", internalUserId: s.users.nina, desiredStart: todayIso(), plannedEnd: plusDaysIso(todayIso(), 120), vkRate: "1100" });
-    await saveOffer(david, c.id, { offerNumber: "A2611-008", sent: "1" });
-    await recordCommit(david, c.id, "Zusage per Mail von Herrn Beispiel am Montag.");
-    let v = (await getConversion(david, opp.id))!;
-    expect(v.steps.find((x) => x.key === "VERTRAG")!.state).toBe("ENTFAELLT");
-    await expect(recordOrder(david, c.id, { provisional: "1" })).rejects.toThrow(/Zusage-Mail/);
-    const r1 = await recordOrder(david, c.id, { provisional: "1", evidence: "Mail von Herrn Beispiel vom Montag: Start sofort, Bestellung folgt." });
-    expect(r1.kind).toBe("VORLAEUFIG");
-    const admin = await actorFor("admin");
-    await acknowledgeHandover(admin, r1.handoverIds[0]!, { mocoProjectId: "7002" });
-    v = (await getConversion(david, opp.id))!;
-    expect(v.conversion.status).toBe("LAUFEND"); // Bestellung fehlt noch
-    expect(v.steps.find((x) => x.key === "BEAUFTRAGUNG")!.note).toMatch(/Bestellung offen/);
-    const r2 = await recordOrder(david, c.id, { orderReference: "4500999" });
-    expect(r2.kind).toBe("BESTELLUNG_NACHGEREICHT");
-    await acknowledgeHandover(admin, r2.handoverIds[0]!, {});
-    expect((await getConversion(david, opp.id))!.conversion.status).toBe("ABGESCHLOSSEN");
-    expect(q.engagement.id).toBeTruthy();
-  });
-
-  it("K05: Abbruch jederzeit; geschlossene Chance beendet den Vorgang von selbst", async () => {
-    env();
-    const { david, opp } = await setupCase("Vorgang K05");
-    const c = await startConversion(david, opp.id);
-    await cancelConversion(david, c.id, "Kunde hat das Vorhaben gestoppt");
-    expect((await getConversion(david, opp.id))!.conversion.status).toBe("ABGEBROCHEN");
-    await expect(markClarified(david, c.id)).rejects.toThrow(/beendet/);
-    const two = await setupCase("Vorgang K05b");
-    const c2 = await startConversion(two.david, two.opp.id);
-    const o = (await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, two.opp.id) }))!;
-    await changeOpportunityStatus(await actorFor("petra"), two.opp.id, { version: o.version, status: "BEENDET", reason: "Bedarf entfallen" });
-    const v = (await getConversion(two.david, two.opp.id))!;
-    expect(v.conversion.id).toBe(c2.id);
-    expect(v.conversion.status).toBe("ABGEBROCHEN");
-    expect(v.conversion.endedReason).toBe("Chance geschlossen");
-  });
-  it("K06: je Position ein eigener Vorgang – zwei besetzt und einzeln beauftragt, die dritte bleibt in der Besetzung; Abbruch und Neustart nur für eine Position", async () => {
-    env();
-    const { s, david, opp } = await setupCase("Vorgang K06");
-    const c0 = await startConversion(david, opp.id);
-    await markClarified(david, c0.id);
-    const fill = (n: string) => quickFill(david, opp.id, { title: "Scrum Master", resourceKind: "FREELANCER", newName: `${n} ${Date.now().toString(36)} (fiktiv)`, ekRate: "600", vkRate: "960", desiredStart: plusDaysIso(todayIso(), 14), plannedEnd: plusDaysIso(todayIso(), 200) });
-    const q1 = await fill("Mara Eins");
-    const q2 = await fill("Timo Zwei");
-    const open = await createPosition(david, opp.id, { title: "Scrum Master", resourceKind: "FREELANCER" });
-    let all = await listConversions(david, opp.id);
-    expect(all).toHaveLength(3);
-    expect(all[0]!.conversion.id).toBe(c0.id); // der erste Vorgang geht auf die erste Position über
-    expect(all.map((v) => v.position?.id)).toEqual([q1.engagement.positionId, q2.engagement.positionId, open.id]);
-    expect(all.every((v) => v.conversion.clarifiedAt)).toBe(true); // Klärung wird vererbt
-    expect(all.map((v) => v.steps.find((x) => x.state === "AKTUELL")!.key)).toEqual(["ANGEBOT", "ANGEBOT", "BESETZUNG"]);
-    expect(all[0]!.label).toMatch(/Scrum Master – Mara Eins/);
-    expect(all[2]!.label).toMatch(/noch offen/);
-    // erste Person: Angebot, Zusage, Bestellung → genau eine Übergabe, nur für ihren Einsatz
-    const [a, b, c] = all.map((v) => v.conversion.id) as [string, string, string];
-    await saveOffer(david, a, { offerNumber: "A2611-020", sent: "1" });
-    await recordCommit(david, a, "Zusage für Mara Eins am Telefon.");
-    all = await listConversions(david, opp.id);
-    expect(all[1]!.siblingOffer?.number).toBe("A2611-020"); // Vorschlag, nicht gespeichert
-    expect(all[1]!.conversion.offerNumber).toBeNull();
-    const team = await ensureBackofficeTeam(s.workspaceId);
-    await db.insert(schema.teamMembers).values({ teamId: team.id, userId: s.users.admin, role: "MITGLIED" }).onConflictDoNothing();
-    const r1 = await recordOrder(david, a, { orderReference: "4500000001" });
-    expect(r1.handoverIds).toHaveLength(1);
-    expect((await getHandover(await actorFor("admin"), r1.handoverIds[0]!)).handover.engagementId).toBe(q1.engagement.id);
-    await expect(recordOrder(david, b, { orderReference: "4500000002" })).rejects.toThrow(/Zusage/);
-    await expect(recordOrder(david, c, { orderReference: "4500000003" })).rejects.toThrow(/Zusage/);
-    // zweite Person mit eigener Bestellnummer → eigener Auftrag
-    await saveOffer(david, b, { offerNumber: "A2611-020", sent: "1" });
-    await recordCommit(david, b, "Zusage für Timo Zwei per Mail.");
-    await recordOrder(david, b, { orderReference: "4500000002" });
-    const e1 = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, q1.engagement.id) }))!;
-    const e2 = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, q2.engagement.id) }))!;
-    expect(e1.orderId).toBeTruthy();
-    expect(e2.orderId).toBeTruthy();
-    expect(e1.orderId).not.toBe(e2.orderId);
-    await acknowledgeHandover(await actorFor("admin"), r1.handoverIds[0]!, { mocoProjectId: "7061" });
-    all = await listConversions(david, opp.id);
-    expect(all.map((v) => v.conversion.status)).toEqual(["ABGESCHLOSSEN", "LAUFEND", "LAUFEND"]);
-    expect((await getConversion(david, opp.id))!.conversion.id).toBe(b); // Standard: der erste laufende
-    // dritte Position: Abbruch nur dieses Vorgangs, Neustart für die Position
-    await cancelConversion(david, c, "Kunde sucht den dritten Platz später");
-    all = await listConversions(david, opp.id);
-    expect(all.map((v) => v.conversion.status)).toEqual(["ABGESCHLOSSEN", "LAUFEND", "ABGEBROCHEN"]);
-    const again = await startConversion(david, opp.id, open.id);
-    expect(again.id).not.toBe(c);
-    all = await listConversions(david, opp.id);
-    expect(all).toHaveLength(3);
-    expect(all[2]!.conversion.id).toBe(again.id);
-    expect(all[2]!.conversion.status).toBe("LAUFEND");
-  });
 });

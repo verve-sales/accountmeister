@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
@@ -30,7 +31,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
       <Feedback params={sp} />
 
       <section className="card">
-        {card.levels.length === 0 ? <p className="empty">Noch keine Ratecard hinterlegt.{card.editable ? " Unten die Tabelle aus Excel einfügen." : " Die Geschäftsführung hinterlegt sie."}</p> : (
+        {card.levels.length === 0 ? <EmptyState title="Noch keine Ratecard hinterlegt" steps={card.editable ? ["Die Ratecard in Excel öffnen und die Tabelle kopieren.", "Unten unter „Ratecard aus Excel übernehmen“ einfügen und prüfen.", "Danach je Person das Level setzen – hier oder unter „Mein Team“."] : undefined}>Die Ratecard ordnet jeder Person ein Level mit Tagessatz zu; Teamleitungen sehen sie für ihr eigenes Team.{card.editable ? "" : " Die Geschäftsführung hinterlegt sie."}</EmptyState> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Level</th>{card.details && <th style={{ textAlign: "right" }}>Satz / h</th>}<th>Stufe</th><th style={{ textAlign: "right" }}>Ratecard / Tag</th><th style={{ textAlign: "right" }}>Ratecard / h</th>{card.details && <th style={{ textAlign: "right" }}>max. Zielgehalt</th>}</tr></thead>
             <tbody>{card.levels.map((l) => (

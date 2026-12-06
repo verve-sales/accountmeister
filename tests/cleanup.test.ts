@@ -8,10 +8,7 @@ import { listEngagements } from "@/modules/engagements/service";
 import { loadRenewalContacts, setEngagementContacts, setSetupContacts } from "@/modules/engagements/contacts";
 import { cleanInternalAccount, cleanupReport, closeOverdueEngagements, mergeEngagements, mergeSetups } from "@/modules/cleanup/service";
 import { mergePersons } from "@/modules/people/service";
-import { captureAssignment, salesOpsOverview } from "@/modules/salesops/service";
-import { legacyIntake } from "@/modules/conversion/service";
 
-legacyIntake.enabled = true; // e136: Schnellerfassung stillgelegt, hier nur noch als Testaufbau
 import { decideCard, getThreadView, sendMessage } from "@/modules/assistant/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { ForbiddenError } from "@/lib/errors";
@@ -137,24 +134,6 @@ describe("e37: Bereinigung und Verlängerungs-Ansprechpartner", () => {
     const list = await listEngagements(david, "ohne_ansprechpartner");
     expect(list.items.some((x) => x.id === e.id)).toBe(false);
     await db.update(schema.projectSetups).set({ renewalContactPersonId: null, orderContactPersonId: null, renewalApproach: null }).where(eq(schema.projectSetups.id, s.setupId));
-  });
-  it("C06: Sales Operations erfasst ein neues Assignment (Chance, Auftrag, Einsatz aktiv, Ansprechpartner) – BD ohne Sales-Ops-Rolle nicht", async () => {
-    env();
-    const s = await ensureSeed();
-    await db.insert(schema.roleAssignments).values({ workspaceId: s.workspaceId, userId: s.users.nina, role: "SALES_OPS" });
-    const ops = await actorFor("nina");
-    const fach = await person("Fiona Fachbereich C06 (fiktiv)");
-    await expect(captureAssignment(await actorFor("david"), { setupId: s.setupId, title: "Scrum Master", newName: "X" })).rejects.toBeInstanceOf(ForbiddenError);
-    const e = await captureAssignment(ops, { setupId: s.setupId, title: "Scrum Master C06", person: "FREELANCER", newName: "Sven Sprint C06 (fiktiv)", start: plusDaysIso(todayIso(), -3), end: plusDaysIso(todayIso(), 180), ekRate: "700", vkRate: "950", orderReference: "BE-4711", renewalContactPersonId: fach.id, renewalApproach: "SALES_OPS" });
-    expect(e.status).toBe("AKTIV");
-    expect(e.renewalContactPersonId).toBe(fach.id);
-    const order = await db.query.orders.findFirst({ where: eq(schema.orders.id, e.orderId!) });
-    expect(order?.orderReference).toBe("BE-4711");
-    expect((await db.query.opportunities.findFirst({ where: eq(schema.opportunities.id, e.opportunityId) }))?.status).toBe("BEAUFTRAGT");
-    const o = await salesOpsOverview(ops);
-    expect(o.kpis.laufend).toBeGreaterThan(0);
-    await db.delete(schema.roleAssignments).where(eq(schema.roleAssignments.userId, s.users.nina));
-    await db.insert(schema.roleAssignments).values({ workspaceId: s.workspaceId, userId: s.users.nina, role: "ANKER" });
   });
   it("C07: Assistent kennt den laufenden Einsatz – fragt nicht nach Kunde/Projekt, CEO übernimmt die Karte im allgemeinen Kontext, Ansprechpartner wird angelegt", async () => {
     env();

@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { Hint } from "@/components/Hint";
-import { Icon } from "@/components/Icon";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { buildPrincipalOverview, canSetTargets, levelLabel, shiftQuarter } from "@/modules/principals/service";
@@ -28,13 +28,10 @@ export default async function MeinePrincipalsPage({ searchParams }: { searchPara
       </div>
       <Feedback params={sp} />
       {rows.length === 0 ? (
-        <section className="card empty-state">
-          <Icon name="users" size={28} />
-          <div>
-            <h2 className="font-semibold">Noch keine Kundenverantwortung vergeben</h2>
-            <p className="muted text-sm">Sobald Principals Kunden zugeordnet sind, stehen hier je Person Ziel und Stand des Quartals: Köpfe, Neukunden und Verlängerungsquote.</p>
-            {actor.roles.has("ADMIN") ? <Link href="/verwaltung/rollen" className="btn btn-small mt-2">Rolle zuweisen</Link> : <p className="muted text-xs mt-1">Eine Principal-Rolle für den ganzen Arbeitsraum gibt Rechte bei allen Kunden, macht aber noch nicht verantwortlich. Vergeben wird die Verantwortung in der Verwaltung unter „Rolle zuweisen“ (Principal, Stufe und Kunde).</p>}
-          </div>
+        <section className="card">
+          <EmptyState title="Noch keine Kundenverantwortung vergeben" action={actor.roles.has("ADMIN") ? { href: "/verwaltung/rollen", label: "Rolle zuweisen" } : null} steps={["In der Verwaltung unter „Rolle zuweisen“ die Rolle Principal wählen.", "Stufe (Principal oder Account Lead) und Kunde angeben – je Kunde genau eine Kundenverantwortung.", "Danach stehen hier je Person Ziel und Stand des Quartals."]}>
+            Sobald Principals Kunden zugeordnet sind, stehen hier je Person Ziel und Stand des Quartals: Köpfe, Neukunden und Verlängerungsquote. Eine Principal-Rolle für den ganzen Arbeitsraum gibt Rechte bei allen Kunden, macht aber noch nicht verantwortlich.
+          </EmptyState>
         </section>
       ) : (
         <section className="card">

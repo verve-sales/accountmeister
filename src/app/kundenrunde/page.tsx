@@ -62,6 +62,8 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
           </details>
         )}
       </section>
+      {/* e139: eine Farbskala mit Legende – die Farbe der Runde ist nicht der Health-Check */}
+      <p className="legend text-xs"><span><i style={{ background: COLOR.ROT }} />Rot: Health-Check gefährdet oder Einsatz endet in höchstens 4 Wochen ohne Klärung</span><span><i style={{ background: COLOR.GELB }} />Gelb: wackelig, zu wenig Daten, Ende in 8 Wochen offen, Ansprechpartner fehlt oder weniger Köpfe</span><span><i style={{ background: COLOR.GRUEN }} />Grün: nichts offen</span></p>
       <Hint>In der Runde: Kunden mit laufenden Einsätzen, ohne Nebengeschäft. Rot: Health-Check gefährdet oder Einsatz endet in höchstens 4 Wochen ohne Klärung. Gelb: wackelig, zu wenig Daten, Ende in 8 Wochen offen oder weniger Köpfe als bei der letzten Runde. Alles ist aus dem Tool vorbefüllt – die Verantwortlichen bestätigen je Kunde.</Hint>
 
       {r.fallback && (
@@ -93,6 +95,8 @@ export default async function KundenrundePage({ searchParams }: { searchParams: 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="flex flex-wrap items-baseline gap-3">
                       <Link href={`/kunden/${a.accountId}`}><strong>{a.name}</strong></Link>
+                      <span className="status" style={{ color: COLOR[a.ampel], borderColor: COLOR[a.ampel], fontWeight: 600 }}>{a.ampel === "ROT" ? "Rot" : a.ampel === "GELB" ? "Gelb" : "Grün"} in der Runde</span>
+                      {a.health && <span className="muted text-xs">Health-Check</span>}
                       {a.health && <HealthBadge score={a.health.score} level={a.health.level} coverage={a.health.coverage} />}
                     </div>
                     <ul className="reason-list" data-tone={a.ampel === "ROT" ? "danger" : a.ampel === "GELB" ? "warn" : "ok"}>{a.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>

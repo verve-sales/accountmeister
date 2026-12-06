@@ -79,7 +79,7 @@ export default async function FreelancerPage({ params, searchParams }: { params:
         {prof.showConditions ? (
           <div style={{ borderTop: "1px solid var(--border)", paddingTop: 8 }}>
             <h3 className="font-semibold">Konditionen <span className="muted text-xs font-normal">– nur Geschäftsführung, Sales Operations, Backoffice und der BD eines Einsatzes; jeder Aufruf wird protokolliert</span></h3>
-            <p>Einkaufssatz: {pf.ekRate ? <strong>{Number(pf.ekRate).toLocaleString("de-DE", { minimumFractionDigits: 2 })} EUR je {pf.ekUnit === "TAG" ? "Tag" : "Stunde"}</strong> : "offen"} · Zahlungsziel: {pf.paymentTermDays ? `${pf.paymentTermDays} Tage` : "offen"}</p>
+            <p>Einkaufssatz: {pf.ekRate ? <strong>{Number(pf.ekRate).toLocaleString("de-DE", { minimumFractionDigits: 2 })} EUR je {pf.ekUnit === "TAG" ? "Tag" : "Stunde"}</strong> : prof.rateHistory.length ? <span>im Profil kein Rahmensatz – zuletzt am Einsatz <strong>{Number(prof.rateHistory[0]!.ek).toLocaleString("de-DE", { minimumFractionDigits: 2 })} EUR</strong> (Verlauf unten)</span> : "offen"} · Zahlungsziel: {pf.paymentTermDays ? `${pf.paymentTermDays} Tage` : "offen"}</p>
             {prof.rateHistory.length > 0 && <ul className="text-xs muted">{prof.rateHistory.map((r, i) => <li key={i}>{r.from ? fmtDate(r.from) : "?"}: {Number(r.ek).toLocaleString("de-DE", { minimumFractionDigits: 2 })} EUR je {r.unit === "TAG" ? "Tag" : "Stunde"} – <Link href={`/einsaetze/${r.engagementId}`}>{r.title}</Link></li>)}</ul>}
           </div>
         ) : <p className="muted text-xs">Konditionen sehen Geschäftsführung, Sales Operations, Backoffice und der BD eines Einsatzes dieses Freelancers.</p>}

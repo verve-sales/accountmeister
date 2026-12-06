@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { resetConfigCacheForTests } from "@/lib/config";
-import { ForbiddenError, TransitionError } from "@/lib/errors";
+import { ForbiddenError } from "@/lib/errors";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { quickFill } from "@/modules/staffing/service";
 import { acknowledgeHandover, createHandover, handoverForChange } from "@/modules/conversion/handover";
-import { startConversion } from "@/modules/conversion/service";
-import { captureAssignment, salesOpsOverview } from "@/modules/salesops/service";
+import * as conversion from "@/modules/conversion/service";
+import * as salesops from "@/modules/salesops/service";
+import { salesOpsOverview } from "@/modules/salesops/service";
 import { alertOverdue, autoCloseHandovers, canSeeDrift, listDrift, refreshDrift, workdaysSince } from "@/modules/gleichlauf/service";
 import type { MocoProject } from "@/modules/moco/client";
 import { addWorkdays, plusDaysIso, todayIso } from "@/modules/work/calendar";
@@ -35,11 +36,10 @@ async function einsatz(kind: "FREELANCER" | "INTERN" = "FREELANCER") {
 const rowOf = async (ws: string, key: string) => db.query.syncDeviations.findFirst({ where: and(eq(schema.syncDeviations.workspaceId, ws), eq(schema.syncDeviations.key, key)) });
 
 describe("e136: Nicht im Gleichlauf – eine Liste, Alarm, alter Weg stillgelegt", () => {
-  it("G01: alter Auftragseingang und Schnellerfassung sind stillgelegt", async () => {
-    const { s, david, opp } = await einsatz();
-    await expect(startConversion(david, opp.id)).rejects.toBeInstanceOf(TransitionError);
-    await expect(captureAssignment(await actorFor("clemens"), { setupId: s.setupId, title: "Scrum Master", person: "FREELANCER", newName: "Nora Neu (fiktiv)", start: todayIso() })).rejects.toBeInstanceOf(TransitionError);
-    expect(await db.query.conversions.findFirst({ where: eq(schema.conversions.opportunityId, opp.id) })).toBeUndefined();
+  it("G01: alter Auftragseingang und Schnellerfassung sind entfernt – kein Schreibweg mehr am Konvertierungsvorgang", () => {
+    for (const fn of ["startConversion", "recordOrder", "saveOffer", "recordCommit", "cancelConversion", "markClarified", "setSetupOfferPath"]) expect(fn in conversion).toBe(false);
+    expect("captureAssignment" in salesops).toBe(false);
+    expect("listConversions" in conversion).toBe(true); // Verlauf bleibt lesbar
   });
 
   it("G02: eine Aufgabe von Hand steht in der Liste, verschwindet mit der Quittung – und nur Berechtigte sehen die Liste", async () => {

@@ -15,14 +15,12 @@ export type NavSection = { label: string | null; icon?: string; items: NavItem[]
 
 /** e66: Detailseiten ohne eigenen Menüpunkt dem passenden Bereich zuordnen (nur für die Markierung in der Seitenleiste). */
 const AREA_PREFIX: Record<string, string[]> = {
-  Heute: ["/aufgaben", "/suche", "/eingang", "/team"],
-  Kunden: ["/kunden", "/setups", "/health", "/quellen", "/interviews", "/meine-bds"],
-  Pipeline: ["/chancen", "/besetzung"],
-  Einsätze: ["/einsaetze", "/assignments", "/angebot-bestellung"],
-  Steuerung: ["/entwicklung", "/fragen", "/weeklys", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/team", "/ceo"],
-  Operations: ["/vertragsbuero", "/sales-ops", "/bereinigung", "/straenge", "/moco"],
-  Einrichtung: ["/verwaltung"],
-  "Wissen & Werkzeuge": ["/vorgehen", "/artefakte", "/provision", "/hilfe"],
+  Heute: ["/aufgaben", "/suche", "/eingang", "/team", "/benachrichtigungen", "/timesheets"],
+  Kunden: ["/kunden", "/setups", "/health", "/quellen", "/interviews", "/meine-bds", "/kundenrunde", "/entwicklung", "/artefakte", "/weeklys"],
+  Pipeline: ["/chancen", "/besetzung", "/vorgehen"],
+  Einsätze: ["/einsaetze", "/assignments", "/angebot-bestellung", "/gleichlauf", "/uebergaben", "/vertragsbuero", "/sales-ops", "/abrechnung"],
+  Steuerung: ["/fragen", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/ceo", "/mein-team", "/ratecard", "/provision"],
+  Einrichtung: ["/verwaltung", "/rechte", "/moco", "/bereinigung", "/straenge"],
 };
 
 /** e73: Detailseiten markieren den Menüpunkt, unter dem sie fachlich liegen (Seitenleiste und Brotkrume). */
@@ -34,6 +32,8 @@ const ITEM_PREFIX: [string, string][] = [
   ["/quellen", "/kunden"],
   ["/interviews", "/kunden"],
   ["/aufgaben", "/meine-arbeit"],
+  ["/meine-bds", "/kunden"],
+  ["/uebergaben", "/gleichlauf"],
   ["/team", "/meine-arbeit"],
   ["/meine-principals", "/kundenverantwortliche"],
   ["/vertragsbuero", "/sales-ops"],

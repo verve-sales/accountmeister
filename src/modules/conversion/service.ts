@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
+
 import { db, schema } from "@/db/client";
-import { ConflictError, ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
-import { recordAudit } from "@/modules/audit/audit";
+import { NotFoundError } from "@/lib/errors";
+
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { canEditSetup, canViewSetup, loadSetupContext } from "@/modules/identity/authz";
-import { createHandover, type HandoverKind } from "./handover";
+
 
 /**
  * Konvertierungsvorgang (Etappe 51): sechs Schritte von der Anfrage bis zur Beauftragung.
@@ -66,22 +66,10 @@ async function access(actor: Actor, opportunityId: string) {
   return { opp, canEdit };
 }
 
-async function requireEditable(actor: Actor, conversionId: string) {
-  const c = await db.query.conversions.findFirst({ where: and(eq(schema.conversions.id, conversionId), eq(schema.conversions.workspaceId, actor.workspaceId)) });
-  if (!c) throw new NotFoundError("Vorgang");
-  const a = await access(actor, c.opportunityId);
-  if (!a.canEdit) throw new ForbiddenError("Den Vorgang führen BD, Principal, Sales Operations oder Geschäftsführung.");
-  if (c.status !== "LAUFEND") throw new TransitionError(c.status === "RUHEND" ? "Der Vorgang ruht – erst fortsetzen." : "Der Vorgang ist beendet.");
-  return { c, ...a };
-}
-
 /**
- * e136: Der Konvertierungsvorgang ist stillgelegt – der Weg vom Angebot zum Einsatz und nach Moco läuft über
- * „Angebot & Bestellung“. Es entstehen keine neuen Vorgänge mehr; vorhandene bleiben als Verlauf lesbar. Der Schalter
- * ist nur für die Tests des alten Wegs da, bis der Code entfernt wird.
+ * e136/e139: Der Konvertierungsvorgang ist stillgelegt und sein Schreibweg entfernt – der Weg vom Angebot zum Einsatz und
+ * nach Moco läuft über „Angebot & Bestellung“. Vorhandene Vorgänge bleiben an der Chance als Verlauf lesbar.
  */
-export const legacyIntake = { enabled: false };
-export const LEGACY_INTAKE_NOTE = "Der Konvertierungsvorgang ist stillgelegt. Angebot oder Bestellung bitte unter „Angebot & Bestellung“ hochladen – von dort entstehen Einsatz und Moco-Projekt.";
 
 type OppRow = typeof schema.opportunities.$inferSelect;
 const RUNNING = ["LAUFEND", "RUHEND"];
@@ -115,46 +103,9 @@ async function ensureConversions(opp: OppRow): Promise<ConversionRow[]> {
       await db.update(schema.conversions).set({ positionId: free.shift()!.id, updatedAt: new Date() }).where(eq(schema.conversions.id, open.id));
       changed = true;
     }
-    if (legacyIntake.enabled && free.length && !["BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) {
-      const t = open ?? inUse[inUse.length - 1]!;
-      await db
-        .insert(schema.conversions)
-        .values(free.map((p) => ({ workspaceId: opp.workspaceId, opportunityId: opp.id, positionId: p.id, clarifiedAt: t.clarifiedAt, intermediaryCheckedAt: t.intermediaryCheckedAt, intermediaryCheckedBy: t.intermediaryCheckedBy, intermediaryCheckNote: t.intermediaryCheckNote, createdBy: t.createdBy })))
-        .onConflictDoNothing();
-      changed = true;
-    }
   }
   if (changed) rows = await load();
   return rows;
-}
-
-/**
- * Vorgang starten: je Position der Chance einer; ohne Position zunächst ein Vorgang, der auf die erste Position übergeht.
- * Mit positionId wird nur der Vorgang dieser Position (wieder) gestartet, z. B. nach einem Abbruch.
- */
-export async function startConversion(actor: Actor, opportunityId: string, positionId?: string) {
-  if (!legacyIntake.enabled) throw new TransitionError(LEGACY_INTAKE_NOTE);
-  const { opp, canEdit } = await access(actor, opportunityId);
-  if (!canEdit) throw new ForbiddenError("Den Vorgang startet BD, Principal, Sales Operations oder Geschäftsführung.");
-  if (["BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) throw new TransitionError("Für eine beendete oder zurückgestellte Chance wird kein Vorgang gestartet.");
-  const rows = await ensureConversions(opp);
-  const running = rows.filter((r) => RUNNING.includes(r.status));
-  const positions = (await db.query.staffingPositions.findMany({ where: eq(schema.staffingPositions.opportunityId, opp.id), orderBy: asc(schema.staffingPositions.createdAt), columns: { id: true, status: true } })).filter((p) => p.status !== "ABGEBROCHEN");
-  if (positionId && !positions.some((p) => p.id === positionId)) throw new ValidationError("Diese Position gehört nicht zur Chance oder ist abgebrochen.");
-  if (positionId) {
-    const mine = running.find((r) => r.positionId === positionId);
-    if (mine) return mine;
-  } else if (running.length) return running[0]!;
-  const clarifiedAt = ["BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG", "BEAUFTRAGT"].includes(opp.status) ? new Date() : null;
-  const done = new Set(rows.filter((r) => IN_USE.includes(r.status)).map((r) => r.positionId));
-  const targets: (string | null)[] = positionId ? [positionId] : positions.length ? positions.filter((p) => !done.has(p.id)).map((p) => p.id) : [null];
-  if (!targets.length) throw new TransitionError("Alle Positionen dieser Chance sind bereits beauftragt und übergeben.");
-  const created = await db
-    .insert(schema.conversions)
-    .values(targets.map((pid) => ({ workspaceId: actor.workspaceId, opportunityId: opp.id, positionId: pid, clarifiedAt, createdBy: actor.userId })))
-    .returning();
-  await recordAudit(db, actor, "conversion.started", "OPPORTUNITY", opp.id, { vorgaenge: created.length });
-  return created[0]!;
 }
 
 /** Vorgang an den Stand der Chance anpassen: geschlossen → abgebrochen, zurückgestellt → ruht, wieder offen → läuft. */
@@ -286,142 +237,3 @@ export async function getConversion(actor: Actor, opportunityId: string, convers
   return all.find((v) => v.conversion.status === "LAUFEND") ?? all[0] ?? null;
 }
 
-export async function markClarified(actor: Actor, conversionId: string) {
-  const { c } = await requireEditable(actor, conversionId);
-  await db.update(schema.conversions).set({ clarifiedAt: c.clarifiedAt ?? new Date(), updatedAt: new Date() }).where(eq(schema.conversions.id, c.id));
-  await recordAudit(db, actor, "conversion.clarified", "OPPORTUNITY", c.opportunityId, {});
-}
-
-/** Prüfhinweis „Freelancer über Vermittler“ bestätigen (mit kurzer Begründung, z. B. Vertragsklausel). */
-export async function confirmIntermediaryCheck(actor: Actor, conversionId: string, note: string) {
-  const { c } = await requireEditable(actor, conversionId);
-  if (note.trim().length < 5) throw new ValidationError("Bitte kurz festhalten, warum ein Freelancer hier zulässig ist (z. B. Rahmenvertragspartner, Klausel).");
-  await db.update(schema.conversions).set({ intermediaryCheckedAt: new Date(), intermediaryCheckedBy: actor.userId, intermediaryCheckNote: note.trim().slice(0, 500), updatedAt: new Date() }).where(eq(schema.conversions.id, c.id));
-  await recordAudit(db, actor, "conversion.intermediary_checked", "OPPORTUNITY", c.opportunityId, {});
-}
-
-const offerInput = z.object({
-  offerNumber: z.string().trim().max(100).optional().default(""),
-  offerLink: z.string().trim().max(500).optional().default(""),
-  /** Auswahl aus SharePoint (e47) – gilt, wenn kein Link eingetragen ist */
-  offerLinkPick: z.string().trim().max(500).optional().default(""),
-  sent: z.union([z.literal("1"), z.literal("on"), z.literal(""), z.boolean()]).optional(),
-  newVersion: z.union([z.literal("1"), z.literal("on"), z.literal(""), z.boolean()]).optional(),
-});
-const truthy = (v: unknown) => v === true || v === "1" || v === "on";
-
-/** Angebot festhalten: Moco-Nummer (bis zur Anbindung von Hand), Link, „abgegeben“; „neue Fassung“ zählt die Fassung hoch. */
-export async function saveOffer(actor: Actor, conversionId: string, raw: unknown) {
-  const p = offerInput.safeParse(raw);
-  if (!p.success) throw new ValidationError("Angaben zum Angebot ungültig.");
-  const { c, opp } = await requireEditable(actor, conversionId);
-  const setup = await db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, opp.setupId), columns: { offerPath: true } });
-  const noOffer = setup?.offerPath === "KEIN_ANGEBOT";
-  const i = { ...p.data, offerLink: p.data.offerLink || p.data.offerLinkPick };
-  const sent = truthy(i.sent);
-  if (sent && !noOffer && !i.offerNumber && !c.offerNumber) throw new ValidationError("Bitte die Moco-Angebotsnummer eintragen, bevor das Angebot als abgegeben gilt.");
-  const version = truthy(i.newVersion) ? c.offerVersion + 1 : c.offerVersion;
-  await db
-    .update(schema.conversions)
-    .set({ offerNumber: i.offerNumber || c.offerNumber, offerLink: i.offerLink || c.offerLink, offerVersion: version, offerSentAt: sent ? new Date() : truthy(i.newVersion) ? null : c.offerSentAt, commitAt: truthy(i.newVersion) ? null : c.commitAt, updatedAt: new Date() })
-    .where(eq(schema.conversions.id, c.id));
-  await recordAudit(db, actor, "conversion.offer", "OPPORTUNITY", c.opportunityId, { nummer: i.offerNumber || c.offerNumber, fassung: version, abgegeben: sent });
-}
-
-/** Zusage des Kunden festhalten (mündlich oder per Mail). Ab hier wird der Freelancer gebunden. */
-export async function recordCommit(actor: Actor, conversionId: string, note: string) {
-  const { c } = await requireEditable(actor, conversionId);
-  if (!c.offerSentAt) throw new ValidationError("Erst das Angebot bzw. die Konditionen als abgegeben festhalten.");
-  if (note.trim().length < 5) throw new ValidationError("Bitte festhalten, wer wann was zugesagt hat (Satz, Start, Umfang).");
-  await db.update(schema.conversions).set({ commitAt: new Date(), commitNote: note.trim().slice(0, 1000), updatedAt: new Date() }).where(eq(schema.conversions.id, c.id));
-  await recordAudit(db, actor, "conversion.commit", "OPPORTUNITY", c.opportunityId, {});
-}
-
-const orderInput = z.object({
-  orderReference: z.string().trim().max(200).optional().default(""),
-  orderLink: z.string().trim().max(500).optional().default(""),
-  orderLinkPick: z.string().trim().max(500).optional().default(""),
-  provisional: z.union([z.literal("1"), z.literal("on"), z.literal(""), z.boolean()]).optional(),
-  evidence: z.string().trim().max(1000).optional().default(""),
-});
-
-/**
- * Beauftragung festhalten und die Übergabe ans Backoffice auslösen – für den Einsatz dieser Position.
- *  - mit Bestellnummer: „beauftragt“ (oder „Bestellung nachgereicht“, wenn vorher vorläufig gestartet wurde)
- *  - ohne Bestellnummer, mit vereinbarter Zusage per Mail: „vorläufig beauftragt“, Vermerk „Bestellung offen“
- */
-export async function recordOrder(actor: Actor, conversionId: string, raw: unknown) {
-  const p = orderInput.safeParse(raw);
-  if (!p.success) throw new ValidationError("Angaben zur Beauftragung ungültig.");
-  const { c, opp } = await requireEditable(actor, conversionId);
-  const i = { ...p.data, orderLink: p.data.orderLink || p.data.orderLinkPick };
-  const provisional = truthy(i.provisional) && !i.orderReference;
-  if (!i.orderReference && !provisional) throw new ValidationError("Bitte die Bestellnummer eintragen – oder „Start mit Zusage per Mail“ wählen.");
-  if (provisional && i.evidence.length < 5) throw new ValidationError("Für den Start ohne Bestellung bitte die Zusage-Mail festhalten (wer, wann, was).");
-  if (!c.commitAt) throw new ValidationError("Erst die Zusage des Kunden festhalten.");
-  if (!c.positionId) throw new ValidationError("Zu diesem Vorgang gibt es noch keine Position – erst an der Chance die Position anlegen und besetzen.");
-  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.positionId, c.positionId), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"])) });
-  if (!engs.length) throw new ValidationError("Zu dieser Position gibt es noch keinen Einsatz – erst die Position besetzen.");
-  const kind: HandoverKind = provisional ? "VORLAEUFIG" : c.provisionalStart && !c.orderAt ? "BESTELLUNG_NACHGEREICHT" : "BEAUFTRAGT";
-  await db.transaction(async (tx) => {
-    await tx
-      .update(schema.conversions)
-      .set({ orderReference: i.orderReference || null, orderLink: i.orderLink || c.orderLink, orderAt: provisional ? null : new Date(), provisionalStart: provisional ? true : c.provisionalStart, commitNote: provisional ? `${c.commitNote ?? ""}\nStart mit Zusage per Mail: ${i.evidence}`.trim().slice(0, 1000) : c.commitNote, updatedAt: new Date() })
-      .where(eq(schema.conversions.id, c.id));
-    // Auftrag führen (Bestellnummer, bestätigt), damit Startseite und Health-Check denselben Stand zeigen: der Auftrag des
-    // Einsatzes, sonst ein Auftrag der Chance mit derselben Bestellnummer (eine Bestellung für mehrere Personen), sonst neu
-    const first = engs[0]!;
-    const active = ["IN_VORBEREITUNG", "NACHWEISE_UNVOLLSTAENDIG", "BEAUFTRAGUNG_BESTAETIGT"] as const;
-    let order = first.orderId ? await tx.query.orders.findFirst({ where: and(eq(schema.orders.id, first.orderId), inArray(schema.orders.status, active)) }) : undefined;
-    if (!order && i.orderReference) order = await tx.query.orders.findFirst({ where: and(eq(schema.orders.opportunityId, opp.id), eq(schema.orders.orderReference, i.orderReference), inArray(schema.orders.status, active)) });
-    if (!order) {
-      [order] = await tx
-        .insert(schema.orders)
-        .values({ workspaceId: actor.workspaceId, opportunityId: opp.id, orderReference: i.orderReference || null, evidenceNote: provisional ? `Zusage per Mail: ${i.evidence}` : "Bestellung im Konvertierungsvorgang erfasst", plannedStart: first.plannedStart, plannedEnd: first.plannedEnd, status: provisional ? "NACHWEISE_UNVOLLSTAENDIG" : "BEAUFTRAGUNG_BESTAETIGT", confirmedAt: provisional ? null : new Date(), confirmedBy: provisional ? null : actor.userId, contractLink: i.orderLink || null, createdBy: actor.userId })
-        .returning();
-    } else if (!provisional) {
-      await tx.update(schema.orders).set({ orderReference: i.orderReference, status: "BEAUFTRAGUNG_BESTAETIGT", confirmedAt: order.confirmedAt ?? new Date(), confirmedBy: order.confirmedBy ?? actor.userId, contractLink: i.orderLink || order.contractLink, updatedAt: new Date() }).where(eq(schema.orders.id, order.id));
-    }
-    for (const e of engs) await tx.update(schema.engagements).set({ orderId: e.orderId ?? order!.id, orderReference: i.orderReference || e.orderReference, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
-    if (opp.status !== "BEAUFTRAGT") {
-      await tx.update(schema.opportunities).set({ status: "BEAUFTRAGT", version: opp.version + 1, updatedAt: new Date() }).where(eq(schema.opportunities.id, opp.id));
-      await recordAudit(tx, actor, "opportunity.status_changed", "OPPORTUNITY", opp.id, { von: opp.status, nach: "BEAUFTRAGT", ueber: "Konvertierungsvorgang" });
-    }
-    await recordAudit(tx, actor, "conversion.order", "OPPORTUNITY", opp.id, { bestellnummer: i.orderReference || null, vorlaeufig: provisional });
-  });
-  const created: string[] = [];
-  for (const e of engs) created.push((await createHandover(actor, e.id, kind, { conversionId: c.id })).id);
-  // e48: Bestellnummer an den Unterlagen in SharePoint nachführen
-  try {
-    const { syncEngagementDocs } = await import("@/modules/sharepoint/documents");
-    for (const e of engs) await syncEngagementDocs(e.id);
-  } catch (err) {
-    console.error("SharePoint nach Bestellung", (err as Error).message);
-  }
-  return { kind, handoverIds: created };
-}
-
-/** Vorgang abbrechen (jederzeit) – mit Grund. Die Chance bleibt, wie sie ist. */
-export async function cancelConversion(actor: Actor, conversionId: string, reason: string) {
-  const c = await db.query.conversions.findFirst({ where: and(eq(schema.conversions.id, conversionId), eq(schema.conversions.workspaceId, actor.workspaceId)) });
-  if (!c) throw new NotFoundError("Vorgang");
-  const a = await access(actor, c.opportunityId);
-  if (!a.canEdit) throw new ForbiddenError("Den Vorgang bricht BD, Principal, Sales Operations oder Geschäftsführung ab.");
-  if (!["LAUFEND", "RUHEND"].includes(c.status)) throw new TransitionError("Der Vorgang ist bereits beendet.");
-  const [u] = await db.update(schema.conversions).set({ status: "ABGEBROCHEN", endedReason: reason.trim().slice(0, 500) || "ohne Angabe", updatedAt: new Date(), version: c.version + 1 }).where(and(eq(schema.conversions.id, c.id), eq(schema.conversions.version, c.version))).returning();
-  if (!u) throw new ConflictError();
-  await recordAudit(db, actor, "conversion.cancelled", "OPPORTUNITY", c.opportunityId, { grund: reason.trim().slice(0, 200) });
-  return u;
-}
-
-/** Angebotsweg am Projekt pflegen: wer das Projekt bearbeiten darf, Sales Operations, Geschäftsführung. */
-export async function setSetupOfferPath(actor: Actor, setupId: string, value: string) {
-  if (!(offerPathValues as readonly string[]).includes(value)) throw new ValidationError("Unbekannter Angebotsweg.");
-  const ctx = await loadSetupContext(actor, setupId);
-  const wide = hasRole(actor, "CEO") || actor.roles.has("SALES_OPS");
-  if (!ctx && !wide) throw new NotFoundError("Projekt");
-  if (!wide && !(ctx && canEditSetup(actor, ctx))) throw new ForbiddenError("Den Angebotsweg pflegt, wer das Projekt bearbeiten darf, Sales Operations oder die Geschäftsführung.");
-  const [u] = await db.update(schema.projectSetups).set({ offerPath: value, updatedAt: new Date() }).where(and(eq(schema.projectSetups.id, setupId), eq(schema.projectSetups.workspaceId, actor.workspaceId))).returning({ id: schema.projectSetups.id });
-  if (!u) throw new NotFoundError("Projekt");
-  await recordAudit(db, actor, "setup.offer_path", "SETUP", setupId, { angebotsweg: value });
-}

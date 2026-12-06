@@ -8,9 +8,6 @@ import { createAction, changeActionStatus } from "@/modules/actions/service";
 import { captureObservation, changeSignalStatus } from "@/modules/signals/service";
 import { createOpportunity, changeOpportunityStatus } from "@/modules/opportunities/service";
 import { changePositionStatus, createPosition, quickFill } from "@/modules/staffing/service";
-import { legacyIntake, listConversions, startConversion, cancelConversion } from "@/modules/conversion/service";
-
-legacyIntake.enabled = true; // e136: alter Weg stillgelegt, hier nur noch als Testaufbau
 import { discardIntakeCards, eingangFromText, moveIntakeCard } from "@/modules/eingang/service";
 import { moveToSetup } from "@/modules/move/service";
 import { FixtureSpClient, resetFixture, type SpClient } from "@/modules/sharepoint/client";
@@ -27,7 +24,7 @@ function env() {
 }
 
 describe("e47: Aufräumen – ohne Begründung beenden, umhängen, zusammenlegen, SharePoint-Dateien wählen", () => {
-  it("A01: Aufgabe, Beobachtung, Chance, Vorgang und Position enden ohne Begründung", async () => {
+  it("A01: Aufgabe, Beobachtung, Chance und Position enden ohne Begründung", async () => {
     env();
     const s = await ensureSeed();
     const david = await actorFor("david");
@@ -37,19 +34,11 @@ describe("e47: Aufräumen – ohne Begründung beenden, umhängen, zusammenlegen
     const { signal } = await captureObservation(david, { setupId: s.setupId, observation: "E47: Beobachtung ohne Begründung beenden." });
     expect((await changeSignalStatus(david, signal.id, { version: signal.version, status: "BEENDET" })).status).toBe("BEENDET");
     const opp = await createOpportunity(david, { setupId: s.setupId, title: `E47 Chance ${Date.now()}`, needDescription: "Chance, die ohne Grund endet.", kind: "FREELANCER_EXPERTE" });
-    const c = await startConversion(david, opp.id);
-    expect((await cancelConversion(david, c.id, "")).endedReason).toBe("ohne Angabe");
     expect((await changeOpportunityStatus(david, opp.id, { version: opp.version, status: "BEENDET" })).status).toBe("BEENDET");
-    // überzählige Position verschwindet aus den Vorgängen
+    // überzählige Position lässt sich ohne Begründung abbrechen
     const opp2 = await createOpportunity(david, { setupId: s.setupId, title: `E47 Positionen ${Date.now()}`, needDescription: "Zwei Plätze, drei Positionen angelegt.", kind: "FREELANCER_EXPERTE" });
-    await startConversion(david, opp2.id);
-    await quickFill(david, opp2.id, { title: "Scrum Master", resourceKind: "FREELANCER", newName: `Eva Eins ${Date.now().toString(36)} (fiktiv)`, ekRate: "600", vkRate: "960", desiredStart: plusDaysIso(todayIso(), 14), plannedEnd: plusDaysIso(todayIso(), 120) });
     const extra = await createPosition(david, opp2.id, { title: "Scrum Master", resourceKind: "FREELANCER" });
-    expect(await listConversions(david, opp2.id)).toHaveLength(2);
-    await changePositionStatus(david, extra.id, { version: extra.version, status: "ABGEBROCHEN" });
-    const rest = await listConversions(david, opp2.id);
-    expect(rest).toHaveLength(1);
-    expect(rest[0]!.position?.personName).toMatch(/Eva Eins/);
+    expect((await changePositionStatus(david, extra.id, { version: extra.version, status: "ABGEBROCHEN" })).status).toBe("ABGEBROCHEN");
   });
 
   it("A02: Aufgabe und Beobachtung in ein anderes Projekt (auch anderen Kunden) umhängen; Chancenbezug fällt weg", async () => {

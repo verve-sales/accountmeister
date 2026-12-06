@@ -22,3 +22,11 @@ Rollen: BD, Principal (je Kunde eine Kundenverantwortung: Principal oder Account
 Sales Operations, Backoffice, Geschäftsführung.
 
 Interne Bezeichner im Code (z. B. `setups`, `workItems`, `actions`, `orderCases`) bleiben unverändert.
+
+## Farben (e139)
+
+Eine Skala für alle Seiten: **Rot** = jetzt handeln (gefährdet, überfällig, unter 70 % des Ziels, Einsatz endet in
+höchstens 4 Wochen ohne Klärung). **Gelb/Orange** = im Blick behalten oder fehlende Angabe (wackelig, Ende in 8 Wochen
+offen, ab 70 % des Ziels, fehlende Bestellnummer oder fehlender Vertrag). **Grün** = erreicht bzw. nichts offen.
+Wo eine Farbe nicht selbsterklärend ist, steht die Legende daneben. Die Farbe der Kundenrunde ist nicht der Health-Check;
+beide stehen benannt nebeneinander.

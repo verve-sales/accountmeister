@@ -143,7 +143,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
       )}
 
       <section className="card" id="aktionen">
-        <h2 className="font-semibold mb-2">Meine Aufgaben <span className="muted text-sm font-normal">· {actions.length + others.length} in dieser Liste</span></h2>
+        <h2 className="font-semibold mb-2">Meine Aufgaben <span className="muted text-sm font-normal">· {[`${load.tasks} offen`, load.suggested ? `${load.suggested} vorgeschlagen` : null, openIncoming.length + openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length ? `${openIncoming.length + openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length} zu entscheiden` : null].filter(Boolean).join(" · ")}</span></h2>
         {actions.length + others.length === 0 ? (<div className="empty">
           <strong>Keine offenen Aufgaben – alles erledigt.</strong>
           <div className="flex flex-wrap gap-2 mt-2">

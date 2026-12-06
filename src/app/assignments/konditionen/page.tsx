@@ -52,7 +52,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
                     <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{eur(e.vk, e.rateUnit)}{mayCorrect && <div><Link href={`/einsaetze/${e.id}?korrektur=1#korrektur`} className="text-xs" title="Status, Laufzeit und Satz direkt richtigstellen">korrigieren</Link></div>}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}{margin !== null ? <div className="muted text-xs">Spanne {margin} %</div> : null}</td>
                     <td>{e.orderReference ?? <span style={{ color: "#b7791f" }}>fehlt</span>}{e.offerNumber ? <div className="muted text-xs">Angebot {e.offerNumber}</div> : null}</td>
-                    <td>{e.kind === "INTERN" ? <span className="muted">entfällt</span> : e.contract ? <span style={{ color: e.contract === "UNTERSCHRIEBEN" ? "#2f7d32" : "#b7791f" }}>{contractLabel[e.contract] ?? e.contract}</span> : <span style={{ color: "var(--danger)" }}>fehlt</span>}</td>
+                    <td>{e.kind === "INTERN" ? <span className="muted">entfällt</span> : e.contract ? <span style={{ color: e.contract === "UNTERSCHRIEBEN" ? "#2f7d32" : "#b7791f" }}>{contractLabel[e.contract] ?? e.contract}</span> : <span style={{ color: "#b7791f" }}>fehlt</span>}</td>
                   </tr>
                 );
               })}

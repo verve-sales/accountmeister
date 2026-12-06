@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EmptyState } from "@/components/EmptyState";
 import { redirect } from "next/navigation";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -35,7 +36,7 @@ export default async function SkillProfilesPage({ searchParams }: { searchParams
       <Feedback params={sp} />
       <p className="page-lead">{lib.all ? "Ein Skillprofil nennt je Katalogeintrag die Zielstufe. Die Geschäftsführung pflegt die Profile und gibt sie frei; zuordnen lässt sich nur ein freigegebenes Profil." : "Hier stehen die Profile, die dir zugeordnet sind."}</p>
       <section className="card">
-        {lib.rows.length === 0 ? <p className="empty">{lib.all ? "Noch kein Profil angelegt." : "Dir ist noch kein Profil zugeordnet."}</p> : (
+        {lib.rows.length === 0 ? (lib.all ? <EmptyState title="Noch kein Skillprofil angelegt" steps={["Katalog übernehmen (Reiter „Katalog“).", "Unten „Vorschläge anlegen“ – je Standardrolle ein Junior- und ein Senior-Profil als Entwurf.", "Entwürfe prüfen und freigeben, dann Personen zuordnen."]}>Ein Skillprofil beschreibt, welche Stufe eine Rolle in welchen Katalogeinträgen braucht. Daran misst der Bereich Kompetenzen den Stand jeder Person.</EmptyState> : <EmptyState title="Dir ist noch kein Profil zugeordnet">Deine Teamleitung oder die Geschäftsführung ordnet dir ein Skillprofil zu. Danach siehst du hier, welche Stufen deine Rolle verlangt.</EmptyState>) : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Rolle</th><th>Junior</th><th>Senior</th>{anyOther && <th>Ohne Ausprägung</th>}</tr></thead>
             <tbody>{roles.map(([role, ps]) => (

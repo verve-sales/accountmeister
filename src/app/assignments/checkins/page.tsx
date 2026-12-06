@@ -13,41 +13,52 @@ export default async function AsgCheckinsPage({ searchParams }: { searchParams: 
   if (!actor) redirect("/anmelden");
   if (!(await canUseAssignments(actor))) notFound();
   const rows = await asgCheckins(actor);
-  const groups: [string, typeof rows][] = [["Freelancer und Berater:innen", rows.filter((r) => r.side === "FREELANCER")], ["Kunden (führt der BD – hier zur Übersicht)", rows.filter((r) => r.side !== "FREELANCER")]];
+  // e139: eine Zeile je Einsatz – Freelancer- und Kunden-Check-in nebeneinander statt in zwei Tabellen
+  const byEng = new Map<string, { freelancer?: (typeof rows)[number]; kunde?: (typeof rows)[number]; person: string; accountName: string; engagementId: string; overdue: boolean; due: string }>();
+  for (const r of rows) {
+    const g = byEng.get(r.engagementId) ?? { person: r.person, accountName: r.accountName, engagementId: r.engagementId, overdue: false, due: r.due };
+    if (r.side === "FREELANCER") { if (!g.freelancer) g.freelancer = r; } else if (!g.kunde) g.kunde = r;
+    g.overdue = g.overdue || r.overdue;
+    if (r.due < g.due) g.due = r.due;
+    byEng.set(r.engagementId, g);
+  }
+  const lines = [...byEng.values()].sort((x, y) => Number(y.overdue) - Number(x.overdue) || x.due.localeCompare(y.due));
+  const Cell = ({ c, note }: { c?: (typeof rows)[number]; note?: string }) => !c ? <span className="muted">–</span> : (
+    <div className="space-y-1">
+      <div style={{ color: c.overdue ? "var(--danger)" : undefined, fontWeight: c.overdue ? 600 : undefined }}>{c.overdue ? "überfällig seit " : "fällig "}{fmtDate(c.due)}<span className="muted font-normal"> · {c.owner}</span></div>
+      {c.lastNote && <div className="muted text-xs">zuletzt: {c.lastNote}</div>}
+      {note ? <div className="muted text-xs">{note}</div> : (
+        <form action={checkinAction} className="flex flex-wrap gap-1 items-center">
+          <input type="hidden" name="checkinId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="action" value="ERLEDIGEN" /><input type="hidden" name="back" value="/assignments/checkins" />
+          <input name="note" className="input" placeholder="Notiz (optional)" style={{ width: "8.5rem" }} aria-label={`Notiz Check-in ${c.person}`} />
+          <button className="mood-btn" data-mood="positiv" type="submit" name="mood" value="POSITIV">positiv</button>
+          <button className="mood-btn" data-mood="mittel" type="submit" name="mood" value="MITTEL">mittel</button>
+          <button className="mood-btn" data-mood="negativ" type="submit" name="mood" value="NEGATIV">negativ</button>
+        </form>
+      )}
+    </div>
+  );
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold">Einsätze</h1><EinsatzViews active="checkins" asg /></div>
       <Feedback params={params} />
-      {groups.map(([title, list]) => (
-        <section className="card" key={title}>
-          <h2 className="font-semibold">{title} ({list.length})</h2>
-          {list.length === 0 ? <p className="empty">Nichts offen.</p> : (
-            <div className="table-wrap"><table className="list text-sm mt-1">
-              <thead><tr><th>Person</th><th>Kunde</th><th>Fällig</th><th>Zuständig</th><th>Zuletzt</th><th>Erledigen</th></tr></thead>
-              <tbody>
-                {list.map((c) => (
-                  <tr key={c.id}>
-                    <td><Link href={`/einsaetze/${c.engagementId}#checkins`}><strong>{c.person}</strong></Link></td>
-                    <td>{c.accountName}</td>
-                    <td style={{ whiteSpace: "nowrap", color: c.overdue ? "var(--danger)" : undefined, fontWeight: c.overdue ? 600 : undefined }}>{fmtDate(c.due)}</td>
-                    <td>{c.owner}</td>
-                    <td className="muted">{c.lastNote ?? "–"}</td>
-                    <td>
-                      <form action={checkinAction} className="flex gap-1 items-center" style={{ whiteSpace: "nowrap" }}>
-                        <input type="hidden" name="checkinId" value={c.id} /><input type="hidden" name="version" value={c.version} /><input type="hidden" name="action" value="ERLEDIGEN" /><input type="hidden" name="back" value="/assignments/checkins" />
-                        <input name="note" className="input" placeholder="Notiz (optional)" style={{ width: "9rem" }} />
-                        <button className="mood-btn" data-mood="positiv" type="submit" name="mood" value="POSITIV">positiv</button>
-                        <button className="mood-btn" data-mood="mittel" type="submit" name="mood" value="MITTEL">mittel</button>
-                        <button className="mood-btn" data-mood="negativ" type="submit" name="mood" value="NEGATIV">negativ</button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-          )}
-        </section>
-      ))}
+      <section className="card">
+        <h2 className="font-semibold">Offene Check-ins ({lines.length} {lines.length === 1 ? "Einsatz" : "Einsätze"}{lines.some((l) => l.overdue) ? ` · ${lines.filter((l) => l.overdue).length} überfällig` : ""})</h2>
+        {lines.length === 0 ? <p className="empty">Nichts offen – alle Check-ins sind geführt.</p> : (
+          <div className="table-wrap"><table className="list text-sm mt-1">
+            <thead><tr><th>Person · Kunde</th><th>Mit dem Freelancer bzw. der Beraterin</th><th>Mit dem Kunden <span className="muted" style={{ textTransform: "none", fontWeight: 400 }}>(führt der BD)</span></th></tr></thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.engagementId}>
+                  <td><Link href={`/einsaetze/${l.engagementId}#checkins`}><strong>{l.person}</strong></Link><div className="muted text-xs">{l.accountName}</div></td>
+                  <td><Cell c={l.freelancer} /></td>
+                  <td><Cell c={l.kunde} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </section>
       <p className="muted text-xs">Ein Klick auf die Stimmung erledigt den Check-in mit heutigem Datum. Ausführlich (Risiken, offene Punkte, Hinweis an den Vertrieb) am Einsatz.</p>
     </div>
   );
