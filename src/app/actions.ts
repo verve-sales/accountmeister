@@ -2395,17 +2395,6 @@ export async function cleanupInternalAction(fd: FormData) {
   }, "");
 }
 
-export async function captureAssignmentAction(fd: FormData) {
-  const setupId = String(fd.get("setupId") ?? "");
-  return run(`/vertragsbuero?setup=${encodeURIComponent(setupId)}#erfassen`, async (actor) => {
-    const { captureAssignment } = await import("@/modules/salesops/service");
-    const raw: Record<string, string> = {};
-    for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
-    const e = await captureAssignment(actor, raw);
-    return `/einsaetze/${e.id}#vertraege`;
-  }, "Einsatz erfasst – Vertrag oder Bestellung jetzt hier unter „Verträge“ hinterlegen.");
-}
-
 export async function watchFolderAction(fd: FormData) {
   const on = fd.get("on") === "1";
   return run("/einstellungen#ordner", async (actor) => {
@@ -2424,14 +2413,6 @@ function fdObject(fd: FormData): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of fd.entries()) if (typeof v === "string") out[k] = v;
   return out;
-}
-
-export async function startConversionAction(opportunityId: string, positionId?: string | FormData) {
-  return run(`/bedarfe/${opportunityId}/vorgang`, async (actor) => {
-    const { startConversion } = await import("@/modules/conversion/service");
-    const c = await startConversion(actor, opportunityId, typeof positionId === "string" ? positionId : undefined);
-    return `/bedarfe/${opportunityId}/vorgang?v=${c.id}`;
-  }, "Vorgang gestartet.");
 }
 
 export async function conversionStepAction(opportunityId: string, conversionId: string, fd: FormData) {

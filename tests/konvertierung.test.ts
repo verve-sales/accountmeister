@@ -10,8 +10,8 @@ import { setContractDocumentStatus } from "@/modules/engagements/service";
 import { renderContract, type ContractData } from "@/modules/conversion/contract";
 import { contractDefaults, generateFreelancerContract } from "@/modules/conversion/contractService";
 import { ensureBackofficeTeam, getFreelancerProfile, saveFreelancerProfile } from "@/modules/conversion/profile";
-import { cancelConversion, getConversion, legacyIntake, listConversions, listRunningConversions, markClarified, recordCommit, recordOrder, saveOffer, startConversion } from "@/modules/conversion/service";
-import { acknowledgeHandover, getHandover, listHandovers, remindOpenHandovers } from "@/modules/conversion/handover";
+import { cancelConversion, getConversion, legacyIntake, listConversions, markClarified, recordCommit, recordOrder, saveOffer, startConversion } from "@/modules/conversion/service";
+import { acknowledgeHandover, getHandover, listHandovers } from "@/modules/conversion/handover";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { actorFor, ensureSeed } from "./helpers";
 
@@ -189,10 +189,6 @@ describe("Etappe 51: Konvertierungsvorgang, Freelancer-Profil, Vertrag aus Vorla
     expect(v.steps.find((x) => x.key === "BEAUFTRAGUNG")!.note).toMatch(/Bestellung offen/);
     const r2 = await recordOrder(david, c.id, { orderReference: "4500999" });
     expect(r2.kind).toBe("BESTELLUNG_NACHGEREICHT");
-    // Erinnerung nach zwei Tagen
-    await db.update(schema.backofficeHandovers).set({ createdAt: new Date(Date.now() - 3 * 86400000) }).where(eq(schema.backofficeHandovers.id, r2.handoverIds[0]!));
-    expect(await remindOpenHandovers()).toBeGreaterThanOrEqual(1);
-    expect(await remindOpenHandovers()).toBe(0);
     await acknowledgeHandover(admin, r2.handoverIds[0]!, {});
     expect((await getConversion(david, opp.id))!.conversion.status).toBe("ABGESCHLOSSEN");
     expect(q.engagement.id).toBeTruthy();
@@ -258,7 +254,6 @@ describe("Etappe 51: Konvertierungsvorgang, Freelancer-Profil, Vertrag aus Vorla
     all = await listConversions(david, opp.id);
     expect(all.map((v) => v.conversion.status)).toEqual(["ABGESCHLOSSEN", "LAUFEND", "LAUFEND"]);
     expect((await getConversion(david, opp.id))!.conversion.id).toBe(b); // Standard: der erste laufende
-    expect((await listRunningConversions(david)).filter((x) => x.opportunityId === opp.id).map((x) => x.id).sort()).toEqual([b, c].sort());
     // dritte Position: Abbruch nur dieses Vorgangs, Neustart für die Position
     await cancelConversion(david, c, "Kunde sucht den dritten Platz später");
     all = await listConversions(david, opp.id);

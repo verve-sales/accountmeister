@@ -79,7 +79,7 @@ export default async function ZielePage({ searchParams }: { searchParams: Search
           <h2 className="font-semibold mb-2">Portfolio ({pl(portfolio.entries.length, "Kunde", "Kunden")})</h2>
           <p className="muted text-sm mb-2">{portfolio.note}</p>
           <div className="table-wrap"><table className="list">
-            <thead><tr><th>Kunde</th><th>BD</th><th>Projekte</th><th title="Offene Beobachtungen">Beob.</th><th title="Offene Fragen">Fragen</th><th title="Zugangslücken">Lücken</th><th title="Prioritäten: vereinbart / vorgeschlagen">Prioritäten</th><th title="Aktionen: offen / blockiert">Aktionen</th><th title="Unterstützung offen">Unterst.</th><th title="Letztes bestätigtes Weekly">Weekly</th></tr></thead>
+            <thead><tr><th>Kunde</th><th>BD</th><th>Projekte</th><th title="Offene Beobachtungen">Beobachtungen</th><th title="Offene Fragen">Fragen</th><th title="Zugangslücken">Lücken</th><th title="Prioritäten: vereinbart / vorgeschlagen">Prioritäten <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>vereinbart / vorgeschlagen</span></th><th title="Aktionen: offen / blockiert">Aktionen <span className="muted" style={{ fontWeight: 400, textTransform: "none" }}>offen / blockiert</span></th><th title="Unterstützung offen">Unterstützung</th><th title="Letztes bestätigtes Weekly">Weekly</th></tr></thead>
             <tbody>
               {portfolio.entries.map((e) => (
                 <tr key={e.accountId}>

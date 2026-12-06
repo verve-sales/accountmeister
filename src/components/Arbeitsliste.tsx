@@ -225,11 +225,10 @@ export function Vorschlaege({ suggestions, hints, userNames, users, back, aiEnab
       );
     }),
     ...hints.map((h) => (
-      <li key={`m-${h.id}`} className="flex flex-wrap items-baseline gap-2 text-sm">
+      <li key={`m-${h.id}`} className="flex flex-wrap items-center gap-2 text-sm">
         <span className="status">{hintKindLabel[h.kind as HintKind] ?? h.kind}</span>
-        <span>{h.title}</span>
-        {h.subjectType === "ENGAGEMENT" && h.subjectId && <Link href={`/einsaetze/${h.subjectId}`} className="text-xs">Einsatz</Link>}
-        <HintButtons id={h.id} kind={h.kind as HintKind} back={back} />
+        <span style={{ flex: "1 1 22rem", minWidth: 0 }}>{h.title}{h.subjectType === "ENGAGEMENT" && h.subjectId && <> <Link href={`/einsaetze/${h.subjectId}`} className="text-xs">Einsatz</Link></>}</span>
+        <span className="flex flex-wrap gap-2" style={{ flexShrink: 0 }}><HintButtons id={h.id} kind={h.kind as HintKind} back={back} /></span>
       </li>
     )),
   ];

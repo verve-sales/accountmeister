@@ -27,8 +27,7 @@ export default async function RechtePersonPage({ params }: { params: Promise<{ i
   return (
     <div className="space-y-5" style={{ maxWidth: 980 }}>
       <div>
-        {overview && <nav className="crumbs" aria-label="Pfad"><Link href="/rechte">Rechte</Link></nav>}
-        <div><nav className="crumbs" aria-label="Pfad"><span>{self ? "Konto" : "Einrichtung"}</span><span>{self ? "Meine Rechte" : "Rechte"}</span></nav>
+        <div><nav className="crumbs" aria-label="Pfad"><span>{self ? "Konto" : "Einrichtung"}</span>{overview ? <Link href="/rechte">Rechte</Link> : <span>{self ? "Meine Rechte" : "Rechte"}</span>}{overview && <span>{self ? "Meine Rechte" : r.user.name}</span>}</nav>
         <h1 className="text-2xl font-semibold">{self ? "Meine Rechte" : `Rechte: ${r.user.name}`}</h1></div>
         <p className="muted text-sm">{r.user.email}{r.user.mocoLinked ? " · mit Moco verknüpft" : " · nicht mit Moco verknüpft"}</p>
       </div>

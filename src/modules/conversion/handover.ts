@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
@@ -189,11 +189,6 @@ export async function listHandovers(actor: Actor, filter: "offen" | "alle" = "of
   });
 }
 
-export async function openHandoverCount(actor: Actor): Promise<number> {
-  if (!(await mayHandle(actor))) return 0;
-  return (await db.query.backofficeHandovers.findMany({ where: and(eq(schema.backofficeHandovers.workspaceId, actor.workspaceId), eq(schema.backofficeHandovers.status, "OFFEN")), columns: { id: true } })).length;
-}
-
 const ackInput = z.object({ mocoProjectId: z.string().trim().regex(/^\d{0,12}$/, "Moco-Projekt-ID ist eine Zahl").optional().default(""), note: z.string().trim().max(1000).optional().default("") });
 
 /**
@@ -260,20 +255,6 @@ export async function acknowledgeHandover(actor: Actor, id: string, raw: unknown
     console.error("SharePoint nach Quittung", sharepointError);
   }
   return { mocoProjectId, mocoContractId, einsatzblatt, sharepointError };
-}
-
-/** Erinnerung für Übergaben, die länger als zwei Tage offen sind – danach höchstens wöchentlich (e44). */
-export async function remindOpenHandovers(now = new Date()): Promise<number> {
-  const limit = new Date(now.getTime() - 2 * 86400000);
-  const again = new Date(now.getTime() - 7 * 86400000);
-  const rows = await db.query.backofficeHandovers.findMany({ where: and(eq(schema.backofficeHandovers.status, "OFFEN"), lt(schema.backofficeHandovers.createdAt, limit), or(isNull(schema.backofficeHandovers.remindedAt), lt(schema.backofficeHandovers.remindedAt, again))) });
-  for (const h of rows) {
-    const p = h.payload as unknown as HandoverPayload;
-    const recipients = [...new Set([...(await backofficeUserIds(h.workspaceId)), ...(await salesOpsUserIds(h.workspaceId)), h.createdBy])];
-    await notify(db, { workspaceId: h.workspaceId, userIds: recipients, kind: "UEBERFAELLIG", title: `Übergabe noch nicht quittiert: ${handoverTask[h.kind]} – ${p.person} bei ${p.kunde}`, link: `/uebergaben/${h.id}`, dedupeKey: `handover-remind:${h.id}:${now.toISOString().slice(0, 10)}` });
-    await db.update(schema.backofficeHandovers).set({ remindedAt: now }).where(eq(schema.backofficeHandovers.id, h.id));
-  }
-  return rows.length;
 }
 
 /**

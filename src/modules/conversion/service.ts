@@ -414,21 +414,6 @@ export async function cancelConversion(actor: Actor, conversionId: string, reaso
   return u;
 }
 
-/** Laufende Vorgänge, die der Akteur führen darf – für Start und Sales-Ops-Sicht. Je Position eine Zeile. */
-export async function listRunningConversions(actor: Actor) {
-  const rows = await db.query.conversions.findMany({ where: and(eq(schema.conversions.workspaceId, actor.workspaceId), eq(schema.conversions.status, "LAUFEND")), orderBy: desc(schema.conversions.updatedAt), limit: 300, columns: { opportunityId: true } });
-  const out: { id: string; opportunityId: string; title: string; label: string; accountName: string; step: string; stepNote: string }[] = [];
-  for (const oid of [...new Set(rows.map((r) => r.opportunityId))]) {
-    const views = await listConversions(actor, oid).catch(() => []);
-    for (const v of views) {
-      if (v.conversion.status !== "LAUFEND") continue;
-      const cur = v.steps.find((s) => s.state === "AKTUELL");
-      out.push({ id: v.conversion.id, opportunityId: oid, title: v.opportunity.title, label: v.label, accountName: v.accountName, step: cur ? `${cur.no} ${cur.title}` : "–", stepNote: cur?.note ?? "" });
-    }
-  }
-  return out;
-}
-
 /** Angebotsweg am Projekt pflegen: wer das Projekt bearbeiten darf, Sales Operations, Geschäftsführung. */
 export async function setSetupOfferPath(actor: Actor, setupId: string, value: string) {
   if (!(offerPathValues as readonly string[]).includes(value)) throw new ValidationError("Unbekannter Angebotsweg.");

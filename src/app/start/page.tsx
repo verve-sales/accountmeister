@@ -252,6 +252,15 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const { eq: eqs, inArray: inAs, and: ands } = await import("drizzle-orm");
   const memberOf = readOnly ? [] : await dbs.query.setupMemberships.findMany({ where: eqs(ss.setupMemberships.userId, actor.userId), columns: { setupId: true } });
   const obsSetups = memberOf.length ? (await dbs.query.projectSetups.findMany({ where: ands(eqs(ss.projectSetups.workspaceId, actor.workspaceId), inAs(ss.projectSetups.id, memberOf.map((m) => m.setupId))), columns: { id: true, name: true } })).sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
+  const gfFirst = views[0] === "CEO";
+  const roleAreas = views.map((v, i) => views.length === 1 ? (
+        <RoleArea key={v} view={v} {...props} />
+      ) : (
+        <details key={v} className="role-area" open={i === 0}>
+          <summary><span className="role-area-title">Als {viewLabel[v]}</span><span className="muted text-sm"> · {AREA_HINT[v]}</span></summary>
+          <div className="space-y-6 mt-4"><RoleArea view={v} {...props} /></div>
+        </details>
+      ));
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -281,6 +290,9 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {wins}
       <MyCredits actor={actor} />
       <AsksCard actor={actor} />
+      <DriftNotice actor={actor} />
+      {/* e137: die Geschäftsführung sieht Kennzahlen, Ziel und Risiko zuerst – dieselben Bereiche, nur weiter oben */}
+      {gfFirst && roleAreas}
       {/* e132: Teamleitungen sehen ihr Team zuerst – dieselben Angaben, nur weiter oben */}
       {leads.length > 0 && <TeamLeadArea actor={actor} />}
       {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
@@ -289,14 +301,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>
       )}
       {backoffice && <BackofficeArea actor={actor} />}
-      {views.map((v, i) => views.length === 1 ? (
-        <RoleArea key={v} view={v} {...props} />
-      ) : (
-        <details key={v} className="role-area" open={i === 0}>
-          <summary><span className="role-area-title">Als {viewLabel[v]}</span><span className="muted text-sm"> · {AREA_HINT[v]}</span></summary>
-          <div className="space-y-6 mt-4"><RoleArea view={v} {...props} /></div>
-        </details>
-      ))}
+      {!gfFirst && roleAreas}
     </div>
   );
 }
@@ -888,6 +893,24 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
       </details>
 
       <Hint>{d.note}</Hint>
+    </div>
+  );
+}
+
+/** e136/e137: „bitte kümmern“ auf dem Start – für alle, die die Liste „Nicht im Gleichlauf“ sehen, sobald etwas offen ist. */
+async function DriftNotice({ actor }: { actor: Actor }) {
+  // Sales Operations hat dafür die Kachel in der eigenen Kennzahlenzeile
+  if (getConfig().FEATURE_BESETZUNG !== "true" || actor.roles.has("SALES_OPS")) return null;
+  const { driftCounts, OPS_AFTER_WORKDAYS } = await import("@/modules/gleichlauf/service");
+  const c = await driftCounts(actor).catch(() => ({ offen: 0, ueberfaellig: 0 }));
+  if (!c.offen) return null;
+  return (
+    <div className="callout" data-tone={c.ueberfaellig ? "warn" : undefined} role="note">
+      <div>
+        <strong>{c.offen} {c.offen === 1 ? "Abweichung" : "Abweichungen"} zwischen Accountmeister und Moco.</strong>{" "}
+        {c.ueberfaellig ? `${c.ueberfaellig} davon ${c.ueberfaellig === 1 ? "liegt" : "liegen"} länger als ${OPS_AFTER_WORKDAYS} Arbeitstage – bitte kümmern. ` : ""}
+        <Link href="/gleichlauf">Nicht im Gleichlauf öffnen</Link>
+      </div>
     </div>
   );
 }

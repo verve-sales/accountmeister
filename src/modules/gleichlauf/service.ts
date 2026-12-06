@@ -101,7 +101,7 @@ async function collect(workspaceId: string, mocoOn: boolean): Promise<Found[]> {
     lastSync(workspaceId),
   ]);
   const withoutProject = mocoOn
-    ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), eq(schema.engagements.status, "AKTIV"), isNull(schema.engagements.mocoProjectId)), columns: { id: true, title: true, freelancerId: true, internalUserId: true, accountId: true, bdUserId: true, createdAt: true } })
+    ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT"]), isNull(schema.engagements.mocoProjectId)), columns: { id: true, title: true, status: true, freelancerId: true, internalUserId: true, accountId: true, bdUserId: true } })
     : [];
   const hintEngIds = hints.filter((h) => h.subjectType === "ENGAGEMENT" && h.subjectId).map((h) => h.subjectId!);
   const caseIds = (sync?.items ?? []).map((i) => i.caseId).filter((x): x is string => !!x);
@@ -136,7 +136,7 @@ async function collect(workspaceId: string, mocoOn: boolean): Promise<Found[]> {
     const name = new Map([...fs, ...us].map((x) => [x.id, x.displayName]));
     const acc = new Map(accs.map((a) => [a.id, a.name]));
     for (const e of rest) {
-      out.push({ key: `einsatz:${e.id}`, source: "EINSATZ_OHNE_PROJEKT", kind: "Kein Projekt in Moco", title: `${name.get(e.freelancerId ?? e.internalUserId ?? "") ?? "?"} bei ${acc.get(e.accountId) ?? "?"} – ${e.title}`, detail: "Der Einsatz läuft, ist aber mit keinem Moco-Projekt verknüpft. Bestellung über „Angebot & Bestellung“ bestätigen oder das vorhandene Moco-Projekt über die Moco-Hinweise zuordnen.", href: `/einsaetze/${e.id}`, external: null, ownerUserId: e.bdUserId, since: null });
+      out.push({ key: `einsatz:${e.id}`, source: "EINSATZ_OHNE_PROJEKT", kind: "Kein Projekt in Moco", title: `${name.get(e.freelancerId ?? e.internalUserId ?? "") ?? "?"} bei ${acc.get(e.accountId) ?? "?"} – ${e.title}`, detail: `Der Einsatz ${e.status === "GEPLANT" ? "ist geplant" : e.status === "PAUSIERT" ? "ist pausiert" : "läuft"}, ist aber mit keinem Moco-Projekt verknüpft – alle Einsätze stehen in Moco. Bestellung über „Angebot & Bestellung“ bestätigen oder das vorhandene Moco-Projekt über die Moco-Hinweise zuordnen.`, href: `/einsaetze/${e.id}`, external: null, ownerUserId: e.bdUserId, since: null });
     }
   }
   return out;

@@ -1,5 +1,5 @@
 import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { ForbiddenError, TransitionError, ValidationError } from "@/lib/errors";
@@ -44,22 +44,6 @@ export async function salesOpsOverview(actor: Actor) {
     },
     ending,
     renewalCards: toStart,
-  };
-}
-
-/** Auswahl für die Schnellerfassung. */
-export async function captureChoices(actor: Actor) {
-  const [accounts, setups, freelancers, users] = await Promise.all([
-    db.query.accounts.findMany({ where: and(eq(schema.accounts.workspaceId, actor.workspaceId), inArray(schema.accounts.status, ["ACTIVE", "DORMANT"])), columns: { id: true, name: true }, orderBy: (a, { asc }) => [asc(a.name)] }),
-    db.query.projectSetups.findMany({ where: eq(schema.projectSetups.workspaceId, actor.workspaceId), columns: { id: true, name: true, accountId: true, status: true }, orderBy: (s, { asc }) => [asc(s.name)] }),
-    db.query.freelancers.findMany({ where: eq(schema.freelancers.workspaceId, actor.workspaceId), columns: { id: true, displayName: true, mergedIntoId: true }, orderBy: (f, { asc }) => [asc(f.displayName)] }),
-    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true }, orderBy: (u, { asc }) => [asc(u.displayName)] }),
-  ]);
-  const an = new Map(accounts.map((a) => [a.id, a.name]));
-  return {
-    setups: setups.filter((s) => s.status !== "ARCHIVIERT" && an.has(s.accountId)).map((s) => ({ id: s.id, label: `${an.get(s.accountId)} › ${s.name}`, accountId: s.accountId })).sort((a, b) => a.label.localeCompare(b.label)),
-    freelancers: freelancers.filter((f) => !f.mergedIntoId).map((f) => ({ id: f.id, name: f.displayName })),
-    users: users.map((u) => ({ id: u.id, name: u.displayName })),
   };
 }
 
