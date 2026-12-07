@@ -14,3 +14,33 @@ describe("Compose reicht alle Einstellungen durch", () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe("e142: fehlerhafte Academy-Einstellung legt den Accountmeister nicht lahm", () => {
+  it("D02: unlesbare Adresse oder fehlender Schlüssel – Austausch aus, Fehler benannt, Rest startet", async () => {
+    const { getConfig, academyConfigError, resetConfigCacheForTests } = await import("@/lib/config");
+    const keep = { mode: process.env.ACADEMY_MODE, url: process.env.ACADEMY_BASE_URL, key: process.env.ACADEMY_API_KEY };
+    try {
+      process.env.ACADEMY_MODE = "http";
+      process.env.ACADEMY_BASE_URL = "[Verve Academy](https://academy.example)";
+      process.env.ACADEMY_API_KEY = "x".repeat(40);
+      resetConfigCacheForTests();
+      expect(getConfig().ACADEMY_MODE).toBe("off");
+      expect(academyConfigError()).toMatch(/ACADEMY_BASE_URL/);
+      process.env.ACADEMY_BASE_URL = "https://academy.example";
+      delete process.env.ACADEMY_API_KEY;
+      resetConfigCacheForTests();
+      expect(getConfig().ACADEMY_MODE).toBe("off");
+      expect(academyConfigError()).toMatch(/ACADEMY_API_KEY/);
+      process.env.ACADEMY_API_KEY = "x".repeat(40);
+      resetConfigCacheForTests();
+      expect(getConfig().ACADEMY_MODE).toBe("http");
+      expect(academyConfigError()).toBeNull();
+    } finally {
+      for (const [k, v] of [["ACADEMY_MODE", keep.mode], ["ACADEMY_BASE_URL", keep.url], ["ACADEMY_API_KEY", keep.key]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      resetConfigCacheForTests();
+    }
+  });
+});

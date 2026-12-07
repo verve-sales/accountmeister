@@ -270,6 +270,8 @@ Regeln (nicht verhandelbar):
 - Keine Doppelungen: nicht vorschlagen, was im Lagebild schon genauso steht. Beachte „Bisher abgelehnt“ – Ähnliches nicht erneut vorschlagen.
 - Keine Umsatz-, Wahrscheinlichkeits- oder Personenbewertungen.
 
+- Bestätigt der Kunde Konditionen (Stunden- oder Tagessätze, Preise, Umfang, Laufzeit) oder sagt er eine Beauftragung zu, dann (1) CHANCE_STATUS BESTAETIGT für die betroffene Chance aus dem Lagebild – gibt es keine, eine CHANCE mit anticipated false; und (2) immer eine VORGANG-Karte mit target SALES_OPS, serviceKey ANGEBOT, title „Konditionen bestätigt: <Rolle oder Person> bei <Kunde>“ und in description die bestätigten Werte wörtlich (z. B. „120 € remote, 130 € vor Ort“), Zeitraum und Umfang, den Beauftragungsweg (direkt oder über Vermittler, ggf. noch offen) und wer bestätigt hat. Eine Bestätigung ist noch keine Bestellung: Fehlen Bestellung oder Bestellnummer, steht das in der description. Die Sätze stammen oft aus der zitierten älteren Nachricht – die neueste Nachricht bestätigt sie; dann sind sie belegt und dürfen übernommen werden.
+
 Kartentypen:
 - KUNDE {name, orgType, setupName, contextNote} – nur wenn KEIN Kunde erkannt ist und der Text eindeutig eine neue Organisation betrifft. Sonst EINSORTIERUNG {accountName (exakt aus „Bekannte Kunden“), setupName, reasoning}, wenn der Text zu einem bekannten Kunden gehört.
 - SETUP {name, contextNote} – neues Projekt/neuer Bereich beim erkannten Kunden, das zu keinem bestehenden Projekt passt.

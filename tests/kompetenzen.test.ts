@@ -563,6 +563,46 @@ describe("e129 Kompetenzen – Austausch mit der Academy", () => {
     await applyCatalog(w.ws, CATALOG());
   });
 
+  it("e142: level null nimmt eine Selbsteinschätzung zurück – nur SELF, nur wenn die Rücknahme jünger ist", async () => {
+    const w = await world();
+    const oidM1 = w.rows.m1.externalSubject!;
+    academyFixture.catalog = CATALOG("T.10");
+    academyFixture.persons.clear();
+    const client = fixtureClient();
+    await pullCatalog(w.ws, client);
+    academyFixture.persons.set(oidM1, { oid: oidM1, items: [
+      { entry: "VK-0027", kind: "SELF", level: 2, at: "2027-04-01T09:00:00Z" },
+      { entry: "VK-0081", kind: "SELF", level: 3, at: "2027-04-01T09:00:00Z" },
+      { entry: "VK-0027", kind: "COURSE", level: 1, course: "VC-0041", at: "2027-04-01T09:00:00Z" },
+    ] });
+    await pullPerson(w.ws, w.m1.userId, client);
+    // Abruf 2 meldet: VK-0027 zurückgenommen, VK-0081 mit älterem Zeitstempel zurückgenommen (gilt nicht), Kursbeleg mit null (unzulässig)
+    academyFixture.persons.set(oidM1, { oid: oidM1, items: [
+      { entry: "VK-0027", kind: "SELF", level: null, at: "2027-04-02T09:00:00Z" },
+      { entry: "VK-0081", kind: "SELF", level: null, at: "2027-03-01T09:00:00Z" },
+      { entry: "VK-0027", kind: "COURSE", level: null, course: "VC-0041", at: "2027-04-02T09:00:00Z" },
+    ] });
+    const r = await pullAssessments(w.ws, client);
+    expect(r.zurueckgenommen).toBe(1);
+    expect(r.uebersprungen).toBeGreaterThanOrEqual(1);
+    const v = await personView(w.m1, w.m1.userId);
+    const r27 = v.rows.find((x) => x.code === "VK-0027")!;
+    expect(r27.self).toBeNull();
+    expect(r27.course).toMatchObject({ level: "1" });
+    expect(v.rows.find((x) => x.code === "VK-0081")!.self?.level).toBe("3");
+    // in derselben Antwort: erst zurückgenommen, dann neu eingeschätzt – die jüngere Angabe gilt
+    academyFixture.persons.set(oidM1, { oid: oidM1, items: [
+      { entry: "VK-0027", kind: "SELF", level: null, at: "2027-04-03T09:00:00Z" },
+      { entry: "VK-0027", kind: "SELF", level: 4, at: "2027-04-04T09:00:00Z" },
+    ] });
+    await pullAssessments(w.ws, client);
+    expect((await personView(w.m1, w.m1.userId)).rows.find((x) => x.code === "VK-0027")!.self?.level).toBe("4");
+    // Abruf 3 mit Rücknahme: der Eintrag fehlt danach
+    academyFixture.persons.set(oidM1, { oid: oidM1, items: [{ entry: "VK-0027", kind: "SELF", level: null, at: "2027-04-05T09:00:00Z" }] });
+    expect(await pullPerson(w.ws, w.m1.userId, client)).toBe(0);
+    await applyCatalog(w.ws, CATALOG());
+  });
+
   it("Stand des Austauschs: Geschäftsführung und Verwaltung, nur Zahlen", async () => {
     const w = await world();
     for (const a of [w.m1, w.la, w.so]) await expect(exchangeStatus(a)).rejects.toBeInstanceOf(ForbiddenError);

@@ -24,7 +24,7 @@ export type StructureNoteInput = {
 };
 
 /** Kontext für „Dokument analysieren“ (Kundenanlage): nur der Dokumenttext und Namen bereits bekannter Kunden. */
-export const INTAKE_PROMPT_VERSION = "intake.v5";
+export const INTAKE_PROMPT_VERSION = "intake.v6";
 
 /** Eingangs-Auswertung (Etappe 36): Text + Lagebild (mit Kürzeln) + Lernhinweise. */
 export type IntakeInput = {

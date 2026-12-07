@@ -113,13 +113,35 @@ export function normalizeEnv(env: Record<string, string | undefined>): Record<st
   return out;
 }
 
+/** e142: Fehler in den Academy-Einstellungen – der Accountmeister läuft weiter, nur der Austausch bleibt aus. */
+let academyConfigProblem: string | null = null;
+export function academyConfigError(): string | null {
+  getConfig();
+  return academyConfigProblem;
+}
+
 export function getConfig(): AppConfig {
   if (cached) return cached;
-  const parsed = envSchema.safeParse(normalizeEnv(process.env));
+  const env = normalizeEnv(process.env);
+  let parsed = envSchema.safeParse(env);
+  // e142: Eine fehlerhafte Academy-Zeile darf nicht den ganzen Accountmeister lahmlegen (so geschehen mit einer
+  // unlesbaren ACADEMY_BASE_URL). Betreffen alle Fehler nur ACADEMY_*, bleibt der Austausch aus und die Seite
+  // „Austausch Academy“ nennt den Fehler; alles andere startet normal.
+  academyConfigProblem = null;
+  if (!parsed.success && parsed.error.issues.every((i) => String(i.path[0] ?? "").startsWith("ACADEMY_"))) {
+    academyConfigProblem = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    console.error("Academy-Austausch abgeschaltet – Einstellung fehlerhaft:", academyConfigProblem);
+    const rest = Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith("ACADEMY_")));
+    parsed = envSchema.safeParse(rest);
+  }
   if (!parsed.success) {
     throw new Error("Ungültige Konfiguration: " + parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
   }
   const cfg = parsed.data;
+  if (cfg.ACADEMY_MODE === "http" && (!cfg.ACADEMY_BASE_URL || !cfg.ACADEMY_API_KEY)) {
+    academyConfigProblem = `ACADEMY_MODE=http verlangt ${[!cfg.ACADEMY_BASE_URL && "ACADEMY_BASE_URL", !cfg.ACADEMY_API_KEY && "ACADEMY_API_KEY"].filter(Boolean).join(" und ")}`;
+    cfg.ACADEMY_MODE = "off";
+  }
   assertSafeForEnvironment(cfg);
   cached = cfg;
   return cfg;

@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
-import { getConfig } from "@/lib/config";
+import { academyConfigError, getConfig } from "@/lib/config";
 import { DomainError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
@@ -15,6 +15,7 @@ import { requireArea, requirePerson } from "./policy";
  *
  *  1 GET /api/v1/catalog                         Katalog
  *  2 GET /api/v1/assessments?changedSince=…      geänderte Selbsteinschätzungen und Kursbelege
+ *    (level: null bei SELF = Selbsteinschätzung zurückgenommen; bei COURSE unzulässig)
  *  3 GET /api/v1/persons/{oid}/assessments       alle Angaben einer Person
  *  4 PUT /api/v1/persons/{oid}/targets           Ziel-Skills der Person, vollständige Liste
  *  5 PUT /api/v1/persons/{oid}/confirmations     Praxisbestätigungen der Person, vollständige Liste
@@ -26,7 +27,8 @@ import { requireArea, requirePerson } from "./policy";
 const itemSchema = z.object({
   entry: z.string().regex(ENTRY_CODE),
   kind: z.enum(["SELF", "COURSE"]),
-  level: z.union([z.number().int(), z.string().max(4)]),
+  /** e142: null = Selbsteinschätzung zurückgenommen (nur bei SELF) */
+  level: z.union([z.number().int(), z.string().max(4)]).nullable(),
   course: z.string().regex(/^VC-\d{4}$/).nullish(),
   lastUsed: z.number().int().min(1970).max(2100).nullish(),
   at: z.string().datetime({ offset: true }),
@@ -154,11 +156,28 @@ export async function pullCatalog(workspaceId: string, client: AcademyClient = a
 type EntryLite = { id: string; code: string; scale: string };
 
 /** Angaben einer Person in Zeilen umsetzen. Unbekannte Nummern und Stufen, die nicht zur Skala passen, werden übersprungen und gezählt. */
-function toRows(workspaceId: string, userId: string, items: AcademyPerson["items"], byCode: Map<string, EntryLite>): { rows: (typeof schema.personSkillAssessments.$inferInsert)[]; skipped: number } {
+/** e142: Eine Selbsteinschätzung mit level null ist zurückgenommen; je Eintrag gilt die jüngste Angabe. */
+function toRows(workspaceId: string, userId: string, items: AcademyPerson["items"], byCode: Map<string, EntryLite>): { rows: (typeof schema.personSkillAssessments.$inferInsert)[]; retracted: { entryId: string; at: Date }[]; skipped: number } {
   const rows = new Map<string, typeof schema.personSkillAssessments.$inferInsert>();
+  const retracted = new Map<string, { entryId: string; at: Date }>();
   let skipped = 0;
   for (const it of items) {
     const e = byCode.get(it.entry);
+    if (it.level === null) {
+      if (!e || it.kind !== "SELF") {
+        skipped++;
+        continue;
+      }
+      const at = new Date(it.at);
+      const key = `${e.id}|SELF|`;
+      const prev = rows.get(key);
+      const prevR = retracted.get(e.id);
+      if ((!prev || (prev.at as Date) < at) && (!prevR || prevR.at < at)) {
+        rows.delete(key);
+        retracted.set(e.id, { entryId: e.id, at });
+      }
+      continue;
+    }
     const level = e ? normalizeLevel(e.scale, it.level) : null;
     if (!e || !level || (it.kind === "COURSE" && !it.course)) {
       skipped++;
@@ -168,9 +187,13 @@ function toRows(workspaceId: string, userId: string, items: AcademyPerson["items
     const key = `${e.id}|${it.kind}|${course}`;
     const at = new Date(it.at);
     const prev = rows.get(key);
-    if (!prev || (prev.at as Date) < at) rows.set(key, { workspaceId, userId, entryId: e.id, kind: it.kind, level, course, lastUsed: it.lastUsed ?? null, at, syncedAt: new Date() });
+    const prevR = it.kind === "SELF" ? retracted.get(e.id) : undefined;
+    if ((!prev || (prev.at as Date) < at) && (!prevR || prevR.at < at)) {
+      rows.set(key, { workspaceId, userId, entryId: e.id, kind: it.kind, level, course, lastUsed: it.lastUsed ?? null, at, syncedAt: new Date() });
+      if (prevR) retracted.delete(e.id);
+    }
   }
-  return { rows: [...rows.values()], skipped };
+  return { rows: [...rows.values()], retracted: [...retracted.values()], skipped };
 }
 
 async function entryMap(workspaceId: string): Promise<Map<string, EntryLite>> {
@@ -178,7 +201,7 @@ async function entryMap(workspaceId: string): Promise<Map<string, EntryLite>> {
   return new Map(entries.map((e) => [e.code, e]));
 }
 
-export type PullResult = { personen: number; angaben: number; unbekanntePersonen: number; uebersprungen: number };
+export type PullResult = { personen: number; angaben: number; zurueckgenommen: number; unbekanntePersonen: number; uebersprungen: number };
 
 /** Abruf 2: geänderte Angaben seit dem letzten Lauf (mit fünf Minuten Überlappung), seitenweise. */
 export async function pullAssessments(workspaceId: string, client: AcademyClient = academyClient()): Promise<PullResult> {
@@ -188,7 +211,7 @@ export async function pullAssessments(workspaceId: string, client: AcademyClient
   const byCode = await entryMap(workspaceId);
   const users = await db.query.users.findMany({ where: eq(schema.users.workspaceId, workspaceId), columns: { id: true, externalSubject: true } });
   const byOid = new Map(users.flatMap((u) => (u.externalSubject ? [[u.externalSubject.toLowerCase(), u.id] as const] : [])));
-  const out: PullResult = { personen: 0, angaben: 0, unbekanntePersonen: 0, uebersprungen: 0 };
+  const out: PullResult = { personen: 0, angaben: 0, zurueckgenommen: 0, unbekanntePersonen: 0, uebersprungen: 0 };
   let cursor: string | null = null;
   for (let page = 0; page < 200; page++) {
     const res = await client.changedAssessments(since, cursor);
@@ -198,9 +221,14 @@ export async function pullAssessments(workspaceId: string, client: AcademyClient
         out.unbekanntePersonen++;
         continue;
       }
-      const { rows, skipped } = toRows(workspaceId, userId, p.items, byCode);
+      const { rows, retracted, skipped } = toRows(workspaceId, userId, p.items, byCode);
       out.uebersprungen += skipped;
       out.personen++;
+      // zurückgenommen: die gespeicherte Selbsteinschätzung fällt weg – aber nur, wenn sie nicht jünger ist als die Rücknahme
+      for (const r of retracted) {
+        const del = await db.delete(schema.personSkillAssessments).where(and(eq(schema.personSkillAssessments.userId, userId), eq(schema.personSkillAssessments.entryId, r.entryId), eq(schema.personSkillAssessments.kind, "SELF"), lte(schema.personSkillAssessments.at, r.at))).returning({ id: schema.personSkillAssessments.id });
+        out.zurueckgenommen += del.length;
+      }
       for (const r of rows) {
         await db.insert(schema.personSkillAssessments).values(r).onConflictDoUpdate({ target: [schema.personSkillAssessments.userId, schema.personSkillAssessments.entryId, schema.personSkillAssessments.kind, schema.personSkillAssessments.course], set: { level: r.level, lastUsed: r.lastUsed, at: r.at, syncedAt: new Date() } });
         out.angaben++;
@@ -350,7 +378,7 @@ export async function runAcademyDaily(): Promise<Record<string, number>> {
   return out;
 }
 
-export type ExchangeStatus = { mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number };
+export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number };
 
 /** Stand des Austauschs – Zahlen, keine Inhalte und keine Namen. */
 export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
@@ -362,7 +390,7 @@ export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
     db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: { id: true, externalSubject: true } }),
   ]);
   const open = outbox.filter((o) => !o.sentAt || o.sentAt < o.dirtyAt);
-  return { mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
+  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
 }
 
 /** Austausch von Hand auslösen (Geschäftsführung oder Verwaltung). */
