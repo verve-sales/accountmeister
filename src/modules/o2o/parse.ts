@@ -171,7 +171,7 @@ export function detectOfferNumber(text: string, fileName = ""): Field {
   const moco = /(?<![A-Za-z0-9])([A-Z]{2,5}-[A-Z0-9]{2,6}-\d{2}[_-]\d{3,5})(?![0-9])/;
   const inName = moco.exec(fileName);
   if (inName) return { value: inName[1]!, evidence: `Dateiname: ${fileName}`, by: "REGEL" };
-  return hit(text, /(?:angebots?(?:nummer|-?nr\.?)|angebot nr\.?|quotation (?:no\.?|number)|offer (?:no\.?|number)|bezug(?:nehmend)? auf (?:unser )?angebot)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-_/.]{3,30})/i, (m) => (/\d/.test(m[1]!) ? m[1]!.replace(/[.]$/, "") : null)) ?? hit(text, moco, (m) => m[1]!);
+  return hit(text, /(?:angebots?(?:nummer|-?nr\.?)|angebot nr\.?|quotation (?:no\.?|number)|offer (?:no\.?|number)|bezug(?:nehmend)? auf (?:unser |ihr )?angebot|bezug\s*:\s*(?:unser |ihr )?angebot(?:\s+nr\.?)?|(?:gemäß|laut|zu) (?:unserem |ihrem )angebot(?:\s+nr\.?)?)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-_/.]{3,30})/i, (m) => (/\d/.test(m[1]!) ? m[1]!.replace(/[.]$/, "") : null)) ?? hit(text, moco, (m) => m[1]!);
 }
 
 /** Bestellnummer: Nummer im Titel (Projekteinzelvertrag/Auftrag/Bestellung Nr.), sonst Bestell-/PO-Nummer, sonst SAP-Nummer. */
@@ -246,7 +246,8 @@ export function detectPerson(text: string, known: string[]): Field {
   const NAME = "((?:[A-ZÄÖÜ][a-zäöüß]+[- ]){1,2}[A-ZÄÖÜ][a-zäöüß-]+)";
   const explicit =
     hit(flat, new RegExp(`setzt\\s+(?:[Dd]er\\s+[Aa]uftragnehmer\\s+|[Dd]ie\\s+[Aa]uftragnehmerin\\s+|[Dd]er\\s+[Dd]ienstleister\\s+)?(?:[Hh]errn?\\s+|[Ff]rau\\s+)?${NAME}\\s+ein`), (m) => m[1]!.trim()) ??
-    hit(flat, new RegExp(`(?:[Ee]ingesetzte [Pp]erson|[Ee]ingesetzter [Bb]erater|[Bb]erater(?:in)?|[Cc]onsultant|[Ee]xpert(?:e|in)|[Kk]andidat(?:in)?|[Ff]reelancer(?:in)?|[Rr]essource)\\s*:\\s*(?:[Hh]errn?\\s+|[Ff]rau\\s+)?${NAME}`), (m) => m[1]!.trim());
+    // „Etikett: Name“ zeilenweise lesen – im geglätteten Text würde das Etikett der nächsten Zeile („Zeitraum“) zum Namen
+    hit(text.replace(/[ \t]+/g, " "), new RegExp(`(?:[Ee]ingesetzte [Pp]erson|[Ee]ingesetzter [Bb]erater|[Bb]erater(?:in)?|[Cc]onsultant|[Ee]xpert(?:e|in)|[Kk]andidat(?:in)?|[Ff]reelancer(?:in)?|[Rr]essource)\\s*:\\s*(?:[Hh]errn?\\s+|[Ff]rau\\s+)?${NAME}`), (m) => m[1]!.trim());
   if (explicit) {
     const k = known.find((n) => norm(n).toLowerCase() === explicit.value.toLowerCase()) ?? known.find((n) => norm(n).split(/\s+/).length >= 2 && explicit.value.toLowerCase().includes(norm(n).toLowerCase()));
     if (k) return { ...explicit, value: k };

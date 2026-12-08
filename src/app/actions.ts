@@ -53,6 +53,7 @@ import { getConfig } from "@/lib/config";
 import { addContractDocument, addPeriod, changeEngagementStatus, linkContractDocument, saveProcurementProfile, setContractDocumentStatus, updateEngagement } from "@/modules/engagements/service";
 import { actOnCheckin, createCheckin, requestCareHandover, setCareDirect, upsertRenewalDecision } from "@/modules/engagements/care";
 import { addConfidentialNote, addGoalContribution, addLeadershipDecision, changeGoalStatus, confirmLeadershipReview, createGoal, createLeadershipReview, createSupportRequest, respondToSupportRequest, saveLeadershipDraft, updateGoal } from "@/modules/leadership/service";
+import { fmtDate } from "@/lib/labels";
 
 /**
  * Alle Formulare laufen über diese Aktionen. Jede Aktion lädt den Akteur frisch,
@@ -2034,7 +2035,7 @@ export async function decideRenewalAction(fd: FormData) {
     const { decideRenewal } = await import("@/modules/engagements/care");
     const r = await decideRenewal(actor, data.engagementId ?? "", data);
     if (data.decision === "BESTAETIGEN" && r.pendingApproval) throw new PendingInfo("Geänderte Konditionen bei einem Account-Lead-Kunden: Die Verlängerung liegt jetzt zur Freigabe bei der Geschäftsführung.");
-    if (data.decision === "BESTAETIGEN") throw new PendingInfo(`Verlängerung bestätigt bis ${r.decision.proposedTo} – Periode, Einsatz- und Auftragsende gesetzt${r.mocoWritten ? ", Projektende in Moco aktualisiert" : r.mocoError ? `; Moco konnte nicht geschrieben werden (${r.mocoError.slice(0, 120)}) – Aufgabe an Sales Operations` : ""}.`);
+    if (data.decision === "BESTAETIGEN") throw new PendingInfo(`Verlängerung bestätigt bis ${fmtDate(r.decision.proposedTo)} – Periode, Einsatz- und Auftragsende gesetzt${r.mocoWritten ? ", Projektende in Moco aktualisiert" : r.mocoError ? `; Moco konnte nicht geschrieben werden (${r.mocoError.slice(0, 120)}) – Aufgabe an Sales Operations` : ""}.`);
     if (data.decision === "ABLEHNEN") throw new PendingInfo("Verlängerung abgelehnt – Rückmeldung geht an die anstoßende Person.");
     throw new PendingInfo("Entscheidung weitergegeben.");
   }, "Entschieden.");

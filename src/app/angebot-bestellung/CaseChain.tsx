@@ -37,7 +37,7 @@ export function CaseChain({ c, mocoProjectId, linkToCase }: { c: CaseView; mocoP
     <section className="card" aria-label="Stand über die Systeme">
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="font-semibold">{linkToCase ? <>Angebot und Bestellung: <Link href={`/angebot-bestellung/${c.id}`}>{c.number}</Link></> : "Wo der Vorgang steht"}</h2>
-        <span className="muted text-sm">{next ? <>Als Nächstes: <strong>{next.label}</strong> – {next.team === "ops" ? "Sales Operations" : "Backoffice"}</> : "Alle Schritte bis zur Projektanlage sind erledigt."}</span>
+        <span className="muted text-sm">{next ? <>Als Nächstes: <strong>{next.label}</strong> – {next.team === "ops" ? "Sales Operations" : "Backoffice"}</> : c.status === "ANGEBOT_VERSENDET" ? <>Als Nächstes: <strong>Bestellung des Kunden</strong> – sobald sie da ist, unten hochladen</> : "Alle Schritte bis zur Projektanlage sind erledigt."}</span>
       </div>
       <ol className="case-chain">
         {steps.map((s, i) => (
