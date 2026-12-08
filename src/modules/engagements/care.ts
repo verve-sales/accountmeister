@@ -15,6 +15,7 @@ import { captureObservation } from "@/modules/signals/service";
 import { engagementAccess, requireEngagement, requireManagedEngagement } from "./authz";
 import { addPeriod, careRoleLabel } from "./service";
 import { getMocoClient, mocoEnabled, type MocoClient } from "@/modules/moco/client";
+import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
 
 /**
  * Betreuung, Check-ins, Verlängerungsentscheidung und Sales-Rückkopplung (Etappe 29, E2).
@@ -346,7 +347,7 @@ export async function upsertRenewalDecision(actor: Actor, engagementId: string, 
       periodId = period.id;
       await tx.update(schema.engagements).set({ plannedEnd: i.proposedTo, updatedAt: new Date() }).where(eq(schema.engagements.id, engagementId));
     }
-    const values = { triggerDate: current?.triggerDate ?? todayIso(), status: i.status, proposedFrom: i.proposedFrom || null, proposedTo: i.proposedTo || null, conditionsNote: i.conditionsNote || null, availabilityNote: i.availabilityNote || null, commercialOwnerUserId: i.commercialOwnerUserId || e.bdUserId, contractFollowUp: i.contractFollowUp || null, resultPeriodId: periodId, decidedBy: ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(i.status) ? actor.userId : null, decidedAt: ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(i.status) ? new Date() : null, updatedAt: new Date() };
+    const values = { triggerDate: current?.triggerDate ?? todayIso(), status: i.status, proposedFrom: i.proposedFrom || null, proposedTo: i.proposedTo || null, conditionsNote: i.conditionsNote || null, availabilityNote: i.availabilityNote || null, commercialOwnerUserId: i.commercialOwnerUserId || e.bdUserId, contractFollowUp: i.contractFollowUp || null, resultPeriodId: periodId, decidedBy: (RENEWAL_DECIDED as readonly string[]).includes(i.status) ? actor.userId : null, decidedAt: (RENEWAL_DECIDED as readonly string[]).includes(i.status) ? new Date() : null, updatedAt: new Date() };
     let row;
     if (current) {
       if (i.version && i.version !== current.version) throw new ConflictError();

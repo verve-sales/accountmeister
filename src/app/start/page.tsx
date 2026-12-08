@@ -37,6 +37,7 @@ import { listOpenSosForActor } from "@/modules/sos/service";
 import { SosBanner } from "@/components/SosPanel";
 import { ensureOverdueNotificationsSafe, listMyWork } from "@/modules/work/service";
 import { TeamInbox } from "@/components/TeamInbox";
+import { KENNZAHL_LABEL } from "@/modules/kennzahlen/regeln";
 import { createActionAction, createOpportunityAction, saveTargetsAction } from "../actions";
 import { TaskTimeline, type TimelineTask } from "@/components/TaskTimeline";
 import { canSeeTeamTimeline, teamTimeline, type TimelineScope } from "@/modules/tasks/timeline";
@@ -57,6 +58,7 @@ import { eq } from "drizzle-orm";
 import { Vorschlaege } from "@/components/Arbeitsliste";
 import { canUseAssignments } from "@/modules/assignments/service";
 import { CreditsCard } from "@/components/CreditsCard";
+import { einsatzKennzahlen } from "@/modules/kennzahlen/einsaetze";
 
 /** e123: eigene Credits (Vergütungsmodell) – nur wenn es gebuchte Stunden gibt */
 async function MyCredits({ actor }: { actor: import("@/modules/identity/actor").Actor }) {
@@ -941,7 +943,7 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
   // e147: „laufend“ heißt gestartet – geplante Einsätze stehen daneben (wie auf dem Start der Geschäftsführung)
   const running = all.filter((e) => !["VORBEREITUNG", "GEPLANT"].includes(e.status));
   const planned = (await revenueKpis(all.filter((e) => ["VORBEREITUNG", "GEPLANT"].includes(e.status)).map((e) => e.id), new Set())).revenueMonth;
-  const rev = await revenueKpis(running.map((e) => e.id), new Set(running.filter((e) => e.daysToEnd !== null && e.daysToEnd <= 56 && !["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(e.renewalStatus ?? "")).map((e) => e.id)));
+  const rev = await revenueKpis(running.map((e) => e.id), new Set((await einsatzKennzahlen(actor)).ids.endetOhneEntscheidung));
   const eur = (n: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`;
   const { canClean, cleanupCount } = await import("@/modules/cleanup/service");
   const cleanOk = canClean(actor);
@@ -952,14 +954,14 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
       {/* e150: vier Kennzahlen, die heute eine Handlung verlangen; alles Weitere als Zeile darunter – nichts fällt weg */}
       <KpiRow>
         {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
-        <KpiTile value={k.anzustossen} label="Verlängerung anzustoßen" href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
+        <KpiTile value={k.anzustossen} label={KENNZAHL_LABEL.verlaengerungAnzustossen} href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
         <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
-        <KpiTile value={k.unterlagenOffen} label="Einsätze mit offenen Unterlagen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
+        <KpiTile value={k.unterlagenOffen} label={KENNZAHL_LABEL.unterlagenOffen} href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
       </KpiRow>
       <p className="flex flex-wrap gap-2 text-sm mt-2">
-        <Link href="/einsaetze/verlaengerungen?z=alle" className="chip"><strong>{k.ohneAnsprechpartner}</strong> laufende Einsätze ohne Verlängerungs-Ansprechpartner</Link>
-        <Link href={cleanOk ? "/bereinigung#ende" : "/einsaetze?f=ende_ueberschritten"} className="chip"><strong>{k.endeUeberschritten}</strong> Ende überschritten</Link>
-        <Link href="/einsaetze" className="chip"><strong>{k.laufend}</strong> Einsätze, laufend und geplant</Link>
+        <Link href="/einsaetze/verlaengerungen?z=alle" className="chip"><strong>{k.ohneAnsprechpartner}</strong> {KENNZAHL_LABEL.ohneVerlaengerungsAnsprechpartner}</Link>
+        <Link href={cleanOk ? "/bereinigung#ende" : "/einsaetze?f=ende_ueberschritten"} className="chip"><strong>{k.endeUeberschritten}</strong> {KENNZAHL_LABEL.endeUeberschritten}</Link>
+        <Link href="/einsaetze" className="chip"><strong>{k.laufend}</strong> {KENNZAHL_LABEL.laufendUndGeplant}</Link>
         {cleanOk && <Link href="/bereinigung" className="chip"><strong>{cleanN}</strong> in der Bereinigung</Link>}
         <Link href="/angebot-bestellung" className="chip">Angebot &amp; Bestellung</Link>
         {spOk && <Link href="/verwaltung/sharepoint" className="chip">SharePoint-Ablage</Link>}

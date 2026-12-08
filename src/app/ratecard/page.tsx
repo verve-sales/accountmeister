@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { EmptyState } from "@/components/EmptyState";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -27,7 +26,7 @@ export default async function RateCardPage({ searchParams }: { searchParams: Sea
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Ratecard</h1>
-      <p className="muted text-sm">Ratecard-Level der internen Beraterinnen und Berater. Das Level einer Person pflegt die Teamleitung für ihr Team (unter <Link href="/mein-team" className="link">Mein Team</Link>), Level von Teamleitungen die Geschäftsführung. Das eigene Level sieht und pflegt niemand selbst – ausgenommen die Geschäftsführung. Der Provisionsrechner rechnet mit dieser Tabelle (Stufe und Ratecard / Tag).</p>
+      <p className="muted text-sm">Ratecard-Level der internen Beraterinnen und Berater. Das Level einer Person pflegt die Teamleitung für ihr Team (unter „Mein Team“), Level von Teamleitungen die Geschäftsführung. Das eigene Level sieht und pflegt niemand selbst – ausgenommen die Geschäftsführung. Der Provisionsrechner rechnet mit dieser Tabelle (Stufe und Ratecard / Tag).</p>
       <Feedback params={sp} />
 
       <section className="card">

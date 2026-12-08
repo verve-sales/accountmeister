@@ -15,6 +15,8 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
+  // e153: die Spanne (Marge je Einsatz) sieht nur die Geschäftsführung
+  const showMargin = actor.roles.has("CEO");
   if (!(await canUseAssignments(actor))) notFound();
   const o = await asgOverview(actor);
   // e85: Schnellkorrektur – Geschäftsführung, Sales Operations und Principals; die Akte prüft das Recht je Einsatz
@@ -39,7 +41,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
       <section className="card" style={{ overflowX: "auto" }}>
         {rows.length === 0 ? <p className="empty">Keine Einsätze.</p> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Person · Moco</th><th>Kunde · Rolle</th><th>Laufzeit · Umfang</th><th>Stand</th><th style={{ textAlign: "right" }}>VK</th><th style={{ textAlign: "right" }}>EK · Spanne</th><th title="Bestellnummer, darunter die Angebotsnummer">Bestellung</th><th>Vertrag</th></tr></thead>
+            <thead><tr><th>Person · Moco</th><th>Kunde · Rolle</th><th>Laufzeit · Umfang</th><th>Stand</th><th style={{ textAlign: "right" }}>VK</th><th style={{ textAlign: "right" }}>{showMargin ? "EK · Spanne" : "EK"}</th><th title="Bestellnummer, darunter die Angebotsnummer">Bestellung</th><th>Vertrag</th></tr></thead>
             <tbody>
               {rows.map((e) => {
                 const margin = e.vk && e.ek && Number(e.vk) > 0 ? Math.round(((Number(e.vk) - Number(e.ek)) / Number(e.vk)) * 100) : null;
@@ -50,7 +52,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
                     <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.start ? fmtDate(e.start) : "?"} – {e.end ? fmtDate(e.end) : "offen"}{e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}{e.scope ? <div className="muted text-xs">{e.scope}</div> : null}</td>
                     <td style={{ whiteSpace: "nowrap" }}><span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 2, background: ASG_COLOR[e.state], marginRight: 5 }} />{asgStateLabel[e.state]}{e.renewalTo ? <div className="muted text-xs">bis {fmtDate(e.renewalTo)}</div> : null}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{eur(e.vk, e.rateUnit)}{mayCorrect && <div><Link href={`/einsaetze/${e.id}?korrektur=1#korrektur`} className="text-xs" title="Status, Laufzeit und Satz direkt richtigstellen">korrigieren</Link></div>}</td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}{margin !== null ? <div className="muted text-xs">Spanne {margin} %</div> : null}</td>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{e.kind === "INTERN" ? <span className="muted">–</span> : eur(e.ek, e.rateUnit)}{showMargin && margin !== null ? <div className="muted text-xs">Spanne {margin} %</div> : null}</td>
                     <td>{e.orderReference ?? <span style={{ color: "#b7791f" }}>fehlt</span>}{e.offerNumber ? <div className="muted text-xs">Angebot {e.offerNumber}</div> : null}</td>
                     <td>{e.kind === "INTERN" ? <span className="muted">entfällt</span> : e.contract ? <span style={{ color: e.contract === "UNTERSCHRIEBEN" ? "#2f7d32" : "#b7791f" }}>{contractLabel[e.contract] ?? e.contract}</span> : <span style={{ color: "#b7791f" }}>fehlt</span>}</td>
                   </tr>
@@ -60,7 +62,7 @@ export default async function KonditionenPage({ searchParams }: { searchParams: 
           </table></div>
         )}
       </section>
-      <Hint>Einkaufssätze und Spanne sehen nur Sales Operations, Backoffice und Geschäftsführung. Geändert wird am Einsatz (Klick auf den Namen).</Hint>
+      <Hint>Einkaufssätze sehen nur Sales Operations, Backoffice und Geschäftsführung; die Spanne nur die Geschäftsführung. Geändert wird am Einsatz (Klick auf den Namen).</Hint>
     </div>
   );
 }

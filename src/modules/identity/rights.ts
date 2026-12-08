@@ -60,6 +60,8 @@ export async function rightsOf(viewer: Actor, userId: string) {
 
   const decides = ceo || ["BD", "ANKER", "PRINCIPAL"].some((r) => a.roles.has(r as never) || [...a.accountRoles.values()].some((s) => s.has(r as never)));
   add("Chancen entscheiden", decides ? (ceo ? "alle" : "eigene") : "keine", decides ? (ceo ? "an allen Kunden" : "an den eigenen Kunden") : salesOps ? "vorbereiten, nicht entscheiden" : "nein", ceo ? "Geschäftsführung" : decides ? "BD, Principal oder Kontaktpate" : salesOps ? "Sales Operations bereitet vor" : "keine Rolle mit Entscheidungsrecht");
+  // e153: steht so im Code (decideRenewal) – bisher fehlte die Zeile, die Seite las sich wie „nur vorbereiten“
+  add("Verlängerung bestätigen oder ablehnen", ceo || salesOps || backoffice ? "alle" : decides ? "eigene" : "keine", ceo || salesOps || backoffice ? "ja, sobald der Kunde zugesagt hat (setzt das neue Ende, auch in Moco)" : decides ? "an den eigenen Kunden" : "nein", ceo ? "Geschäftsführung" : salesOps ? "Sales Operations setzt Verlängerungen um" : backoffice ? "Backoffice" : decides ? "BD oder Principal am Kunden" : "–");
   add("Angebote und Bestellungen hochladen", intake ? "ja" : "keine", intake ? "ja" : "nein", intake ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : backoffice ? "Backoffice" : "BD oder Principal") : "nur BD, Principal, Sales Operations, Backoffice, Geschäftsführung");
   add("Verträge und Rechnungsdaten", contractual ? "alle" : "keine", contractual ? "sehen" : "nicht sehen", contractual ? (ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : "Backoffice") : "nur Geschäftsführung, Sales Operations, Backoffice");
   const bdOf = engagements.filter((e) => e.bdUserId === userId).length;

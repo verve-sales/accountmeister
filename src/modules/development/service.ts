@@ -18,6 +18,7 @@ import { notify } from "@/modules/notifications/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { knowledgeFor } from "@/modules/asks/service";
 import { accountPicture, pictureText, type AccountPicture } from "@/modules/picture/service";
+import { regel } from "@/modules/kennzahlen/regeln";
 
 /**
  * e89: KI-Vorschläge zur Kundenentwicklung. Principal oder Geschäftsführung stoßen sie an – für einen Kunden oder für
@@ -78,8 +79,8 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
 
     // Verlängerungen: Ende in acht Wochen und noch nicht entschieden
     for (const e of myEngs) {
-      const decided = ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(e.renewalStatus ?? "");
-      if (e.daysToEnd !== null && e.daysToEnd <= 56 && !decided && e.plannedEnd) {
+      // e153: dieselbe Regel wie überall (kennzahlen/regeln)
+      if (regel.endetOhneEntscheidung(e) && e.plannedEnd && e.daysToEnd !== null) {
         const talking = ["IN_ABSTIMMUNG", "ANGEBOTEN"].includes(e.renewalStatus ?? "");
         out.push({ ...base, category: "VERLAENGERUNG", source: "Einsatzakte", subject: e.personName, setupId: e.setupId, weight: BASE.VERLAENGERUNG + Math.max(0, 56 - e.daysToEnd), dueInDays: e.daysToEnd <= 21 ? 2 : 5,
           fact: `Einsatz ${e.personName} bei ${a.name} endet am ${fmtDate(e.plannedEnd)}, Verlängerung ${talking ? "in Abstimmung, noch nicht bestätigt" : "noch nicht geklärt"}${e.contacts.renewal ? `; Ansprechpartner ${e.contacts.renewal.name}` : "; kein Verlängerungs-Ansprechpartner hinterlegt"}`,

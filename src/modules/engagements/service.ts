@@ -1,4 +1,4 @@
-import { EXPIRY_WINDOW_DAYS } from "@/lib/window";
+import { regel } from "@/modules/kennzahlen/regeln";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { engagementLabel } from "./label";
 import { z } from "zod";
@@ -797,7 +797,7 @@ async function decorate(actor: Actor, rows: EngagementRow[]): Promise<Engagement
 }
 
 /** Laufend im Sinne der Übersicht: noch nicht beendet und Ende nicht überschritten. */
-export const RUNNING_STATUSES = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"] as const;
+export { RUNNING as RUNNING_STATUSES } from "@/modules/kennzahlen/regeln";
 /** Ende (bestätigt oder geplant) liegt zurück, der Einsatz ist aber nicht abgeschlossen. */
 export function isOverdueEngagement(r: Pick<EngagementRow, "status" | "actualEnd" | "plannedEnd">, today = todayIso()): boolean {
   const end = r.actualEnd ?? r.plannedEnd;
@@ -820,19 +820,20 @@ export async function listEngagements(actor: Actor, filter: EngagementFilter = "
   let v = await decorate(actor, visible);
   const needle = q.trim().toLowerCase();
   if (needle) v = v.filter((x) => [x.personName, x.accountName, x.title, x.bdName, String(x.mocoProjectId ?? "")].some((f) => f.toLowerCase().includes(needle)));
-  const active = (x: EngagementView) => (RUNNING_STATUSES as readonly string[]).includes(x.status) && !x.overdue;
-  const noContact = (x: EngagementView) => active(x) && !x.contacts.renewal;
+  // e153: eine Quelle – die Bedeutung jeder Zählung steht in kennzahlen/regeln, nicht hier
+  const active = regel.laufendUndGeplant;
+  const noContact = regel.ohneVerlaengerungsAnsprechpartner;
   const counts = {
     laufend: v.filter(active).length,
-    ende_ueberschritten: v.filter((x) => x.overdue).length,
+    ende_ueberschritten: v.filter(regel.endeUeberschritten).length,
     ohne_ansprechpartner: v.filter(noContact).length,
     alle: v.length,
     aktiv: v.filter((x) => x.status === "AKTIV" && !x.overdue).length,
-    vertrag_offen: v.filter((x) => active(x) && x.procurement.complete !== true && !x.procurementException).length,
-    enden_8w: v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= EXPIRY_WINDOW_DAYS).length,
-    enden_30: v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 30).length,
-    enden_60: v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 60).length,
-    enden_90: v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 90).length,
+    vertrag_offen: v.filter(regel.unterlagenOffen).length,
+    enden_8w: v.filter((x) => regel.endetImFenster(x)).length,
+    enden_30: v.filter((x) => regel.endetImFenster(x, 30)).length,
+    enden_60: v.filter((x) => regel.endetImFenster(x, 60)).length,
+    enden_90: v.filter((x) => regel.endetImFenster(x, 90)).length,
     checkin_ueberfaellig: v.filter((x) => x.checkinOverdue).length,
     betreuung: v.filter((x) => mine.has(x.id)).length,
     abgeschlossen: v.filter((x) => ["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(x.status)).length,
@@ -842,11 +843,11 @@ export async function listEngagements(actor: Actor, filter: EngagementFilter = "
     : filter === "ende_ueberschritten" ? v.filter((x) => x.overdue)
     : filter === "ohne_ansprechpartner" ? v.filter(noContact)
     : filter === "aktiv" ? v.filter((x) => x.status === "AKTIV" && !x.overdue)
-    : filter === "vertrag_offen" ? v.filter((x) => active(x) && x.procurement.complete !== true && !x.procurementException)
-    : filter === "enden_8w" ? v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= EXPIRY_WINDOW_DAYS)
-    : filter === "enden_30" ? v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 30)
-    : filter === "enden_60" ? v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 60)
-    : filter === "enden_90" ? v.filter((x) => active(x) && x.daysToEnd !== null && x.daysToEnd <= 90)
+    : filter === "vertrag_offen" ? v.filter(regel.unterlagenOffen)
+    : filter === "enden_8w" ? v.filter((x) => regel.endetImFenster(x))
+    : filter === "enden_30" ? v.filter((x) => regel.endetImFenster(x, 30))
+    : filter === "enden_60" ? v.filter((x) => regel.endetImFenster(x, 60))
+    : filter === "enden_90" ? v.filter((x) => regel.endetImFenster(x, 90))
     : filter === "checkin_ueberfaellig" ? v.filter((x) => x.checkinOverdue)
     : filter === "betreuung" ? v.filter((x) => mine.has(x.id))
     : filter === "abgeschlossen" ? v.filter((x) => ["ABGESCHLOSSEN", "ABGEBROCHEN"].includes(x.status))

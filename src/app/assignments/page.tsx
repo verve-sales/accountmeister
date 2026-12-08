@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KENNZAHL_LABEL } from "@/modules/kennzahlen/regeln";
 import { EinsatzViews } from "@/components/EinsatzViews";
 import { Pills, Segmented } from "@/components/ViewSwitch";
 import { KpiRow, KpiTile } from "@/components/Kpi";
@@ -45,10 +46,10 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
   const tiles: { v: number; l: string; href: string; warn?: boolean }[] = [
     { v: k.freelancer, l: "Freelancer im Einsatz", href: "/assignments?wer=freelancer#zeitleiste" },
     { v: k.intern, l: "Interne im Einsatz", href: "/assignments?wer=intern#zeitleiste" },
-    { v: k.ending, l: "enden in 8 Wochen, offen", href: "#aufgaben", warn: k.ending > 0 },
-    { v: k.renewals, l: "Verlängerungen in Arbeit", href: "#aufgaben" },
-    { v: k.ordersOpen, l: "Bestellnummer fehlt", href: "#aufgaben", warn: k.ordersOpen > 0 },
-    { v: k.contractsOpen, l: "Freelancer-Vertrag offen", href: "#aufgaben", warn: k.contractsOpen > 0 },
+    { v: k.ending, l: KENNZAHL_LABEL.endetOhneEntscheidung, href: "#aufgaben", warn: k.ending > 0 },
+    { v: k.renewals, l: KENNZAHL_LABEL.verlaengerungZuEntscheiden, href: "#aufgaben" },
+    { v: k.ordersOpen, l: KENNZAHL_LABEL.bestellnummerFehlt, href: "#aufgaben", warn: k.ordersOpen > 0 },
+    { v: k.contractsOpen, l: KENNZAHL_LABEL.freelancerVertragOffen, href: "#aufgaben", warn: k.contractsOpen > 0 },
     { v: k.handovers, l: "von Hand in Moco nachzuziehen", href: "/gleichlauf", warn: k.handovers > 0 },
     { v: k.checkinsOverdue, l: "Freelancer-Check-ins überfällig", href: "/assignments/checkins", warn: k.checkinsOverdue > 0 },
   ];

@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { MocoTabs } from "@/components/MocoTabs";
+import { canRunMocoImport } from "@/modules/moco/import";
+
 import { notFound, redirect } from "next/navigation";
 import { Feedback } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
@@ -32,6 +35,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
         <span className="muted text-sm">Wo Accountmeister und Moco gerade nicht übereinstimmen – und seit wann.</span>
         <form action={driftCheckNowAction} className="ml-auto"><PendingButton className="btn btn-secondary btn-small" busy="Prüfe …">Jetzt prüfen</PendingButton></form>
       </div>
+      <MocoTabs active="gleichlauf" counts={{ gleichlauf: rows.length }} showImport={mocoOn && canRunMocoImport(actor)} />
       <Feedback params={sp} />
       <p className="page-lead">Beide Systeme müssen denselben Stand haben. Jede Zeile ist eine Abweichung; behoben wird sie dort, wohin „öffnen“ führt, und verschwindet dann von selbst. Bleibt sie liegen, geht nach {OPS_AFTER_WORKDAYS} Arbeitstagen ein Alarm an Sales Operations und nach {CEO_AFTER_WORKDAYS} an die Geschäftsführung.</p>
 

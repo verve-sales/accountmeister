@@ -4,6 +4,7 @@ import { ForbiddenError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { recordAudit } from "@/modules/audit/audit";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { RENEWAL_DECIDED, STARTED as STARTED_RO } from "@/modules/kennzahlen/regeln";
 
 /**
  * e151 Auswertung der Geschäftsführung: Umsatz und Marge je Kunde, auslaufender Umsatz je Monat, Auslastung der Internen.
@@ -13,8 +14,7 @@ import { plusDaysIso, todayIso } from "@/modules/work/calendar";
  */
 
 const DAYS = 20;
-const STARTED = ["AKTIV", "PAUSIERT", "ENDET"];
-const DECIDED = ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"];
+const STARTED: readonly string[] = STARTED_RO;
 
 export type CustomerLine = { accountId: string; accountName: string; engagements: number; freelancers: number; internals: number; revenue: number; freelancerRevenue: number; cost: number; margin: number | null; marginShare: number | null; withoutEk: number };
 export type ExpiryMonth = { month: string; undecided: number; decided: number; count: number };
@@ -77,7 +77,7 @@ export async function gfReport(actor: Actor) {
     const r = rate(e.id);
     if (!m || !r || (e.plannedEnd ?? "") < today) continue;
     m.count++;
-    if (DECIDED.includes(lastRenewal(e.id) ?? "")) m.decided += r.vk; else m.undecided += r.vk;
+    if ((RENEWAL_DECIDED as readonly string[]).includes(lastRenewal(e.id) ?? "")) m.decided += r.vk; else m.undecided += r.vk;
   }
 
   // Auslastung der Internen: wer läuft, wer hatte in den letzten zwölf Monaten einen Einsatz und läuft nicht mehr

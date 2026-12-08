@@ -15,6 +15,7 @@ import { listLeadCandidates, type LeadOverview } from "@/modules/moco/leads";
 import { opportunityStatusLabel } from "@/lib/labels";
 import { Status } from "@/components/Status";
 import { HintButtons } from "@/components/MocoHints";
+import { MocoTabs } from "@/components/MocoTabs";
 
 const STATUS_LABEL: Record<string, string> = { ENTWURF: "Vorschau (offen)", UEBERNOMMEN: "übernommen", VERWORFEN: "verworfen" };
 
@@ -25,6 +26,8 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
   const importer = canRunMocoImport(actor);
   const [status, hints, imports, ignores] = await Promise.all([mocoStatus(actor), listHints(actor, { status: "OFFEN" }), importer ? listImports(actor) : Promise.resolve([]), importer ? listMocoIgnores(actor) : Promise.resolve([])]);
   if (!importer && hints.length === 0) notFound();
+  // e153: wer die Liste „Nicht im Gleichlauf“ sieht, entscheidet die Hinweise dort – hier stehen Import und Verbindung
+  const drift = await (await import("@/modules/gleichlauf/service")).canSeeDrift(actor);
   const repair = importer && status.enabled ? await findMisclassifiedFreelancers(actor).catch(() => []) : [];
   const dupes = importer ? await findDuplicateEngagements(actor).catch(() => []) : [];
   const rateCheck = importer ? await (await import("@/modules/moco/sync")).lastRateCheck(actor.workspaceId).catch(() => null) : null;
@@ -43,6 +46,7 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
         <h1 className="text-2xl font-semibold">Moco</h1>
         <span className="muted text-sm">Moco führt Stammdaten, Projekte, Zuweisungen und Zeiten; der Accountmeister führt Vertrieb, Besetzung und Betreuung. Abgleich nur in Richtung Moco → Accountmeister, nie stillschweigend.</span>
       </div>
+      {drift && <MocoTabs active="import" showImport />}
       <Feedback params={sp} />
 
       {importer && (
@@ -188,7 +192,8 @@ export default async function MocoPage({ searchParams }: { searchParams: SearchP
             <button className="btn btn-small" type="submit">Alle zum geplanten Ende beenden</button>
           </form>
         )}
-        {hints.length === 0 ? (<p className="empty">Keine Abweichungen. Hinweise entstehen, wenn Moco ein Projektende ändert, ein Projekt beendet, eine Zuweisung inaktiv setzt oder etwas Neues anlegt.</p>
+        {drift && hints.length > 0 ? (<p className="text-sm">Die {hints.length} {hints.length === 1 ? "Hinweis steht" : "Hinweise stehen"} mit Alter und Zuständigkeit an einer Stelle: <Link href="/gleichlauf" className="btn btn-small">Nicht im Gleichlauf öffnen</Link></p>
+        ) : hints.length === 0 ? (<p className="empty">Keine Abweichungen. Hinweise entstehen, wenn Moco ein Projektende ändert, ein Projekt beendet, eine Zuweisung inaktiv setzt oder etwas Neues anlegt.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {hints.map((h) => (

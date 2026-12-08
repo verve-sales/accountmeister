@@ -161,6 +161,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
   });
 
   // Aufgaben: was Sales Operations und Backoffice jetzt tun müssen – nach Fälligkeit
+  const kz = await (await import("@/modules/kennzahlen/einsaetze")).einsatzKennzahlen(actor);
   const tasks: AsgTask[] = [];
   const live = engagements.filter((e) => e.state !== "BEENDET");
   // e105 (Etappe B): Folge, Ende und Bestellnummer kommen aus der einen Ableitung des Strangs
@@ -198,10 +199,11 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     kpis: {
       freelancer: new Set(flLive.filter((e) => ["AKTIV", "PAUSIERT", "ENDET"].includes(e.status)).map((e) => e.personId)).size,
       intern: new Set(live.filter((e) => e.kind === "INTERN" && ["AKTIV", "PAUSIERT", "ENDET"].includes(e.status)).map((e) => e.personId)).size,
-      ending: live.filter((e) => ["ENDET_BALD", "DRINGEND", "UEBERSCHRITTEN"].includes(e.state)).length,
-      renewals: live.filter((e) => e.state === "VERLAENGERUNG").length,
-      contractsOpen: tasks.filter((t) => t.kind === "VERTRAG").length,
-      ordersOpen: tasks.filter((t) => t.kind === "BESTELLUNG").length,
+      // e153: eine Quelle – dieselben Zahlen wie Start, Einsatzliste und Verlängerungen
+      ending: kz.n.endetOhneEntscheidung,
+      renewals: kz.n.verlaengerungZuEntscheiden,
+      contractsOpen: kz.n.freelancerVertragOffen,
+      ordersOpen: kz.n.bestellnummerFehlt,
       handovers: handovers.length,
       checkinsOverdue: tasks.filter((t) => t.kind === "CHECKIN").length,
     },

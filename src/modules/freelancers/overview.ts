@@ -63,7 +63,7 @@ export async function freelancerContractStatus(engagementIds: string[]): Promise
   return out;
 }
 
-export async function freelancerOverview(actor: Actor): Promise<{ rows: FreelancerRow[]; contractual: boolean; kpis: { total: number; inEngagement: number; contractOpen: number; incomplete: number; freeSoon: number } }> {
+export async function freelancerOverview(actor: Actor): Promise<{ rows: FreelancerRow[]; contractual: boolean; kpis: { total: number; inEngagement: number; contractOpen: number; contractOpenEngagements: number; incomplete: number; freeSoon: number } }> {
   if (!canBrowseFreelancerPool(actor)) throw new ForbiddenError("Den Freelancer-Bereich sehen Sales Operations, Principals und CEO.");
   const contractual = await canSeeContractual(actor);
   const today = todayIso();
@@ -99,6 +99,7 @@ export async function freelancerOverview(actor: Actor): Promise<{ rows: Freelanc
       availabilityNote: f.availabilityNote, availabilityAsOf: f.availabilityAsOf,
     };
   });
+  const kz = await (await import("@/modules/kennzahlen/einsaetze")).einsatzKennzahlen(actor);
   const in8w = plusDaysIso(today, 56);
   return {
     rows,
@@ -106,7 +107,9 @@ export async function freelancerOverview(actor: Actor): Promise<{ rows: Freelanc
     kpis: {
       total: rows.length,
       inEngagement: rows.filter((r) => r.engagement).length,
-      contractOpen: contractual ? rows.filter((r) => r.engagement && r.contract !== "UNTERSCHRIEBEN").length : 0,
+      // e153: aus der einen Kennzahlen-Quelle (Personen; die Einsätze dazu nennt die Seite daneben)
+      contractOpen: contractual ? kz.freelancerVertragOffenPersonen : 0,
+      contractOpenEngagements: contractual ? kz.n.freelancerVertragOffen : 0,
       incomplete: rows.filter((r) => r.checklist.some((c) => !c.ok)).length,
       freeSoon: rows.filter((r) => r.engagement && r.freeFrom && r.freeFrom <= in8w).length,
     },

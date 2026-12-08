@@ -74,3 +74,15 @@ Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
 - **Auswertung (e151):** Steuerung › Auswertung – Umsatz und Marge je Kunde, auslaufender Umsatz je Monat, Auslastung der Internen. Nur für die Geschäftsführung; alle anderen bekommen „nicht gefunden“, jeder Aufruf wird protokolliert. Marge = Verkauf − Einkauf je Monat (Tagessatz × 20), nur Freelancer-Einsätze mit Einkaufssatz.
 - **Prüfen und bestätigen (e151):** bei einer Sammelbestellung erst die Weiche (Sammelbestellung oder ein einzelner Vorgang), dann nur ein Formular; rechts der gelesene Text des Dokuments mit markierten Fundstellen.
 - **Einsatzseite (e152):** direkt unter dem Kopf steht eine Leiste „Als Nächstes“ – die Entscheidung zur Verlängerung, dann die offenen Punkte (überfällige zuerst), sonst der nächste Schritt aus der Kette. Die Kette „Angebot und Bestellung“ und der Strang stehen im Reiter Überblick.
+
+## Kennzahlen aus einer Quelle (e153)
+
+Maßgeblich ist `src/modules/kennzahlen/regeln.ts`. Die Bezeichnungen dort sind die einzigen in der Oberfläche:
+Einsätze, laufend und geplant · Einsätze, gestartet · Ende überschritten · enden in 8 Wochen · enden in 8 Wochen ohne
+Entscheidung · Verlängerung anzustoßen · Verlängerung zu entscheiden · Verlängerungen offen (= anzustoßen + zu
+entscheiden) · Einsätze ohne Verlängerungs-Ansprechpartner · Einsätze mit offenen Unterlagen · Einsätze ohne
+Bestellnummer · Einsätze ohne unterschriebenen Freelancer-Vertrag.
+
+- **Abgleich mit Moco:** ein Menüpunkt mit drei Reitern – Nicht im Gleichlauf, In Moco nachzuziehen, Import und Verbindung.
+- **Spanne/Marge:** nur für die Geschäftsführung (Auswertung und Spalte „Spanne“ in den Konditionen).
+- **Verlängerung bestätigen:** BD, Principal, Geschäftsführung, Sales Operations und Backoffice (steht jetzt auch auf der Rechteseite).

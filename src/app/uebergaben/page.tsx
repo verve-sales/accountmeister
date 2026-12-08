@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { getConfig } from "@/lib/config";
+import { MocoTabs } from "@/components/MocoTabs";
+import { canRunMocoImport } from "@/modules/moco/import";
+
 import { EmptyState } from "@/components/EmptyState";
 import { Segmented } from "@/components/ViewSwitch";
 import { notFound, redirect } from "next/navigation";
@@ -28,6 +32,7 @@ export default async function UebergabenPage({ searchParams }: { searchParams: P
         <h1 className="text-2xl font-semibold">In Moco nachzuziehen <span className="muted text-base font-normal">– Sales Operations</span></h1>
         <span className="muted text-sm">Beauftragt, verlängert, beendet: was in Moco zu tun ist. Quittiert wird mit dem Moco-Projekt.</span>
       </div>
+      <MocoTabs active="nachziehen" showImport={getConfig().MOCO_MODE !== "off" && canRunMocoImport(actor)} />
       <Feedback params={sp} />
       <Segmented label="Ansicht" items={[{ href: "/uebergaben", label: "offen", active: filter === "offen" }, { href: "/uebergaben?f=alle", label: "alle", active: filter === "alle" }]} />
       <section className="card">

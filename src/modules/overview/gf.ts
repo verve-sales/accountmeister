@@ -9,6 +9,7 @@ import { renewalStatusLabel } from "@/modules/engagements/care";
 import { buildRound } from "@/modules/rounds/service";
 import { computeHealthFor } from "@/modules/health/service";
 import { todayIso } from "@/modules/work/calendar";
+import { regel } from "@/modules/kennzahlen/regeln";
 
 /**
  * GF-Start (e48): eine Seite, die die Montagsfragen der Geschäftsführung beantwortet – nichts eingeklappt.
@@ -62,9 +63,9 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
 
   // 1) Laufen aus in 8 Wochen – aus den Einsätzen (Name immer vorhanden), überschrittene zuerst
   const expiring: GfExpiring[] = engs.items
-    .filter((e) => e.daysToEnd !== null && e.daysToEnd <= EXPIRY_WINDOW_DAYS)
+    .filter((e) => regel.endetImFenster(e))
     .map((e) => {
-      const decided = e.renewalStatus === "BESTAETIGT" || e.renewalStatus === "ABGELEHNT" || e.renewalStatus === "ERLEDIGT";
+      const decided = regel.verlaengerungEntschieden(e);
       return {
         engagementId: e.id,
         person: e.personName,

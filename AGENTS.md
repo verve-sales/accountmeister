@@ -9,3 +9,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 Vor jeder Auslieferung: die drei Zusatzdurchläufe aus docs/arbeitsweise.md (Architektur, eine Wahrheit, Blindprüfung).
+
+Eine Quelle je Kennzahl: Zählungen zu Einsätzen stehen nur in src/modules/kennzahlen (Regeln, Bezeichnungen, Zahlen). Keine Seite rechnet selbst; tests/kennzahlen.test.ts prüft das.

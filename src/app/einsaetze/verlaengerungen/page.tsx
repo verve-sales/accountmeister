@@ -13,12 +13,13 @@ import { Segmented } from "@/components/ViewSwitch";
 import { EmptyState } from "@/components/EmptyState";
 import { fmtDate } from "@/lib/labels";
 import { engagementContactsAction } from "@/app/actions";
+import { einsatzKennzahlen } from "@/modules/kennzahlen/einsaetze";
+import { KENNZAHL_LABEL, regel } from "@/modules/kennzahlen/regeln";
 
 export const metadata = { title: "Verlängerungen" };
 
 const WINDOWS = [{ key: "8w", label: "Ende in 8 Wochen", days: 56 }, { key: "16w", label: "in 16 Wochen", days: 112 }, { key: "alle", label: "alle laufenden", days: 100000 }] as const;
 const CHANNEL: Record<string, string> = { DIREKT: "direkt", VERMITTLER: "über Vermittler", RAHMENVERTRAG: "Rahmenvertrag" };
-const DECIDED = ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"];
 
 /** Dringlichkeit in Stufen nach Restlaufzeit – nur solange die Verlängerung nicht entschieden ist. */
 function stage(days: number | null, decided: boolean): { tone?: string; label: string } {
@@ -50,10 +51,11 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
   const acc = new Map(accounts.map((a) => [a.id, a]));
   const back = `/einsaetze/verlaengerungen?z=${win.key}`;
   const today = new Date().toISOString().slice(0, 10);
-  const open = rows.filter((e) => !DECIDED.includes(e.renewalStatus ?? ""));
-  const noContact = open.filter((e) => !e.contacts.renewal).length;
+  const kz = await einsatzKennzahlen(actor);
+  const open = rows.filter((e) => !regel.verlaengerungEntschieden(e));
+  const noContact = open.filter((e) => regel.ohneVerlaengerungsAnsprechpartner(e)).length;
   const noWay = open.filter((e) => !acc.get(e.accountId)?.procurementChannel).length;
-  const urgent = open.filter((e) => (e.daysToEnd ?? 999) <= 28).length;
+  const urgent = rows.filter((e) => regel.endetOhneEntscheidung(e, 28)).length;
   return (
     <div className="space-y-6">
       <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><span>Verlängerungen</span></nav>
@@ -63,11 +65,11 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
       </div>
       <Feedback params={sp} />
       <div className="kpi-row">
-        <a href="#anstossen" className={`kpi${toStart.length ? " kpi-warn" : ""}`}><div className="kpi-value">{toStart.length}</div><div className="kpi-label">Verlängerung anzustoßen{toDecide.length ? ` · ${toDecide.length} zu entscheiden` : ""}</div></a>
+        <a href="#anstossen" className={`kpi${toStart.length ? " kpi-warn" : ""}`}><div className="kpi-value">{kz.n.verlaengerungAnzustossen}</div><div className="kpi-label">{KENNZAHL_LABEL.verlaengerungAnzustossen}{kz.n.verlaengerungZuEntscheiden ? ` · ${kz.n.verlaengerungZuEntscheiden} zu entscheiden` : ""}</div></a>
         <div className={`kpi${urgent ? " kpi-warn" : ""}`}><div className="kpi-value">{urgent}</div><div className="kpi-label">ohne Entscheidung, Ende in 4 Wochen</div></div>
-        <div className="kpi"><div className="kpi-value">{open.length}</div><div className="kpi-label">ohne Entscheidung im gewählten Zeitraum</div></div>
-        <div className={`kpi${noContact ? " kpi-warn" : ""}`}><div className="kpi-value">{noContact}</div><div className="kpi-label">davon ohne Ansprechpartner beim Kunden</div></div>
-        <div className={`kpi${noWay ? " kpi-warn" : ""}`}><div className="kpi-value">{noWay}</div><div className="kpi-label">davon ohne Beschaffungsweg am Kunden</div></div>
+        <div className="kpi"><div className="kpi-value">{open.length}</div><div className="kpi-label">{win.key === "8w" ? KENNZAHL_LABEL.endetOhneEntscheidung : "ohne Entscheidung im gewählten Zeitraum"}</div></div>
+        <div className="kpi"><div className="kpi-value">{noContact}</div><div className="kpi-label">davon ohne Ansprechpartner beim Kunden</div></div>
+        <div className="kpi"><div className="kpi-value">{noWay}</div><div className="kpi-label">davon ohne Beschaffungsweg am Kunden</div></div>
       </div>
       {(toStart.length > 0 || toDecide.length > 0) && (
         <section className="card space-y-2" id="anstossen">
@@ -82,19 +84,21 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
             <thead><tr><th>Person · Kunde</th><th>Ende</th><th>Phase</th><th>Mit wem beim Kunden</th><th>Wer spricht an</th><th>Beschaffungsweg</th><th>Frist · nächster Termin</th><th>Unterlagen</th></tr></thead>
             <tbody>
               {rows.map((e) => {
-                const decided = DECIDED.includes(e.renewalStatus ?? "");
+                const decided = regel.verlaengerungEntschieden(e);
                 const st = stage(e.daysToEnd, decided);
                 const a = acc.get(e.accountId);
                 const mine = persons.filter((p) => p.accountId === e.accountId).sort((x, y) => x.displayName.localeCompare(y.displayName, "de"));
                 const editable = !isReadOnlyFor(actor, e.accountId);
                 const next = e.pingDate ?? e.triggerDate;
+                // e153: Farbe nur, wo es drängt – Ende in 4 Wochen ohne Entscheidung
+                const due = regel.endetOhneEntscheidung(e, 28);
                 return (
                   <tr key={e.id}>
                     <td><Link href={`/einsaetze/${e.id}#verlaengerung`} className="font-medium">{e.personName}</Link><div className="muted text-xs"><Link href={`/kunden/${e.accountId}`}>{e.accountName}</Link> · {e.title}</div><div className="muted text-xs">BD: {e.bdName}</div></td>
                     <td style={{ whiteSpace: "nowrap" }}>{e.endDate ? fmtDate(e.endDate) : "–"}<div><span className="status" data-tone={st.tone}>{st.label}</span></div></td>
                     <td>{e.renewalStatus ? renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus : <span className="muted">noch nicht begonnen</span>}{e.renewalTo ? <div className="muted text-xs">neues Ende {fmtDate(e.renewalTo)}</div> : null}</td>
                     <td>
-                      <div>{e.contacts.renewal ? <>{e.contacts.renewal.name}<span className="muted text-xs"> · fachlich</span>{e.contacts.renewal.email ? <div className="text-xs"><a href={`mailto:${e.contacts.renewal.email}`}>{e.contacts.renewal.email}</a></div> : null}</> : <span style={{ color: "#8a5a00" }}>fachlich: fehlt</span>}</div>
+                      <div>{e.contacts.renewal ? <>{e.contacts.renewal.name}<span className="muted text-xs"> · fachlich</span>{e.contacts.renewal.email ? <div className="text-xs"><a href={`mailto:${e.contacts.renewal.email}`}>{e.contacts.renewal.email}</a></div> : null}</> : <span style={due ? { color: "#8a5a00", fontWeight: 600 } : { color: "var(--muted)" }}>fachlich: fehlt</span>}</div>
                       <div>{e.contacts.order ? <>{e.contacts.order.name}<span className="muted text-xs"> · Bestellung</span></> : <span className="muted text-xs">Bestellung: offen</span>}</div>
                       {e.contacts.source === "SETUP" && <div className="muted text-xs">Vorgabe des Projekts</div>}
                       {editable && (
@@ -120,7 +124,7 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
                       )}
                     </td>
                     <td>{e.contacts.approach ? approachLabel[e.contacts.approach] : <span className="muted">offen</span>}</td>
-                    <td>{a?.procurementChannel ? <>{CHANNEL[a.procurementChannel] ?? a.procurementChannel}{a.intermediaryName ? <div className="muted text-xs">{a.intermediaryName}</div> : null}</> : <Link href={`/kunden/${e.accountId}`} style={{ color: "#8a5a00" }}>am Kunden hinterlegen</Link>}{a?.procurementNote ? <div className="muted text-xs" style={{ maxWidth: "14rem" }}>{a.procurementNote}</div> : null}</td>
+                    <td>{a?.procurementChannel ? <>{CHANNEL[a.procurementChannel] ?? a.procurementChannel}{a.intermediaryName ? <div className="muted text-xs">{a.intermediaryName}</div> : null}</> : <Link href={`/kunden/${e.accountId}`} style={due ? { color: "#8a5a00" } : undefined}>am Kunden hinterlegen</Link>}{a?.procurementNote ? <div className="muted text-xs" style={{ maxWidth: "14rem" }}>{a.procurementNote}</div> : null}</td>
                     <td style={{ whiteSpace: "nowrap" }}>{e.renewalDeadline ? <>Entscheidung bis {fmtDate(e.renewalDeadline)}</> : <span className="muted">keine Frist hinterlegt</span>}<div className="muted text-xs">{next ? (next < today && !decided && (!e.renewalStatus || ["ZU_KLAEREN", "MOEGLICH"].includes(e.renewalStatus)) ? <span style={{ color: "var(--danger)" }}>Anstoß war fällig am {fmtDate(next)}</span> : `nächster Termin ${fmtDate(next)}`) : e.nextCheckin ? `Check-in ${fmtDate(e.nextCheckin)}` : "kein Termin"}</div></td>
                     <td className="text-xs">{e.procurement.complete === true ? "vollständig" : e.procurementException ? "Ausnahme" : e.procurement.complete === false ? <Link href={`/einsaetze/${e.id}#vertraege`}>{e.procurement.required.filter((r) => r.ok).length}/{e.procurement.required.length} – ergänzen</Link> : <span className="muted">–</span>}</td>
                   </tr>

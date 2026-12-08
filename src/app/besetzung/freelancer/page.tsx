@@ -46,7 +46,7 @@ export default async function FreelancerPage({ searchParams }: { searchParams: P
       <div className="kpi-row">
         <Link href="/besetzung/freelancer?f=einsatz" className="kpi"><div className="kpi-value">{k.inEngagement}</div><div className="kpi-label">im Einsatz · {k.total} im Pool</div></Link>
         <div className="kpi"><div className="kpi-value">{k.freeSoon}</div><div className="kpi-label">werden in 8 Wochen frei</div></div>
-        {o.contractual && <Link href="/besetzung/freelancer?f=vertrag" className={`kpi${k.contractOpen ? " kpi-warn" : ""}`}><div className="kpi-value">{k.contractOpen}</div><div className="kpi-label">Personen im Einsatz ohne unterschriebenen Vertrag</div></Link>}
+        {o.contractual && <Link href="/besetzung/freelancer?f=vertrag" className={`kpi${k.contractOpen ? " kpi-warn" : ""}`}><div className="kpi-value">{k.contractOpen}</div><div className="kpi-label">Personen ohne unterschriebenen Freelancer-Vertrag{k.contractOpenEngagements !== k.contractOpen ? ` · ${k.contractOpenEngagements} Einsätze` : ""}</div></Link>}
         <Link href="/besetzung/freelancer?f=luecken" className={`kpi${k.incomplete ? " kpi-warn" : ""}`}><div className="kpi-value">{k.incomplete}</div><div className="kpi-label">mit fehlenden Angaben für Vertrag und Abrechnung</div></Link>
       </div>
       <Segmented label="Filter" items={filters.map((x) => ({ href: `/besetzung/freelancer?f=${x.key}`, label: x.label, active: x.key === filter }))} />

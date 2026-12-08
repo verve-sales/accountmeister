@@ -785,7 +785,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
               <div><label className="label">Verfügbarkeit Freelancer</label><input name="availabilityNote" className="input" defaultValue={openRenewal?.availabilityNote ?? ""} /></div>
               <div><label className="label">Vertragsfolge</label><input name="contractFollowUp" className="input" defaultValue={openRenewal?.contractFollowUp ?? ""} placeholder="z. B. Nachtrag, neue Bestellung" /></div>
               <div><label className="label">Kommerziell zuständig</label><select name="commercialOwnerUserId" className="input" defaultValue={openRenewal?.commercialOwnerUserId ?? e.bdUserId}>{d.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-              <div className="sm:col-span-3"><button className="btn btn-small" type="submit">Speichern</button> <span className="muted text-xs">Bestätigen und ablehnen liegt beim BD-Kontext; die Betreuung bereitet vor.</span></div>
+              <div className="sm:col-span-3"><button className="btn btn-small" type="submit">Speichern</button> <span className="muted text-xs">Bestätigen und ablehnen können BD, Principal, Geschäftsführung, Sales Operations und Backoffice; die Betreuung bereitet vor.</span></div>
             </form>
           </details>
         )}

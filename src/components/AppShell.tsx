@@ -18,9 +18,9 @@ const AREA_PREFIX: Record<string, string[]> = {
   Heute: ["/aufgaben", "/suche", "/eingang", "/team", "/benachrichtigungen", "/timesheets"],
   Kunden: ["/kunden", "/setups", "/health", "/quellen", "/interviews", "/meine-bds", "/kundenrunde", "/entwicklung", "/artefakte", "/weeklys"],
   Pipeline: ["/chancen", "/besetzung", "/vorgehen"],
-  Einsätze: ["/einsaetze", "/assignments", "/angebot-bestellung", "/gleichlauf", "/uebergaben", "/vertragsbuero", "/sales-ops", "/abrechnung"],
+  Einsätze: ["/einsaetze", "/assignments", "/angebot-bestellung", "/gleichlauf", "/uebergaben", "/moco", "/vertragsbuero", "/sales-ops", "/abrechnung"],
   Steuerung: ["/fragen", "/meine-principals", "/kundenverantwortliche", "/ziele", "/fuehrung", "/ceo", "/mein-team", "/ratecard", "/provision"],
-  Einrichtung: ["/verwaltung", "/rechte", "/moco", "/bereinigung", "/straenge"],
+  Einrichtung: ["/verwaltung", "/rechte", "/bereinigung", "/straenge"],
 };
 
 /** e73: Detailseiten markieren den Menüpunkt, unter dem sie fachlich liegen (Seitenleiste und Brotkrume). */
@@ -34,6 +34,7 @@ const ITEM_PREFIX: [string, string][] = [
   ["/aufgaben", "/meine-arbeit"],
   ["/meine-bds", "/kunden"],
   ["/uebergaben", "/gleichlauf"],
+  ["/moco", "/gleichlauf"],
   ["/team", "/meine-arbeit"],
   ["/meine-principals", "/kundenverantwortliche"],
   ["/vertragsbuero", "/sales-ops"],

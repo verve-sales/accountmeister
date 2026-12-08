@@ -53,3 +53,12 @@ Freelancer 3, Verlängerungen 5, Sonstiges 5). Umgesetzt: Liste „Zu übernehme
 auch über die Rolle, Team-Eingang zählt an der Glocke, Gleichlauf zeigt Entscheiden nur, wo die Rolle es darf,
 „anzustoßen“ überall aus den Verlängerungskarten. Offen, als Entwurf vorzulegen: Vorgangsformular (vorbelegen, gliedern),
 Kette über die Systeme auf der Vorgangsseite, Verlängerungstafel, eine Einsatzliste mit Sichten, Freelancer-Bereich.
+
+## Eine Quelle je Kennzahl (e153) – Grundregel der Architektur
+
+Jede Einsatz-Kennzahl ist genau einmal definiert: `src/modules/kennzahlen/regeln.ts` (Bedeutung und Bezeichnung) und
+`src/modules/kennzahlen/einsaetze.ts` (Zahlen und Einsatz-IDs je Person). Seiten und Module rechnen nicht selbst – sie
+rufen `einsatzKennzahlen(actor)` oder die Regeln auf und nehmen die Bezeichnung aus `KENNZAHL_LABEL`.
+`tests/kennzahlen.test.ts` vergleicht Start/Sales-Ops-Sicht, Einsatzliste, Zeitleiste, Verlängerungen und Freelancer
+mit dieser Quelle und sucht im Code nach nachgebauten Regeln. Eine neue Zählung entsteht zuerst dort, dann in der Seite.
+Vorher (bis e152) hatte jede Seite ihre eigene Rechnung; Beschriftungen anzugleichen hat das nicht behoben.

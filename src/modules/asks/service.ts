@@ -8,6 +8,7 @@ import { loadRenewalContacts } from "@/modules/engagements/contacts";
 import { chanceFacts } from "@/modules/opportunities/facts";
 import { recentlyDocumented } from "@/modules/picture/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
 
 /**
  * e90: Wochenfragen. Einmal je Woche fragt die Anwendung jede Person höchstens drei Dinge, die im Lagebild ihrer Kunden
@@ -65,7 +66,7 @@ export async function candidates(workspaceId: string, today = todayIso()): Promi
   const un = new Map(internals.map((u) => [u.id, u.displayName]));
   const person = (e: (typeof engs)[number]) => (e.freelancerId ? fn.get(e.freelancerId) : e.internalUserId ? un.get(e.internalUserId) : null) ?? e.title;
   const careOf = new Map(cares.map((c) => [c.engagementId, c.userId]));
-  const decided = new Set(decisions.filter((d) => ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(d.status)).map((d) => d.engagementId));
+  const decided = new Set(decisions.filter((d) => (RENEWAL_DECIDED as readonly string[]).includes(d.status)).map((d) => d.engagementId));
   const lastHeld = new Map<string, number>();
   for (const c of held) { const t = (c.heldAt ?? c.updatedAt).getTime(); if (t > (lastHeld.get(c.engagementId) ?? 0)) lastHeld.set(c.engagementId, t); }
   // e91: nicht fragen, was kürzlich schon dokumentiert wurde (Beobachtung, Frage, Check-in-Notiz, Kundenrunde, Berater)
@@ -175,7 +176,7 @@ export async function myAsks(actor: Actor, today = todayIso()): Promise<{ week: 
   const an = new Map(accs.map((a) => [a.id, a.name]));
   // e141: die Frage „wird verlängert?“ entfällt, sobald die Verlängerung am Einsatz entschieden ist
   const askedEngs = rows.filter((r) => r.status === "OFFEN" && r.kind === "VERLAENGERUNG_ABSICHT" && r.subjectId).map((r) => r.subjectId!);
-  const settledEngs = new Set((askedEngs.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, askedEngs), inArray(schema.renewalDecisions.status, ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"])), columns: { engagementId: true } }) : []).map((d) => d.engagementId));
+  const settledEngs = new Set((askedEngs.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, askedEngs), inArray(schema.renewalDecisions.status, [...RENEWAL_DECIDED])), columns: { engagementId: true } }) : []).map((d) => d.engagementId));
   rows = rows.filter((r) => !(r.status === "OFFEN" && r.kind === "VERLAENGERUNG_ABSICHT" && r.subjectId && settledEngs.has(r.subjectId)));
   return { week, label: weekLabel(week), open: rows.filter((r) => r.status === "OFFEN").map((r) => ({ ...r, accountName: an.get(r.accountId) ?? "?" })), done: rows.filter((r) => r.status !== "OFFEN").length, total: rows.length };
 }
