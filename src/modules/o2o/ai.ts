@@ -4,7 +4,7 @@ import { db, schema } from "@/db/client";
 import type { Actor } from "@/modules/identity/actor";
 import { getAIProvider } from "@/modules/ai";
 import { evidenceFound, runAiJob } from "@/modules/ai/jobs";
-import { parseDocument, type Field, type ParsedDoc } from "./parse";
+import { detectOrderNumber, parseDocument, type Field, type ParsedDoc } from "./parse";
 import { ORDER_DOCUMENT_PROMPT_VERSION } from "./prompt";
 
 /**
@@ -79,6 +79,15 @@ export function merge(rules: ParsedDoc, ai: Partial<ParsedDoc> & { intermediary?
   return out;
 }
 
+/**
+ * e146: Die Regeln suchen die Bestellnummer nur, wenn sie selbst eine Bestellung erkennen. Erkennt erst die KI die
+ * Dokumentart, blieb die Nummer leer, obwohl sie im Text steht – hier wird sie nachgetragen.
+ */
+export function fillOrderNumber<T extends ParsedDoc>(doc: T, text: string): T {
+  if (doc.kind?.value === "BESTELLUNG" && !doc.orderNumber) doc.orderNumber = detectOrderNumber(text);
+  return doc;
+}
+
 export async function readDocument(actor: Actor, input: { text: string; fileName: string; knownPersons: string[]; knownAccounts: string[] }): Promise<ReadResult> {
   const ownCompany = await ownCompanyNames(actor.workspaceId);
   const rules = parseDocument(input.text, input.fileName, { knownPersons: input.knownPersons, ownNames: ownCompany });
@@ -101,7 +110,7 @@ export async function readDocument(actor: Actor, input: { text: string; fileName
         return { result: f, itemCount: kept, rejectedCount: Math.max(0, offered - kept) };
       },
     );
-    return { parsed: merge(rules, run.result), mode: "KI", note: `Von der KI gelesen (${run.model}); jedes Feld mit Textstelle, nicht belegte Werte verworfen, Lücken regelbasiert ergänzt.`, model: run.model };
+    return { parsed: fillOrderNumber(merge(rules, run.result), input.text), mode: "KI", note: `Von der KI gelesen (${run.model}); jedes Feld mit Textstelle, nicht belegte Werte verworfen, Lücken regelbasiert ergänzt.`, model: run.model };
   } catch (e) {
     return { parsed: { ...rules, intermediary: null }, mode: "REGELN", note: `KI nicht verfügbar (${e instanceof Error ? e.message.slice(0, 100) : "Fehler"}) – regelbasiert gelesen.`, model: null };
   }

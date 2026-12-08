@@ -2326,7 +2326,9 @@ function contactFields(fd: FormData): Record<string, string> {
 }
 
 export async function engagementContactsAction(engagementId: string, fd: FormData) {
-  return run(`/einsaetze/${engagementId}#ansprechpartner`, async (actor) => {
+  // e146: aus der Verlängerungstafel zurück auf die Tafel
+  const from = String(fd.get("back") ?? "");
+  return run(from.startsWith("/einsaetze/verlaengerungen") ? from : `/einsaetze/${engagementId}#ansprechpartner`, async (actor) => {
     const { setEngagementContacts } = await import("@/modules/engagements/contacts");
     await setEngagementContacts(actor, engagementId, contactFields(fd));
   }, "Ansprechpartner für die Verlängerung gespeichert.");

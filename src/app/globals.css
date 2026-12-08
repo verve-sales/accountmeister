@@ -964,3 +964,12 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .case-chain-label { font-weight: 600; font-size: .86rem; }
 .case-chain-note { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 800px) { .case-chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } .case-chain li[data-handover] { margin-left: 0; } .case-chain li[data-handover]::before { display: none; } }
+
+/* e146: Formularblöcke – eingeklappt mit Zusammenfassung, offen zum Prüfen */
+.form-block { border: 1px solid var(--border); border-radius: .5rem; padding: .6rem .8rem; background: var(--surface); }
+.form-block > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; cursor: pointer; list-style: none; }
+.form-block > summary::-webkit-details-marker { display: none; }
+.form-block > summary::before { content: "›"; display: inline-block; color: var(--muted); transition: transform .12s; }
+.form-block[open] > summary::before { transform: rotate(90deg); }
+.form-block-title { font-weight: 600; }
+.form-block-sum { color: var(--muted); font-size: .85rem; flex: 1 1 16rem; min-width: 0; }

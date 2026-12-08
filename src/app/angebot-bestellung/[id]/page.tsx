@@ -43,6 +43,19 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const mayWriteMoco = canWriteMoco(actor);
   const mocoState = (sys as { moco?: { mode?: string; results?: { key: string; title: string; state: string; detail: string }[]; projectUrl?: string | null } }).moco;
   const kind = p?.kind?.value ?? (c.orderNumber ? "BESTELLUNG" : "ANGEBOT");
+  // e146: Formular in vier Blöcken – sichere Blöcke sind eingeklappt und zeigen ihre Werte, unsichere stehen offen
+  const pv = (f: { value: unknown } | null | undefined): string | undefined => (f && f.value != null && String(f.value) !== "" ? String(f.value) : undefined);
+  const unsureParties = !c.partnerAccountId || (c.channel === "VERMITTLER" && !c.endCustomerAccountId);
+  const sumParties = [kind === "BESTELLUNG" ? "Bestellung" : "Angebot", channelLabel[c.channel], c.partnerName ?? pv(p?.sender) ?? "Vertragspartner offen", c.channel === "VERMITTLER" ? `Endkunde: ${c.endCustomerName ?? pv(p?.endCustomer) ?? "offen"}` : null].filter(Boolean).join(" · ");
+  const unsurePerson = (!c.freelancerId && !c.internalUserId) || !(c.role ?? pv(p?.role));
+  const sumPerson = [c.personName ?? pv(p?.person) ?? "Person offen", c.role ?? pv(p?.role) ?? "Rolle offen", !c.freelancerId && !c.internalUserId ? "noch keiner Person im System zugeordnet" : null].filter(Boolean).join(" · ");
+  // bestehende Entwürfe: Bestellnummer aus dem Dokumenttext nachlesen, wenn sie beim Einlesen nicht übernommen wurde
+  const orderGuess = draft && kind === "BESTELLUNG" && !c.orderNumber && !pv(p?.orderNumber) && sug.sourceId
+    ? await (async () => { const src = await db.query.sources.findFirst({ where: eq(schema.sources.id, sug.sourceId!), columns: { body: true } }); return src?.body ? (await import("@/modules/o2o/parse")).detectOrderNumber(src.body) : null; })()
+    : null;
+  const orderNo = c.orderNumber ?? pv(p?.orderNumber) ?? pv(orderGuess);
+  const unsureNumbers = (kind === "BESTELLUNG" && !orderNo) || !!sug.matchCaseId || !!sug.renewalEngagementId || dev.length > 0;
+  const sumNumbers = [orderNo ? `Bestellung ${orderNo}` : kind === "BESTELLUNG" ? "Bestellnummer fehlt" : null, c.offerNumber ?? pv(p?.offerNumber) ? `Angebot ${c.offerNumber ?? pv(p?.offerNumber)}` : null, sug.matchCaseId ? "gehört zu einem Angebot" : null, sug.renewalEngagementId ? "folgt auf laufenden Einsatz" : null].filter(Boolean).join(" · ") || "keine Nummern gelesen";
   // e74: Sammelbestellung – offene Angebote zur Auswahl je Position
   const orderCandidates = c.status === "ANGEBOT_VERSENDET" ? await (await import("@/modules/o2o/service")).orderCandidatesForOffer(actor, c.id).catch(() => []) : [];
   // e128: bestätigte Bestellung mit noch nicht übernommenen Positionen
@@ -99,7 +112,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           <form action={confirmCollectionAction} className="space-y-3">
             <input type="hidden" name="caseId" value={c.id} />
             <div className="flex flex-wrap gap-3 items-end">
-              <div><label className="label" htmlFor="col-po">Bestellnummer</label><input id="col-po" name="orderNumber" className="input" required defaultValue={c.orderNumber ?? ""} style={{ width: 220 }} /></div>
+              <div><label className="label" htmlFor="col-po">Bestellnummer</label><input id="col-po" name="orderNumber" className="input" required defaultValue={orderNo ?? ""} style={{ width: 220 }} /></div>
             </div>
             <div className="table-wrap"><table className="list text-sm">
               <thead><tr><th>Pos.</th><th>Zeitraum</th><th style={{ textAlign: "right" }}>Tage</th><th style={{ textAlign: "right" }}>Tagessatz</th><th data-nosort>Angebot</th></tr></thead>
@@ -131,6 +144,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
 
       {draft ? (
         <section className="card">
+          {positions.length >= 2 && <div className="callout mb-3" role="note"><div>Oben steht die Sammelbestätigung für alle {positions.length} Positionen. Das Formular hier ist der andere Weg: die Bestellung als einen einzelnen Vorgang bestätigen. Bitte nur einen der beiden Wege nutzen.</div></div>}
           <div className="flex flex-wrap gap-3 items-baseline mb-3">
             <h2 className="font-semibold">Gelesen aus {draftFile ? <a href={`/api/dokumente/${draftFile.id}`}>{draftFile.fileName}</a> : sug.manual ? "der Erfassung" : "der Datei"}</h2>
             {sug.extractStatus === "LEER" && <span className="chip" data-tone="warn">Scan ohne Text – Felder bitte von Hand füllen</span>}
@@ -155,8 +169,11 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <div>Dieselbe Person läuft bereits bei diesem Kunden und der neue Zeitraum schließt an – „Als Verlängerung übernehmen“ ist vorausgewählt. Ist es ein zusätzlicher Auftrag, dort „neuer Einsatz“ wählen.</div>
             </div>
           )}
-          <form action={confirmOrderCaseAction} className="grid sm:grid-cols-3 gap-x-4 gap-y-3">
+          <form action={confirmOrderCaseAction} className="space-y-3">
             <input type="hidden" name="caseId" value={c.id} />
+            <details className="form-block" open={unsureParties}>
+              <summary><span className="form-block-title">1 · Parteien</span><span className="form-block-sum">{sumParties}</span>{unsureParties ? <span className="status" data-tone="warn">bitte prüfen</span> : <span className="status" data-tone="ok">gelesen</span>}</summary>
+              <div className="grid sm:grid-cols-3 gap-x-4 gap-y-3 mt-3">
             <div>
               <label className="label" htmlFor="f-kind">Dokumentart</label>
               <select id="f-kind" name="kind" className="input" defaultValue={kind}><option value="ANGEBOT">Angebot</option><option value="BESTELLUNG">Bestellung</option></select>
@@ -185,6 +202,10 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <input name="endCustomerHint" className="input mt-1" defaultValue={c.endCustomerHint ?? ""} placeholder="Hinweis, z. B. „Versicherer, Köln“" aria-label="Hinweis zum Endkunden" />
               <Ev f={p?.endCustomer} />
             </div>
+            </div></details>
+            <details className="form-block" open={unsurePerson}>
+              <summary><span className="form-block-title">2 · Person und Rolle</span><span className="form-block-sum">{sumPerson}</span>{unsurePerson ? <span className="status" data-tone="warn">bitte prüfen</span> : <span className="status" data-tone="ok">gelesen</span>}</summary>
+              <div className="grid sm:grid-cols-3 gap-x-4 gap-y-3 mt-3">
             <div>
               <label className="label" htmlFor="f-pk">Person</label>
               <select id="f-pk" name="personKind" className="input" defaultValue={c.internalUserId ? "INTERN" : "FREELANCER"}><option value="FREELANCER">Freelancer</option><option value="INTERN">intern</option></select>
@@ -195,27 +216,31 @@ export default async function CasePage({ params, searchParams }: { params: Promi
             </div>
             <div>
               <label className="label" htmlFor="f-role">Rolle</label>
-              <input id="f-role" name="role" className="input" defaultValue={c.role ?? ""} placeholder="z. B. Testmanager" />
+              <input id="f-role" name="role" className="input" defaultValue={c.role ?? p?.role?.value ?? ""} placeholder="z. B. Testmanager" />
               <Ev f={p?.role} />
             </div>
+            </div></details>
+            <details className="form-block" open>
+              <summary><span className="form-block-title">3 · Zeitraum und Preis</span><span className="form-block-sum">Geldfelder und Zeitraum bitte immer einzeln prüfen</span></summary>
+              <div className="grid sm:grid-cols-3 gap-x-4 gap-y-3 mt-3">
             <div>
               <label className="label" htmlFor="f-start">Start</label>
-              <input id="f-start" name="startDate" type="date" className="input" defaultValue={c.startDate ?? ""} />
+              <input id="f-start" name="startDate" type="date" className="input" defaultValue={c.startDate ?? pv(p?.start) ?? ""} />
               <Ev f={p?.start} />
             </div>
             <div>
               <label className="label" htmlFor="f-endd">Ende</label>
-              <input id="f-endd" name="endDate" type="date" className="input" defaultValue={c.endDate ?? ""} />
+              <input id="f-endd" name="endDate" type="date" className="input" defaultValue={c.endDate ?? pv(p?.end) ?? ""} />
               <Ev f={p?.end} />
             </div>
             <div>
               <label className="label" htmlFor="f-rate">Tagessatz (€, Verkauf)</label>
-              <input id="f-rate" name="dailyRate" className="input" inputMode="decimal" defaultValue={c.dailyRate ? String(Number(c.dailyRate)).replace(".", ",") : ""} />
+              <input id="f-rate" name="dailyRate" className="input" inputMode="decimal" defaultValue={c.dailyRate ? String(Number(c.dailyRate)).replace(".", ",") : pv(p?.dailyRate)?.replace(".", ",") ?? ""} />
               <Ev f={p?.dailyRate} />
             </div>
             <div>
               <label className="label" htmlFor="f-days">Tage</label>
-              <input id="f-days" name="days" className="input" inputMode="numeric" defaultValue={c.days ?? ""} />
+              <input id="f-days" name="days" className="input" inputMode="numeric" defaultValue={c.days ?? pv(p?.days) ?? ""} />
               <Ev f={p?.days} />
             </div>
             <div>
@@ -223,20 +248,24 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <input id="f-travel" name="travelBudget" className="input" inputMode="decimal" defaultValue={c.travelBudget != null ? String(c.travelBudget).replace(".", ",") : ""} />
               {p?.travelBudget ? <Ev f={p.travelBudget} /> : null}
             </div>
+            </div></details>
+            <details className="form-block" open={unsureNumbers}>
+              <summary><span className="form-block-title">4 · Nummern und Zuordnung</span><span className="form-block-sum">{sumNumbers}</span>{unsureNumbers ? <span className="status" data-tone="warn">bitte prüfen</span> : <span className="status" data-tone="ok">gelesen</span>}</summary>
+              <div className="grid sm:grid-cols-3 gap-x-4 gap-y-3 mt-3">
             <div>
               <label className="label" htmlFor="f-offer">Angebotsnummer (Moco)</label>
-              <input id="f-offer" name="offerNumber" className="input" defaultValue={c.offerNumber ?? ""} />
+              <input id="f-offer" name="offerNumber" className="input" defaultValue={c.offerNumber ?? pv(p?.offerNumber) ?? ""} />
               <Ev f={p?.offerNumber} />
             </div>
             <div>
               <label className="label" htmlFor="f-ref">Referenz des Vermittlers</label>
-              <input id="f-ref" name="brokerRef" className="input" defaultValue={c.brokerRef ?? ""} />
+              <input id="f-ref" name="brokerRef" className="input" defaultValue={c.brokerRef ?? pv(p?.brokerRef) ?? ""} />
               <Ev f={p?.brokerRef} />
             </div>
             <div>
               <label className="label" htmlFor="f-order">Bestellnummer</label>
-              <input id="f-order" name="orderNumber" className="input" defaultValue={c.orderNumber ?? ""} />
-              <Ev f={p?.orderNumber} />
+              <input id="f-order" name="orderNumber" className="input" defaultValue={orderNo ?? ""} />
+              <Ev f={p?.orderNumber ?? orderGuess} />
             </div>
             <div>
               <label className="label" htmlFor="f-match">Gehört zu Angebot</label>
@@ -260,7 +289,8 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <label className="label" htmlFor="f-note">Notiz (optional)</label>
               <input id="f-note" name="note" className="input" />
             </div>
-            <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
+            </div></details>
+            <div className="flex flex-wrap items-center gap-3">
               {dev.length > 0 && <label className="text-sm flex items-center gap-2"><input type="checkbox" name="deviationsOk" value="on" /> Abweichungen zum Angebot geprüft und bestätigt</label>}
               <label className="text-sm flex items-center gap-2" title="Nur, wenn die Person wirklich zwei Einsätze gleichzeitig hat – sonst „Als Verlängerung übernehmen“ wählen"><input type="checkbox" name="parallelOk" value="on" /> weiterer paralleler Einsatz (Person läuft schon woanders)</label>
               <button className="btn" type="submit">Bestätigen und anlegen</button>
