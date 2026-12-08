@@ -23,6 +23,7 @@ import { db, schema } from "@/db/client";
 import { Feedback } from "@/components/Feedback";
 import { Status } from "@/components/Status";
 import { actionStatusLabel, fmtDate, handoverStatusLabel, reviewStatusLabel, setupStatusLabel, supportStatusLabel, opportunityStatusLabel } from "@/lib/labels";
+import { TeamInbox } from "@/components/TeamInbox";
 import { listMyWork, workFilterValues, workTargets, ensureOverdueNotificationsSafe, type WorkFilter } from "@/modules/work/service";
 import { WorkList } from "@/components/Work";
 import { listMyCheckins, listRenewalCards } from "@/modules/engagements/care";
@@ -142,10 +143,12 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
         </details>
       )}
 
+      <TeamInbox items={work.queue} back="/meine-arbeit#zu-uebernehmen" />
+
       <section className="card" id="aktionen">
         <h2 className="font-semibold mb-2">Meine Aufgaben <span className="muted text-sm font-normal">· {[`${load.tasks} offen`, load.suggested ? `${load.suggested} vorgeschlagen` : null, openIncoming.length + openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length ? `${openIncoming.length + openSupport.filter((x) => x.isAddressee && x.status === "ANGEFRAGT").length} zu entscheiden` : null].filter(Boolean).join(" · ")}</span></h2>
         {actions.length + others.length === 0 ? (<div className="empty">
-          <strong>Keine offenen Aufgaben – alles erledigt.</strong>
+          <strong>{work.queue.length ? `Keine eigenen Aufgaben offen – ${work.queue.length} im Team zu übernehmen (oben).` : "Keine offenen Aufgaben – alles erledigt."}</strong>
           <div className="flex flex-wrap gap-2 mt-2">
             <Link href="/meine-arbeit?v=vorgaenge#neu" className="btn btn-secondary btn-small">Neue Aufgabe anlegen</Link>
             {(actor.roles.has("PRINCIPAL") || actor.roles.has("CEO")) && <Link href="/kundenrunde" className="btn btn-secondary btn-small">Kundenrunde vorbereiten</Link>}

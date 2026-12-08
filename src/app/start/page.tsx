@@ -36,6 +36,7 @@ import { ensureInitiativeRemindersSafe } from "@/modules/agenda/service";
 import { listOpenSosForActor } from "@/modules/sos/service";
 import { SosBanner } from "@/components/SosPanel";
 import { ensureOverdueNotificationsSafe, listMyWork } from "@/modules/work/service";
+import { TeamInbox } from "@/components/TeamInbox";
 import { createActionAction, createOpportunityAction, saveTargetsAction } from "../actions";
 import { TaskTimeline, type TimelineTask } from "@/components/TaskTimeline";
 import { canSeeTeamTimeline, teamTimeline, type TimelineScope } from "@/modules/tasks/timeline";
@@ -301,7 +302,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {views[0] === "SALES_OPS" && <SalesOpsKpis actor={actor} />}
       {/* e132: Teamleitungen sehen ihr Team zuerst – dieselben Angaben, nur weiter oben */}
       {leads.length > 0 && <TeamLeadArea actor={actor} />}
-      {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
+      {!readOnly && <TeamInbox items={work.queue} back="/start#zu-uebernehmen" />}
+      {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) && !(work.queue.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
       {timeline}
       {work.myTeams.length > 0 && (
         <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>

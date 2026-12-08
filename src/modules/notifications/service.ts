@@ -48,7 +48,7 @@ export const IMMEDIATE_DEFAULT: Record<NotificationKind, boolean> = {
  * Arten, die eine Handlung von mir verlangen – nur sie zählt die Glocke (e44). Alles andere (angenommen, erledigt, Kommentar,
  * neu im Team-Eingang) steht in der Liste „zur Kenntnis“, treibt die Zahl aber nicht hoch.
  */
-export const ACTION_KINDS: NotificationKind[] = ["ZUGEWIESEN", "ZUR_PRUEFUNG", "ZURUECKGEGEBEN", "ABGELEHNT", "ERWAEHNT", "UEBERFAELLIG", "SOS"];
+export const ACTION_KINDS: NotificationKind[] = ["ZUGEWIESEN", "TEAM_EINGANG", "ZUR_PRUEFUNG", "ZURUECKGEGEBEN", "ABGELEHNT", "ERWAEHNT", "UEBERFAELLIG", "SOS"];
 export const needsAction = (kind: string) => (ACTION_KINDS as string[]).includes(kind);
 
 export type Prefs = { email: Partial<Record<NotificationKind, boolean>>; digest: boolean };

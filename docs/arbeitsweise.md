@@ -45,3 +45,11 @@ Blindprüfung: 5,9 gesamt (GF 5,9 · Principal 5,8 · BD 6,1), vorher 5,3. Offen
 Kundenrunde-Farbe und Health-Check sind zwei Maße mit denselben Farben; Arbeitsvorrat auf dem BD-Start dreifach gezählt
 (Zu erledigen, Wochenplan, Glocke); gleiches Startgerüst für alle Rollen; eine Hauptaktion je Detailseite.
 Architektur-Durchlauf: Die Statusliste „laufender Einsatz“ steht wörtlich in 24 Dateien – in eine gemeinsame Konstante ziehen.
+
+## Stand e144 (Blindprüfung Sales Operations)
+
+Blindprüfung aus Sicht Sales Operations: 4,7 gesamt (Usecases: Aufgaben annehmen 3, Angebote 4, Bestellungen 5,
+Freelancer 3, Verlängerungen 5, Sonstiges 5). Umgesetzt: Liste „Zu übernehmen“ auf Start und Meine Arbeit, Team im Menü
+auch über die Rolle, Team-Eingang zählt an der Glocke, Gleichlauf zeigt Entscheiden nur, wo die Rolle es darf,
+„anzustoßen“ überall aus den Verlängerungskarten. Offen, als Entwurf vorzulegen: Vorgangsformular (vorbelegen, gliedern),
+Kette über die Systeme auf der Vorgangsseite, Verlängerungstafel, eine Einsatzliste mit Sichten, Freelancer-Bereich.

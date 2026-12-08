@@ -50,9 +50,9 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
                   <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{fmtDate(r.since)}<div className="muted text-xs">{r.workdays === 0 ? "heute" : `${r.workdays} ${r.workdays === 1 ? "Arbeitstag" : "Arbeitstage"}`}</div></td>
                   <td><strong>{r.kind}</strong><div className="muted text-xs">{r.sourceLabel}</div></td>
                   <td>{r.title}<div className="muted text-xs" style={{ maxWidth: "36rem" }}>{r.detail}</div></td>
-                  <td>{r.ownerName ?? <span className="muted">Sales Operations</span>}</td>
+                  <td>{r.ownerName ?? <span className="muted">{r.hint && !r.canDecide ? "Geschäftsführung oder Principal" : "Sales Operations"}</span>}</td>
                   <td><span className={STAGE[r.stage].cls}>{STAGE[r.stage].label}</span></td>
-                  <td style={{ whiteSpace: "nowrap" }}>{r.hint && <div className="mb-1"><HintButtons id={r.hint.id} kind={r.hint.kind} back="/gleichlauf" /></div>}<Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">in Moco</a></> : null}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{r.hint && r.canDecide && <div className="mb-1"><HintButtons id={r.hint.id} kind={r.hint.kind} back="/gleichlauf" /></div>}{r.hint && !r.canDecide && <div className="muted text-xs mb-1" style={{ whiteSpace: "normal", maxWidth: "14rem" }}>Entscheiden Geschäftsführung oder Principal – du kannst erinnern.</div>}<Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">in Moco</a></> : null}</td>
                 </tr>
               ))}
             </tbody>

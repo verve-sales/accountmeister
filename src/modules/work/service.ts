@@ -432,6 +432,9 @@ export async function actOnWorkItem(actor: Actor, id: string, raw: unknown) {
     const watchers = await tx.query.workWatchers.findMany({ where: eq(schema.workWatchers.workItemId, item.id) });
     // e44: mit dem Abschluss sind alle offenen Hinweise auf diesen Vorgang erledigt (zugewiesen, überfällig, …)
     if (FINAL.includes(to as WorkStatus)) await resolveNotifications(tx, actor.workspaceId, link(item.id));
+    // e144: hat jemand aus dem Team übernommen, ist der Hinweis „Neu im Team-Eingang“ für alle anderen erledigt
+    else if ((i.action === "ANNEHMEN" || i.action === "UEBERNEHMEN") && !item.assigneeUserId && u.assigneeUserId)
+      await tx.update(schema.notifications).set({ readAt: new Date() }).where(and(eq(schema.notifications.workspaceId, actor.workspaceId), eq(schema.notifications.link, link(item.id)), eq(schema.notifications.kind, "TEAM_EINGANG"), isNull(schema.notifications.readAt)));
     if (event) await notify(tx, { workspaceId: actor.workspaceId, userIds: event.to, kind: event.kind, title: event.title, link: link(item.id), actorUserId: actor.userId });
     if (to === "ERLEDIGT" && watchers.length) await notify(tx, { workspaceId: actor.workspaceId, userIds: watchers.map((w) => w.userId).filter((w) => !event?.to.includes(w)), kind: "ERLEDIGT", title: `Erledigt: ${item.title}`, link: link(item.id), actorUserId: actor.userId });
     return u;
@@ -701,8 +704,9 @@ export async function ensureOverdueNotificationsSafe(actor: Actor) {
 
 /** e133: Teams, in denen die Person eingetragen ist – für den Menüpunkt „Eingang <Team>“ (dieselbe Seite wie bisher). */
 export async function myTeamLinks(actor: Actor): Promise<{ id: string; name: string }[]> {
-  const mine = await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.userId, actor.userId), columns: { teamId: true } });
-  if (!mine.length) return [];
-  const teams = await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), inArray(schema.teams.id, mine.map((m) => m.teamId))), columns: { id: true, name: true } });
+  // e144: wie in „Meine Arbeit“ – Mitglied ist auch, wer die Rolle des Teams trägt (z. B. Sales Operations)
+  const all = await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true)) });
+  const teams: { id: string; name: string }[] = [];
+  for (const t of all) if (await isTeamMember(actor, t)) teams.push({ id: t.id, name: t.name });
   return teams.sort((a, b) => a.name.localeCompare(b.name, "de"));
 }

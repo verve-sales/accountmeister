@@ -67,7 +67,9 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
   const noContactShare = items.length >= 4 ? noContact / items.length : 0;
   // e81: dasselbe für „Verlängerung anstoßen“ – einmal als Sammelzeile, in der Zeile dann als ruhiger Link
   // e87: dieselbe Zählung wie Start und Meine Arbeit – „zu klären“ heißt: die Verlängerung ist dran (Entscheidung offen)
-  const toStart = items.filter((e) => e.renewalStatus === "ZU_KLAEREN" && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)).length;
+  // e144: eine Wahrheit – „anzustoßen“ ist genau die Menge der Verlängerungskarten (wie Start, Meine Arbeit, Vertragsbüro)
+  const toStartIds = new Set((await (await import("@/modules/engagements/care")).listRenewalCards(actor).catch(() => [])).filter((c) => c.mode === "ANSTOSSEN").map((c) => c.engagementId));
+  const toStart = items.filter((e) => toStartIds.has(e.id)).length;
   const toStartShare = items.length >= 4 ? toStart / items.length : 0;
   // e85: steht in jeder Zeile derselbe BD bzw. dieselbe Betreuung, wird das einmal über der Tabelle genannt
   const careOf = (e: (typeof items)[number]) => e.careNames.map((n) => n.replace(/ \((Kundenbetreuung|Freelancer-Betreuung)\)$/, "")).join(", ");
@@ -145,7 +147,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
             <tbody>
               {items.map((e) => {
                 const endSoon = e.daysToEnd !== null && e.daysToEnd <= 30 && e.status === "AKTIV";
-                const renewalOpen = !e.renewalStatus || e.renewalStatus === "ZU_KLAEREN";
+                const renewalOpen = toStartIds.has(e.id);
                 return (
                   <tr key={e.id} style={{ borderLeft: `3px solid ${e.checkinOverdue || endSoon ? RED : e.status === "AKTIV" ? "#2f7d32" : "var(--border)"}` }}>
                     <td>

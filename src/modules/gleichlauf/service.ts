@@ -216,7 +216,7 @@ export async function runDriftDaily(deps: DriftDeps = {}): Promise<Record<string
   return out;
 }
 
-export type DriftRow = { id: string; hint: { id: string; kind: HintKind } | null; source: DriftSource; sourceLabel: string; kind: string; title: string; detail: string; href: string; external: string | null; ownerName: string | null; since: Date; workdays: number; stage: "NEU" | "SALES_OPS" | "GF" };
+export type DriftRow = { id: string; hint: { id: string; kind: HintKind } | null; /** e144: darf die angemeldete Person den Hinweis hier selbst entscheiden? Sonst steht, wer es darf. */ canDecide: boolean; source: DriftSource; sourceLabel: string; kind: string; title: string; detail: string; href: string; external: string | null; ownerName: string | null; since: Date; workdays: number; stage: "NEU" | "SALES_OPS" | "GF" };
 
 function stageOf(workdays: number): DriftRow["stage"] {
   return workdays >= CEO_AFTER_WORKDAYS ? "GF" : workdays >= OPS_AFTER_WORKDAYS ? "SALES_OPS" : "NEU";
@@ -234,11 +234,15 @@ export async function listDrift(actor: Actor, deps: DriftDeps = {}): Promise<{ r
   const sync = await lastSync(actor.workspaceId);
   // e138: Moco-Hinweise lassen sich direkt in der Liste übernehmen oder verwerfen – ein Ort je Aufgabe
   const hintIds = open.filter((r) => r.key.startsWith("hinweis:")).map((r) => r.key.slice(8));
-  const hintKinds = new Map((hintIds.length ? await db.query.mocoHints.findMany({ where: inArray(schema.mocoHints.id, hintIds), columns: { id: true, kind: true } }) : []).map((h) => [h.id, h.kind as HintKind]));
+  const hintKinds = new Map((hintIds.length ? await db.query.mocoHints.findMany({ where: inArray(schema.mocoHints.id, hintIds), columns: { id: true, kind: true, subjectType: true } }) : []).map((h) => [h.id, h.kind as HintKind]));
+  const hintAtEngagement = new Set((hintIds.length ? await db.query.mocoHints.findMany({ where: and(inArray(schema.mocoHints.id, hintIds), eq(schema.mocoHints.subjectType, "ENGAGEMENT")), columns: { id: true } }) : []).map((h) => h.id));
+  // dieselbe Regel wie beim Entscheiden (moco/sync resolveHint): am Einsatz auch Sales Operations und Backoffice, sonst nur Geschäftsführung und Principal
+  const { canRunMocoImport } = await import("@/modules/moco/import");
+  const importer = canRunMocoImport(actor);
   const rows = open.map((r) => {
     const workdays = workdaysSince(todayIso(r.firstSeenAt), today);
     const hid = r.key.startsWith("hinweis:") ? r.key.slice(8) : null;
-    return { id: r.id, hint: hid && hintKinds.has(hid) ? { id: hid, kind: hintKinds.get(hid)! } : null, source: r.source as DriftSource, sourceLabel: sourceLabel[r.source as DriftSource] ?? r.source, kind: r.kind, title: r.title, detail: r.detail, href: r.href, external: r.external, ownerName: r.ownerUserId ? nameOf.get(r.ownerUserId) ?? null : null, since: r.firstSeenAt, workdays, stage: stageOf(workdays) };
+    return { id: r.id, hint: hid && hintKinds.has(hid) ? { id: hid, kind: hintKinds.get(hid)! } : null, canDecide: !hid || importer || hintAtEngagement.has(hid), source: r.source as DriftSource, sourceLabel: sourceLabel[r.source as DriftSource] ?? r.source, kind: r.kind, title: r.title, detail: r.detail, href: r.href, external: r.external, ownerName: r.ownerUserId ? nameOf.get(r.ownerUserId) ?? null : null, since: r.firstSeenAt, workdays, stage: stageOf(workdays) };
   });
   return { rows, lastCheckAt: sync?.at ?? null, lastCheckError: sync?.error ?? null };
 }

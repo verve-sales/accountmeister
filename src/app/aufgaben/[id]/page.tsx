@@ -118,7 +118,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
           {w.status === "ANGEFRAGT" && (r.assignee || (!w.assigneeUserId && (r.teamMember || r.teamLead))) && (
             <div className="flex flex-wrap gap-3 items-end">
               <Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ANNEHMEN" label={w.assigneeUserId ? "Annehmen" : "Übernehmen"} />
-              <Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ABLEHNEN" label="Ablehnen" secondary note noteLabel="Warum nicht? (Pflicht)" />
+              <details className="inline-details"><summary className="btn btn-secondary btn-small" style={{ listStyle: "none", cursor: "pointer" }}>Ablehnen …</summary><div className="mt-2"><Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ABLEHNEN" label="Ablehnung senden" secondary note noteLabel="Warum nicht? (Pflicht)" /></div></details>
             </div>
           )}
           {w.status === "ANGEFRAGT" && !(r.assignee || (!w.assigneeUserId && (r.teamMember || r.teamLead))) && <p className="text-sm muted">Wartet auf Annahme durch {w.assigneeName ?? w.teamName}.</p>}
