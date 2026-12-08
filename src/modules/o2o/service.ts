@@ -1139,7 +1139,9 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
 /** Angebot ohne Dokument (A4): beim Vermittler oft nur mündlich oder per kurzer Mail – dieselben Felder, kein Upload. */
 export async function createOfferWithoutDocument(actor: Actor, raw: unknown): Promise<CaseRow> {
   await requireIntake(actor);
-  const draft = await insertCase(actor, { channel: "VERMITTLER", status: "ENTWURF", parsed: { manual: true } });
+  // e149: nicht nur beim Vermittler – auch ein Angebot direkt an den Kunden lässt sich ohne Dokument erfassen
+  const channel = (raw as Record<string, string | undefined> | null)?.channel === "DIREKT" ? "DIREKT" : "VERMITTLER";
+  const draft = await insertCase(actor, { channel, status: "ENTWURF", parsed: { manual: true } });
   try {
     // e74: Angebotsnotiz als PDF – damit auch das mündliche Angebot mit einem Dokument beginnt (Ablage wie jedes Angebot)
     const r = (raw ?? {}) as Record<string, string | undefined>;
@@ -1156,7 +1158,7 @@ export async function createOfferWithoutDocument(actor: Actor, raw: unknown): Pr
       date: todayIso(),
       author: actor.displayName,
       rows: [
-        ["Vermittler", partner?.name ?? r.partnerNewName],
+        [channel === "DIREKT" ? "Kunde" : "Vermittler", partner?.name ?? r.partnerNewName],
         ["Referenz des Vermittlers", r.brokerRef],
         ["Endkunde", r.endCustomerHint],
         ["Person", person],
@@ -1169,7 +1171,7 @@ export async function createOfferWithoutDocument(actor: Actor, raw: unknown): Pr
     const fileName = `Angebotsnotiz_${draft.number}${person ? `_${person.replace(/\(.*?\)/g, "").trim().split(/\s+/).at(-1)}` : ""}.pdf`;
     const stored = await storeUpload(actor, new File([Buffer.from(pdf)], fileName, { type: "application/pdf" }));
     await db.update(schema.orderCases).set({ parsed: { manual: true, sourceId: stored.sourceId } }).where(eq(schema.orderCases.id, draft.id));
-    return await confirmCase(actor, draft.id, { channel: "VERMITTLER", ...(raw as Record<string, unknown>), kind: "ANGEBOT" });
+    return await confirmCase(actor, draft.id, { ...(raw as Record<string, unknown>), channel, kind: "ANGEBOT" });
   } catch (err) {
     await db.delete(schema.orderCases).where(and(eq(schema.orderCases.id, draft.id), eq(schema.orderCases.status, "ENTWURF")));
     throw err;
@@ -1309,6 +1311,17 @@ export async function listCases(actor: Actor, filter: "offen" | "alle" = "offen"
   const v = await views(visible);
   // „offen“: Beauftragte nur, solange noch etwas fehlt
   return filter === "offen" ? v.filter((c) => c.status !== "BEAUFTRAGT" || c.open.length > 0) : v;
+}
+
+/** e149: die Vorgänge einer Chance bzw. eines Einsatzes – für die Kette „Wo der Vorgang steht“ an Chance und Einsatz. */
+export async function casesFor(actor: Actor, by: { opportunityId?: string; engagementId?: string }): Promise<CaseView[]> {
+  if (!(await canUseOrderIntake(actor))) return [];
+  const cond = by.engagementId ? eq(schema.orderCases.engagementId, by.engagementId) : by.opportunityId ? eq(schema.orderCases.opportunityId, by.opportunityId) : null;
+  if (!cond) return [];
+  const rows = await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, actor.workspaceId), cond, inArray(schema.orderCases.status, ["ANGEBOT_VERSENDET", "BEAUFTRAGT"])), orderBy: desc(schema.orderCases.createdAt) });
+  const visible: CaseRow[] = [];
+  for (const c of rows) if (await canSeeCase(actor, c)) visible.push(c);
+  return views(visible.slice(0, 3));
 }
 
 export async function getCase(actor: Actor, id: string): Promise<CaseView> {

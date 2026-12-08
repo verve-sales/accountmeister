@@ -26,6 +26,8 @@ import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { approachLabel, approachValues, loadRenewalContacts } from "@/modules/engagements/contacts";
 import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction, signalRenewalAction, cleanupCloseOverdueAction } from "../../actions";
 import { contractDefaults } from "@/modules/conversion/contractService";
+import { CaseChain } from "@/app/angebot-bestellung/CaseChain";
+import { plusDaysIso } from "@/modules/work/calendar";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
 const RED = "var(--danger)";
@@ -72,6 +74,9 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   // e74: Einsatz ohne Vorgang aus „Angebot & Bestellung“ = Altbestand; die nächste Bestellung per Upload holt ihn ins Verfahren
   const { db: dbc, schema: sch } = await import("@/db/client");
   const { eq: eqq } = await import("drizzle-orm");
+  const o2oMod = await import("@/modules/o2o/service");
+  const chainIntake = await o2oMod.canUseOrderIntake(actor).catch(() => false);
+  const chainCases = chainIntake ? await o2oMod.casesFor(actor, { engagementId: e.id }).catch(() => []) : [];
   const viaCase = await dbc.query.orderCases.findFirst({ where: eqq(sch.orderCases.engagementId, e.id), columns: { id: true, number: true } });
   const mocoHints = a.manage ? await listHints(actor, { subjectType: "ENGAGEMENT", subjectId: e.id, status: "OFFEN" }) : [];
   const renewalCard = (await listRenewalCards(actor)).find((c) => c.engagementId === e.id) ?? null;
@@ -229,6 +234,12 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         {openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH" && !(renewalCard && renewalCard.mode === "ENTSCHEIDEN") && <p className="text-sm mt-2" style={{ color: "#b7791f" }}>Verlängerung bis {fmtDate(openRenewal.proposedTo)} angestoßen – Sales Operations und Backoffice setzen um.</p>}
       </div>
       <Feedback params={sp} />
+
+      {/* e149: Stand von Angebot und Bestellung über die Systeme – dieselbe Kette wie am Vorgang */}
+      {chainCases.map((c) => <CaseChain key={c.id} c={c} mocoProjectId={e.mocoProjectId ?? null} linkToCase />)}
+      {chainIntake && !final && (a.manage || a.care) && (
+        <p className="text-sm muted">Folgeangebot oder Verlängerung: <Link href={`/angebot-bestellung?neu=angebot&kunde=${e.accountId}&rolle=${encodeURIComponent(e.title)}${e.freelancerId ? `&fl=${e.freelancerId}` : `&person=${encodeURIComponent(e.personName)}`}${e.endDate ? `&start=${plusDaysIso(e.endDate, 1)}` : ""}#ohne-dokument`}>Angebot erfassen</Link> · <a href="#vertraege">Angebot aus Vorlage erzeugen</a> · <Link href="/angebot-bestellung">Dokument hochladen</Link></p>
+      )}
 
       {strand && strand.sections.length > 1 && (
         <section className="card" id="strang" aria-label="Strang">

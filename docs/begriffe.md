@@ -67,3 +67,4 @@ Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
 - **Aufgabe:** zeigt unter „Wo die Arbeit liegt“ die laufenden Einsätze des Kunden und die passenden Arbeitsorte.
 - **Umsatz laufend:** nur gestartete Einsätze; geplante stehen daneben.
 - **Freelancer (e148):** eigener Menüpunkt unter Einsätze (bisher „Freelancer-Pool“ unter Pipeline). Die Liste zeigt je Person Einsatz, frei ab, Einkaufssatz, Vertrag und Vollständigkeit; das Profil dieselbe Checkliste „Für Vertrag und Abrechnung“.
+- **Angebot (e149):** kein eigenes zweites Objekt – das Angebot ist der Vorgang im Stand „Angebot versendet“. Erfassen per Upload oder ohne Dokument (beim Vermittler oder direkt beim Kunden), auch aus Chance und Einsatz heraus mit Vorbelegung. Die Sicht „Angebote ohne Antwort“ zeigt das Alter; ab 14 Tagen „nachfassen“. Die Kette „Wo der Vorgang steht“ erscheint auch an Chance und Einsatz.

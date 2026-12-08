@@ -55,3 +55,21 @@ describe("e148: Freelancer-Bereich", () => {
     expect(b.every((c) => c.ok)).toBe(true);
   });
 });
+
+describe("e149: Angebot als sichtbarer Schritt", () => {
+  it("A01: Angebot ohne Dokument auch direkt beim Kunden; die Kette an der Chance findet den Vorgang", async () => {
+    process.env.FEATURE_BESETZUNG = "true";
+    resetConfigCacheForTests();
+    const { createOfferWithoutDocument, casesFor } = await import("@/modules/o2o/service");
+    const david = await actorFor("david");
+    const c = await createOfferWithoutDocument(david, { channel: "DIREKT", partnerNewName: `Direktkunde ${u()} GmbH (fiktiv)`, personKind: "FREELANCER", personNewName: `Dora Direkt ${u()} (fiktiv)`, role: "Testmanagerin", dailyRate: "950", startDate: plusDaysIso(todayIso(), 20), endDate: plusDaysIso(todayIso(), 200) });
+    expect(c.channel).toBe("DIREKT");
+    expect(c.status).toBe("ANGEBOT_VERSENDET");
+    expect(c.opportunityId).toBeTruthy();
+    const found = await casesFor(david, { opportunityId: c.opportunityId! });
+    expect(found.map((x) => x.id)).toContain(c.id);
+    // ohne Angabe bleibt es beim Vermittler (bisheriges Verhalten)
+    const v = await createOfferWithoutDocument(david, { partnerNewName: `Vermittler ${u()} (fiktiv)`, personKind: "FREELANCER", personNewName: `Vera Vermittelt ${u()} (fiktiv)`, role: "Analystin", dailyRate: "800" });
+    expect(v.channel).toBe("VERMITTLER");
+  });
+});

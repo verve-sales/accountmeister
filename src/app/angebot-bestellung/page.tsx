@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { todayIso } from "@/modules/work/calendar";
 import { Segmented } from "@/components/ViewSwitch";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -15,13 +16,19 @@ import { SystemDots } from "./SystemDots";
  * Auftragseingang (e67): Angebot oder Bestellung hochladen – daraus entstehen Chance, Angebot, Auftrag und Einsatz.
  * Darunter die offenen Vorgänge mit dem, was noch fehlt, und dem Stand je System.
  */
-export default async function AuftragseingangPage({ searchParams }: { searchParams: Promise<{ fehler?: string; ok?: string; ansicht?: string }> }) {
+export default async function AuftragseingangPage({ searchParams }: { searchParams: Promise<{ fehler?: string; ok?: string; ansicht?: string; neu?: string; kunde?: string; rolle?: string; fl?: string; person?: string; start?: string; ende?: string; satz?: string }> }) {
   const sp = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   if (!(await canUseOrderIntake(actor))) notFound();
-  const filter = sp.ansicht === "alle" ? "alle" : "offen";
-  const [cases, choices, rec] = await Promise.all([listCases(actor, filter), caseChoices(actor), reconcile(actor)]);
+  const filter = sp.ansicht === "alle" ? "alle" : sp.ansicht === "angebote" ? "angebote" : "offen";
+  const [listed, choices, rec] = await Promise.all([listCases(actor, filter === "offen" ? "offen" : "alle"), caseChoices(actor), reconcile(actor)]);
+  // e149: Angebots-Sicht – alle versendeten Angebote, die ältesten zuerst; ab 14 Tagen ohne Antwort „nachfassen“
+  const nowIso = todayIso();
+  const ageDays = (d: Date) => Math.max(0, Math.round((Date.parse(`${nowIso}T00:00:00Z`) - Date.parse(`${d.toISOString().slice(0, 10)}T00:00:00Z`)) / 86400000));
+  const cases = filter === "angebote" ? listed.filter((c) => c.status === "ANGEBOT_VERSENDET").sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : listed;
+  const pre = sp.neu === "angebot" ? sp : null;
+  const preAccount = pre?.kunde ? choices.accounts.find((a) => a.id === pre.kunde) ?? null : null;
   const { mocoWriteOn } = await import("@/modules/o2o/moco");
   const mocoOn = mocoWriteOn();
   const brokers = choices.accounts.filter((a) => a.broker);
@@ -45,34 +52,39 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
           </div>
           <button className="btn" type="submit">Hochladen und auslesen</button>
         </form>
-        <details className="mt-4" id="ohne-dokument">
-          <summary className="font-medium">Angebot ohne Dokument erfassen <span className="muted text-sm font-normal">– mündlich oder per kurzer Mail beim Vermittler</span></summary>
+        <details className="mt-4" id="ohne-dokument" open={!!pre}>
+          <summary className="font-medium">Angebot ohne Dokument erfassen <span className="muted text-sm font-normal">– mündlich oder per kurzer Mail, beim Kunden oder beim Vermittler</span></summary>
+          {pre && <p className="callout mt-3" role="note">Vorbelegt aus {preAccount ? preAccount.name : "der Chance bzw. dem Einsatz"} – bitte prüfen und ergänzen.</p>}
           <form action={offerWithoutDocumentAction} className="grid sm:grid-cols-3 gap-3 mt-3">
-            <input type="hidden" name="channel" value="VERMITTLER" />
             <div>
-              <label className="label" htmlFor="ow-partner">Vermittler</label>
-              <select id="ow-partner" name="partnerAccountId" className="input" defaultValue="">
+              <label className="label" htmlFor="ow-channel">Weg</label>
+              <select id="ow-channel" name="channel" className="input" defaultValue={preAccount && !preAccount.broker ? "DIREKT" : "VERMITTLER"}><option value="VERMITTLER">über Vermittler</option><option value="DIREKT">direkt beim Kunden</option></select>
+            </div>
+            <div>
+              <label className="label" htmlFor="ow-partner">Vertragspartner (Vermittler bzw. Kunde)</label>
+              <select id="ow-partner" name="partnerAccountId" className="input" defaultValue={preAccount?.id ?? ""}>
                 <option value="">– neu eintragen –</option>
-                {brokers.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                <optgroup label="Vermittler">{brokers.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
+                <optgroup label="Kunden">{choices.accounts.filter((a) => !a.broker).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
               </select>
-              <input name="partnerNewName" className="input mt-1" placeholder="oder neuer Vermittler" aria-label="Neuer Vermittler" />
+              <input name="partnerNewName" className="input mt-1" placeholder="oder neuer Name" aria-label="Neuer Vertragspartner" />
             </div>
             <div>
               <label className="label" htmlFor="ow-person">Person</label>
-              <select id="ow-person" name="freelancerId" className="input" defaultValue="">
+              <select id="ow-person" name="freelancerId" className="input" defaultValue={pre?.fl ?? ""}>
                 <option value="">– neu eintragen –</option>
                 {choices.freelancers.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
               <input type="hidden" name="personKind" value="FREELANCER" />
-              <input name="personNewName" className="input mt-1" placeholder="oder Name" aria-label="Name der Person" />
+              <input name="personNewName" className="input mt-1" placeholder="oder Name" aria-label="Name der Person" defaultValue={pre && !pre.fl ? pre.person ?? "" : ""} />
             </div>
-            <div><label className="label" htmlFor="ow-role">Rolle</label><input id="ow-role" name="role" className="input" required placeholder="z. B. Testmanager" /></div>
-            <div><label className="label" htmlFor="ow-rate">Tagessatz (€)</label><input id="ow-rate" name="dailyRate" className="input" inputMode="decimal" /></div>
-            <div><label className="label" htmlFor="ow-start">Start</label><input id="ow-start" name="startDate" type="date" className="input" /></div>
-            <div><label className="label" htmlFor="ow-end">Ende</label><input id="ow-end" name="endDate" type="date" className="input" /></div>
+            <div><label className="label" htmlFor="ow-role">Rolle</label><input id="ow-role" name="role" className="input" required placeholder="z. B. Testmanager" defaultValue={pre?.rolle ?? ""} /></div>
+            <div><label className="label" htmlFor="ow-rate">Tagessatz (€)</label><input id="ow-rate" name="dailyRate" className="input" inputMode="decimal" defaultValue={pre?.satz ?? ""} /></div>
+            <div><label className="label" htmlFor="ow-start">Start</label><input id="ow-start" name="startDate" type="date" className="input" defaultValue={pre?.start ?? ""} /></div>
+            <div><label className="label" htmlFor="ow-end">Ende</label><input id="ow-end" name="endDate" type="date" className="input" defaultValue={pre?.ende ?? ""} /></div>
             <div><label className="label" htmlFor="ow-ref">Referenz des Vermittlers</label><input id="ow-ref" name="brokerRef" className="input" placeholder="z. B. Projektnummer" /></div>
             <div><label className="label" htmlFor="ow-hint">Endkunde (falls bekannt)</label><input id="ow-hint" name="endCustomerHint" className="input" placeholder="auch „Versicherer, Köln“" /></div>
-            <div><label className="label" htmlFor="ow-bd">Verantwortlicher BD</label><select id="ow-bd" name="bdUserId" className="input" defaultValue=""><option value="">– wie beim Vermittler –</option>{choices.bds.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+            <div><label className="label" htmlFor="ow-bd">Verantwortlicher BD</label><select id="ow-bd" name="bdUserId" className="input" defaultValue=""><option value="">– wie beim Vertragspartner –</option>{choices.bds.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
             <div className="flex items-end sm:col-span-2"><button className="btn" type="submit">Angebot erfassen</button></div>
           </form>
         </details>
@@ -81,7 +93,7 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
       <section className="card">
         <div className="flex flex-wrap items-baseline gap-3 mb-2">
           <h2 className="font-semibold">Vorgänge ({cases.length})</h2>
-          <Segmented label="Ansicht" className="ml-auto" items={[{ href: "/angebot-bestellung", label: "offen", active: filter === "offen" }, { href: "/angebot-bestellung?ansicht=alle", label: "alle", active: filter === "alle" }]} />
+          <Segmented label="Ansicht" className="ml-auto" items={[{ href: "/angebot-bestellung", label: "offen", active: filter === "offen" }, { href: "/angebot-bestellung?ansicht=angebote", label: "Angebote ohne Antwort", active: filter === "angebote" }, { href: "/angebot-bestellung?ansicht=alle", label: "alle", active: filter === "alle" }]} />
         </div>
         {cases.length === 0 ? (
           <p className="empty">{filter === "offen" ? "Nichts offen – jedes Angebot und jede Bestellung ist vollständig verarbeitet." : "Noch keine Vorgänge. Lade oben das erste Angebot oder die erste Bestellung hoch."}</p>
@@ -92,7 +104,7 @@ export default async function AuftragseingangPage({ searchParams }: { searchPara
               {cases.map((c) => (
                 <tr key={c.id}>
                   <td><Link href={`/angebot-bestellung/${c.id}`}><strong>{c.number}</strong></Link><div className="muted text-xs">{channelLabel[c.channel]}{c.isRenewal ? " · Verlängerung" : ""}</div></td>
-                  <td><span className="status" data-tone={c.status === "ENTWURF" ? "warn" : c.status === "BEAUFTRAGT" ? "ok" : undefined}>{caseStatusLabel[c.status] ?? c.status}</span></td>
+                  <td><span className="status" data-tone={c.status === "ENTWURF" ? "warn" : c.status === "BEAUFTRAGT" ? "ok" : undefined}>{caseStatusLabel[c.status] ?? c.status}</span>{c.status === "ANGEBOT_VERSENDET" && <div className="text-xs" style={ageDays(c.createdAt) >= 14 ? { color: "#8a5a00", fontWeight: 600 } : { color: "var(--muted)" }}>seit {ageDays(c.createdAt)} {ageDays(c.createdAt) === 1 ? "Tag" : "Tagen"}{ageDays(c.createdAt) >= 14 ? " – nachfassen" : ""}</div>}</td>
                   <td>{c.partnerName ?? "–"}{c.channel === "VERMITTLER" && <div className="muted text-xs">→ {c.endCustomerName ?? c.endCustomerHint ?? "Endkunde offen"}</div>}</td>
                   <td>{c.personName ?? "–"}<div className="muted text-xs">{c.role ?? ""}</div></td>
                   <td style={{ whiteSpace: "nowrap" }}>{c.startDate ? isoDe(c.startDate) : "?"} – {c.endDate ? isoDe(c.endDate) : "?"}</td>

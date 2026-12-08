@@ -9,7 +9,7 @@ type Step = { key: string; label: string; state: "done" | "open" | "off"; note: 
  * danach die Übergabe ans Backoffice (Timesheets, Rechnung). Zeigt, wo der Fall steht und wer gerade dran ist.
  * Nur Anzeige aus den vorhandenen Angaben des Vorgangs; nichts wird hier geändert.
  */
-export function CaseChain({ c, mocoProjectId }: { c: CaseView; mocoProjectId: number | string | null }) {
+export function CaseChain({ c, mocoProjectId, linkToCase }: { c: CaseView; mocoProjectId: number | string | null; /** an Chance und Einsatz: Überschrift führt zum Vorgang */ linkToCase?: boolean }) {
   if (["ABGESAGT", "STORNIERT"].includes(c.status)) return null;
   const sys = systemStates(c);
   const moco = sys.find((s) => s.key === "moco")!;
@@ -29,7 +29,7 @@ export function CaseChain({ c, mocoProjectId }: { c: CaseView; mocoProjectId: nu
   return (
     <section className="card" aria-label="Stand über die Systeme">
       <div className="flex flex-wrap items-baseline gap-2">
-        <h2 className="font-semibold">Wo der Vorgang steht</h2>
+        <h2 className="font-semibold">{linkToCase ? <>Angebot und Bestellung: <Link href={`/angebot-bestellung/${c.id}`}>{c.number}</Link></> : "Wo der Vorgang steht"}</h2>
         <span className="muted text-sm">{next ? <>Als Nächstes: <strong>{next.label}</strong> – {next.team === "ops" ? "Sales Operations" : "Backoffice"}</> : "Alle Schritte bis zur Projektanlage sind erledigt."}</span>
       </div>
       <ol className="case-chain">

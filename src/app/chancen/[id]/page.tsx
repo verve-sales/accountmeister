@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { mocoLeadAction, moveOpportunityProjectAction } from "../../actions";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { canManageStaffingAt, freelancerOptions, topCandidatesForOpportunities } from "@/modules/staffing/service";
 import { QuickFillForm } from "@/components/QuickFillForm";
@@ -10,6 +10,7 @@ import { notFound, redirect } from "next/navigation";
 import { DomainError } from "@/lib/errors";
 import { getCurrentActor } from "@/modules/identity/session";
 import { getOpportunityDetail, MEDDPICC_KEYS } from "@/modules/opportunities/service";
+import { CaseChain } from "@/app/angebot-bestellung/CaseChain";
 import { canReassignResponsibility } from "@/modules/identity/authz";
 import { listPlaybooks, listRuns, listSalesOpsUsers } from "@/modules/playbooks/service";
 import { PlaybookRuns } from "@/components/PlaybookRuns";
@@ -70,6 +71,11 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { opp, ctx, canEdit } = d;
+  const o2oMod = await import("@/modules/o2o/service");
+  const chainIntake = await o2oMod.canUseOrderIntake(actor).catch(() => false);
+  const chainCases = chainIntake ? await o2oMod.casesFor(actor, { opportunityId: opp.id }).catch(() => []) : [];
+  const chainEngIds = chainCases.map((c) => c.engagementId).filter((x): x is string => !!x);
+  const chainMoco = new Map((chainEngIds.length ? await db.query.engagements.findMany({ where: inArray(schema.engagements.id, chainEngIds), columns: { id: true, mocoProjectId: true } }) : []).map((x) => [x.id, x.mocoProjectId]));
   const mocoLeadPossible = (await import("@/modules/o2o/moco")).mocoWriteOn() && ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG", "ZURUECKGESTELLT"].includes(opp.status);
   const canDeleteHere = canEdit || opp.ownerUserId === actor.userId || ctx.setup.bdUserId === actor.userId || actor.roles.has("CEO") || actor.roles.has("ADMIN");
   const initiatives = (await listInitiatives(actor, opp.accountId)).filter((x) => x.status === "OFFEN" || x.id === opp.initiativeId);
@@ -222,6 +228,12 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
       </details>
       </div>
       <Feedback params={sp} />
+
+      {/* e149: Stand von Angebot und Bestellung über die Systeme – dieselbe Kette wie am Vorgang */}
+      {chainCases.map((c) => <CaseChain key={c.id} c={c} mocoProjectId={chainMoco.get(c.engagementId ?? "") ?? null} linkToCase />)}
+      {chainIntake && chainCases.length === 0 && !["BEAUFTRAGT", "BEENDET", "ZURUECKGESTELLT"].includes(opp.status) && (
+        <p className="text-sm muted">Noch kein Angebot erfasst. <Link href={`/angebot-bestellung?neu=angebot&kunde=${opp.accountId}&rolle=${encodeURIComponent(opp.title)}#ohne-dokument`}>Angebot erfassen</Link> oder das Dokument unter <Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link> hochladen.</p>
+      )}
 
       {/* Kompakter Gesamtverlauf (9.1) – Zustände bleiben je Objekt getrennt */}
       <section className="card">
