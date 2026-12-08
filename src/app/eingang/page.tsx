@@ -40,7 +40,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Eingang</h1>
+      <h1 className="text-2xl font-semibold">Importe <span className="muted text-base font-normal">– Mails, Notizen und Protokolle auswerten lassen</span></h1>
       <Feedback params={params} />
 
       {(inboxAddress || folderOn || forwarded.length > 0) && (

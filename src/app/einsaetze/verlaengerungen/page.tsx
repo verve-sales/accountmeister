@@ -6,7 +6,8 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { isReadOnlyFor } from "@/modules/identity/actor";
 import { listEngagements } from "@/modules/engagements/service";
 import { approachLabel, approachValues } from "@/modules/engagements/contacts";
-import { renewalStatusLabel } from "@/modules/engagements/care";
+import { listRenewalCards, renewalStatusLabel } from "@/modules/engagements/care";
+import { RenewalCards } from "@/components/Renewal";
 import { Feedback } from "@/components/Feedback";
 import { Segmented } from "@/components/ViewSwitch";
 import { EmptyState } from "@/components/EmptyState";
@@ -37,7 +38,9 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
   if (!actor) redirect("/anmelden");
   const sp = await searchParams;
   const win = WINDOWS.find((w) => w.key === sp.z) ?? WINDOWS[0];
-  const { items } = await listEngagements(actor, "laufend");
+  const [{ items }, cards] = await Promise.all([listEngagements(actor, "laufend"), listRenewalCards(actor).catch(() => [])]);
+  const toStart = cards.filter((c) => c.mode === "ANSTOSSEN");
+  const toDecide = cards.filter((c) => c.mode === "ENTSCHEIDEN");
   const rows = items.filter((e) => e.daysToEnd !== null && e.daysToEnd <= win.days).sort((a, b) => (a.daysToEnd ?? 99999) - (b.daysToEnd ?? 99999));
   const accIds = [...new Set(rows.map((e) => e.accountId))];
   const [accounts, persons] = await Promise.all([
@@ -46,6 +49,7 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
   ]);
   const acc = new Map(accounts.map((a) => [a.id, a]));
   const back = `/einsaetze/verlaengerungen?z=${win.key}`;
+  const today = new Date().toISOString().slice(0, 10);
   const open = rows.filter((e) => !DECIDED.includes(e.renewalStatus ?? ""));
   const noContact = open.filter((e) => !e.contacts.renewal).length;
   const noWay = open.filter((e) => !acc.get(e.accountId)?.procurementChannel).length;
@@ -59,16 +63,23 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
       </div>
       <Feedback params={sp} />
       <div className="kpi-row">
+        <a href="#anstossen" className={`kpi${toStart.length ? " kpi-warn" : ""}`}><div className="kpi-value">{toStart.length}</div><div className="kpi-label">Verlängerung anzustoßen{toDecide.length ? ` · ${toDecide.length} zu entscheiden` : ""}</div></a>
         <div className={`kpi${urgent ? " kpi-warn" : ""}`}><div className="kpi-value">{urgent}</div><div className="kpi-label">ohne Entscheidung, Ende in 4 Wochen</div></div>
         <div className="kpi"><div className="kpi-value">{open.length}</div><div className="kpi-label">ohne Entscheidung im gewählten Zeitraum</div></div>
         <div className={`kpi${noContact ? " kpi-warn" : ""}`}><div className="kpi-value">{noContact}</div><div className="kpi-label">davon ohne Ansprechpartner beim Kunden</div></div>
         <div className={`kpi${noWay ? " kpi-warn" : ""}`}><div className="kpi-value">{noWay}</div><div className="kpi-label">davon ohne Beschaffungsweg am Kunden</div></div>
       </div>
+      {(toStart.length > 0 || toDecide.length > 0) && (
+        <section className="card space-y-2" id="anstossen">
+          <h2 className="font-semibold">Jetzt dran <span className="muted text-sm font-normal">– {toStart.length} anzustoßen{toDecide.length ? `, ${toDecide.length} zu entscheiden` : ""}</span></h2>
+          <RenewalCards cards={[...toDecide, ...toStart]} back={`${back}#anstossen`} />
+        </section>
+      )}
       <Segmented label="Zeitraum" items={WINDOWS.map((w) => ({ href: `/einsaetze/verlaengerungen?z=${w.key}`, label: w.label, active: w.key === win.key }))} />
       <section className="card">
         {rows.length === 0 ? <EmptyState tone="done" title="Kein Einsatz läuft in diesem Zeitraum aus" action={{ href: "/einsaetze/verlaengerungen?z=alle", label: "Alle laufenden zeigen" }}>Sobald ein Einsatz in das Fenster rückt, steht er hier mit Ansprechpartner, Weg und Frist.</EmptyState> : (
           <div className="table-wrap"><table className="list text-sm">
-            <thead><tr><th>Person · Kunde</th><th>Ende</th><th>Phase</th><th>Mit wem beim Kunden</th><th>Wer spricht an</th><th>Beschaffungsweg</th><th>Frist · nächster Termin</th></tr></thead>
+            <thead><tr><th>Person · Kunde</th><th>Ende</th><th>Phase</th><th>Mit wem beim Kunden</th><th>Wer spricht an</th><th>Beschaffungsweg</th><th>Frist · nächster Termin</th><th>Unterlagen</th></tr></thead>
             <tbody>
               {rows.map((e) => {
                 const decided = DECIDED.includes(e.renewalStatus ?? "");
@@ -83,7 +94,7 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
                     <td style={{ whiteSpace: "nowrap" }}>{e.endDate ? fmtDate(e.endDate) : "–"}<div><span className="status" data-tone={st.tone}>{st.label}</span></div></td>
                     <td>{e.renewalStatus ? renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus : <span className="muted">noch nicht begonnen</span>}{e.renewalTo ? <div className="muted text-xs">neues Ende {fmtDate(e.renewalTo)}</div> : null}</td>
                     <td>
-                      <div>{e.contacts.renewal ? <>{e.contacts.renewal.name}<span className="muted text-xs"> · fachlich</span></> : <span style={{ color: "#8a5a00" }}>fachlich: fehlt</span>}</div>
+                      <div>{e.contacts.renewal ? <>{e.contacts.renewal.name}<span className="muted text-xs"> · fachlich</span>{e.contacts.renewal.email ? <div className="text-xs"><a href={`mailto:${e.contacts.renewal.email}`}>{e.contacts.renewal.email}</a></div> : null}</> : <span style={{ color: "#8a5a00" }}>fachlich: fehlt</span>}</div>
                       <div>{e.contacts.order ? <>{e.contacts.order.name}<span className="muted text-xs"> · Bestellung</span></> : <span className="muted text-xs">Bestellung: offen</span>}</div>
                       {e.contacts.source === "SETUP" && <div className="muted text-xs">Vorgabe des Projekts</div>}
                       {editable && (
@@ -110,7 +121,8 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
                     </td>
                     <td>{e.contacts.approach ? approachLabel[e.contacts.approach] : <span className="muted">offen</span>}</td>
                     <td>{a?.procurementChannel ? <>{CHANNEL[a.procurementChannel] ?? a.procurementChannel}{a.intermediaryName ? <div className="muted text-xs">{a.intermediaryName}</div> : null}</> : <Link href={`/kunden/${e.accountId}`} style={{ color: "#8a5a00" }}>am Kunden hinterlegen</Link>}{a?.procurementNote ? <div className="muted text-xs" style={{ maxWidth: "14rem" }}>{a.procurementNote}</div> : null}</td>
-                    <td style={{ whiteSpace: "nowrap" }}>{e.renewalDeadline ? <>Entscheidung bis {fmtDate(e.renewalDeadline)}</> : <span className="muted">keine Frist hinterlegt</span>}<div className="muted text-xs">{next ? `nächster Termin ${fmtDate(next)}` : e.nextCheckin ? `Check-in ${fmtDate(e.nextCheckin)}` : "kein Termin"}</div></td>
+                    <td style={{ whiteSpace: "nowrap" }}>{e.renewalDeadline ? <>Entscheidung bis {fmtDate(e.renewalDeadline)}</> : <span className="muted">keine Frist hinterlegt</span>}<div className="muted text-xs">{next ? (next < today && !decided ? <span style={{ color: "var(--danger)" }}>Anstoß war fällig am {fmtDate(next)}</span> : `nächster Termin ${fmtDate(next)}`) : e.nextCheckin ? `Check-in ${fmtDate(e.nextCheckin)}` : "kein Termin"}</div></td>
+                    <td className="text-xs">{e.procurement.complete === true ? "vollständig" : e.procurementException ? "Ausnahme" : e.procurement.complete === false ? <Link href={`/einsaetze/${e.id}#vertraege`}>{e.procurement.required.filter((r) => r.ok).length}/{e.procurement.required.length} – ergänzen</Link> : <span className="muted">–</span>}</td>
                   </tr>
                 );
               })}
@@ -118,7 +130,7 @@ export default async function VerlaengerungenPage({ searchParams }: { searchPara
           </table></div>
         )}
       </section>
-      <p className="muted text-xs">Ansprechpartner und „wer spricht an“ gelten je Einsatz; mit dem Haken werden sie zur Vorgabe des Projekts und damit für neue Einsätze übernommen. Der Beschaffungsweg steht am Kunden. Anstoßen, entscheiden und umsetzen bleibt am Einsatz und im <Link href="/vertragsbuero#anstossen">Vertragsbüro</Link>.</p>
+      <p className="muted text-xs">Ansprechpartner und „wer spricht an“ gelten je Einsatz; mit dem Haken werden sie zur Vorgabe des Projekts und damit für neue Einsätze übernommen. Der Beschaffungsweg steht am Kunden. Dies ist die eine Liste für Verlängerungen: Start, Sales-Ops-Sicht und Einsatzliste zählen dieselben Fälle und verweisen hierher.</p>
     </div>
   );
 }

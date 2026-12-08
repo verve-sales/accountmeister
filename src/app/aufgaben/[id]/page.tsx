@@ -57,6 +57,12 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   const final = w.status === "ERLEDIGT" || w.status === "VERWORFEN";
   const worker = r.assignee || (!w.assigneeUserId && r.teamMember);
   const targets = await workTargets(actor);
+  // e147: die Aufgabe führt zur Arbeit – laufende Einsätze des Kunden und die passenden Arbeitsorte, soweit ich sie sehen darf
+  const related = !final && w.accountId ? await (async () => {
+    const [{ listEngagements }, { canUseOrderIntake }] = await Promise.all([import("@/modules/engagements/service"), import("@/modules/o2o/service")]);
+    const engs = (await listEngagements(actor, "laufend").catch(() => ({ items: [] }))).items.filter((e) => e.accountId === w.accountId && (w.subjectType !== "EINSATZ" || e.id === w.subjectId));
+    return { engs: engs.map((e) => ({ id: e.id, personName: e.personName, title: e.title, endDate: e.endDate })), intake: await canUseOrderIntake(actor).catch(() => false) };
+  })() : null;
   const checklist = (w.checklist as { text: string; done: boolean }[]) ?? [];
   const fieldValues = w.fields as Record<string, string>;
 
@@ -111,6 +117,24 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
         {w.statusNote && <p className="text-sm mt-3"><span className="muted">Hinweis zum Status:</span> {w.statusNote}</p>}
         {w.result && <p className="text-sm mt-2" style={{ whiteSpace: "pre-wrap" }}><span className="muted">Ergebnis:</span> {w.result}</p>}
       </section>
+
+      {related && (related.engs.length > 0 || related.intake) && (
+        <section className="card" id="arbeitsorte">
+          <h2 className="font-semibold">Wo die Arbeit liegt <span className="muted text-sm font-normal">– zu {w.accountName ?? "diesem Kunden"}</span></h2>
+          {related.engs.length > 0 && (
+            <ul className="text-sm mt-2 space-y-1">
+              {related.engs.map((e) => (
+                <li key={e.id}><Link href={`/einsaetze/${e.id}`} className="font-medium">{e.personName}</Link> <span className="muted">· {e.title}{e.endDate ? ` · endet ${fmtDate(e.endDate)}` : ""}</span> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>Verlängerung</Link> · <Link href={`/einsaetze/${e.id}#vertraege`}>Unterlagen und Bestellnummer</Link></li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2 mt-3">
+            {related.intake && <Link href="/angebot-bestellung" className="btn btn-secondary btn-small">Angebot oder Bestellung erfassen</Link>}
+            <Link href="/einsaetze/verlaengerungen?z=alle" className="btn btn-secondary btn-small">Verlängerungen</Link>
+            <Link href={`/kunden/${w.accountId}`} className="btn btn-secondary btn-small">Kunde öffnen</Link>
+          </div>
+        </section>
+      )}
 
       {!final && (
         <section className="card space-y-3">

@@ -937,14 +937,17 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
   // e68 (E3): Wertblick wie bei der Geschäftsführung – laufender Monatsumsatz und was in 8 Wochen ohne Entscheidung ausläuft
   const { listEngagements } = await import("@/modules/engagements/service");
   const { revenueKpis } = await import("@/modules/overview/gf");
-  const running = (await listEngagements(actor, "laufend").catch(() => ({ items: [] as { id: string; daysToEnd: number | null; renewalStatus: string | null }[] }))).items;
+  const all = (await listEngagements(actor, "laufend").catch(() => ({ items: [] as { id: string; status: string; daysToEnd: number | null; renewalStatus: string | null }[] }))).items;
+  // e147: „laufend“ heißt gestartet – geplante Einsätze stehen daneben (wie auf dem Start der Geschäftsführung)
+  const running = all.filter((e) => !["VORBEREITUNG", "GEPLANT"].includes(e.status));
+  const planned = (await revenueKpis(all.filter((e) => ["VORBEREITUNG", "GEPLANT"].includes(e.status)).map((e) => e.id), new Set())).revenueMonth;
   const rev = await revenueKpis(running.map((e) => e.id), new Set(running.filter((e) => e.daysToEnd !== null && e.daysToEnd <= 56 && !["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(e.renewalStatus ?? "")).map((e) => e.id)));
   const eur = (n: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`;
   return (
     <KpiRow>
-      {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}`} href="/einsaetze?f=enden_8w" />}
-      <KpiTile value={k.anzustossen} label="Verlängerung anzustoßen" href="/vertragsbuero#anstossen" tone={t(k.anzustossen)} />
-      <KpiTile value={k.ohneAnsprechpartner} label="ohne Verlängerungs-Ansprechpartner" href="/einsaetze?f=ohne_ansprechpartner" tone={t(k.ohneAnsprechpartner)} />
+      {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
+      <KpiTile value={k.anzustossen} label="Verlängerung anzustoßen" href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
+      <KpiTile value={k.ohneAnsprechpartner} label="laufende Einsätze ohne Verlängerungs-Ansprechpartner" href="/einsaetze/verlaengerungen?z=alle" tone={t(k.ohneAnsprechpartner)} />
       <KpiTile value={k.unterlagenOffen} label="Unterlagen offen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
       <KpiTile value={k.endeUeberschritten} label="Ende überschritten" href="/einsaetze?f=ende_ueberschritten" tone={t(k.endeUeberschritten)} />
       <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />

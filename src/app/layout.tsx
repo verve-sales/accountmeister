@@ -79,7 +79,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const teamLead = actor ? (await (await import("@/modules/teamlead/service")).ledTeams(actor).catch(() => [])).length > 0 : false;
   const rateCard = actor ? await (await import("@/modules/ratecard/service")).canSeeRateCard(actor).catch(() => false) : false;
   // e133: Menüpunkt je Team-Eingang (bisher nur als Verweis auf der Startseite erreichbar)
-  const teamInbox: NavItem[] = actor ? (await (await import("@/modules/work/service")).myTeamLinks(actor).catch(() => [])).map((t) => ({ href: `/team/${t.id}`, label: `Eingang ${t.name}`, icon: "inbox" })) : [];
+  const teamInbox: NavItem[] = actor ? (await (await import("@/modules/work/service")).myTeamLinks(actor).catch(() => [])).slice(0, 1).map(() => ({ href: "/meine-arbeit?v=team#vorgaenge", label: "Team-Eingang", icon: "inbox" })) : [];
   // e133: ohne Vertriebs-, Betriebs- oder Backoffice-Rolle gilt die Reihenfolge „das Eigene zuerst“
   const anyRole = (r: string) => !!actor && (actor.roles.has(r as never) || [...actor.accountRoles.values()].some((set) => set.has(r as never)));
   const plainNav = !!actor && !tsOnly && !tsBoard && !["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ADMIN", "COACH"].some(anyRole);
@@ -92,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : actor && plainNav
     ? ([
         // e133: Berater, Kontaktpaten und Teamleitungen ohne Vertriebsrolle – das Eigene zuerst, Vertrieb in einer Gruppe. Es entfällt nichts.
-        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, ...teamInbox]) },
+        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Importe", icon: "file" }, ...teamInbox]) },
         { label: "Mein Team", icon: "users", items: only([teamLead ? { href: "/mein-team", label: "Mein Team", icon: "users" } : null, rateCard ? { href: "/ratecard", label: "Ratecard", icon: "calculator" } : null]) },
         { label: "Mein Timesheet", icon: "calendar", items: only([tsConsultant ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null]) },
         { label: "Meine Kunden", icon: "building", items: only([L("kunden", "building"), L("runde", "refresh"), staffing ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null]) },
@@ -103,7 +103,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : actor
     ? [
         // e139: Bereiche nach Aufgaben – jede Seite hat genau einen Ort; Hilfe steht als „?“ in der Kopfzeile
-        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Eingang", icon: "file" }, tsConsultant ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null, ...teamInbox]) },
+        { label: "Heute", icon: "home", items: only([{ href: "/start", label: "Start", icon: "home" }, { href: "/meine-arbeit", label: "Meine Arbeit", icon: "check" }, { href: "/eingang", label: "Importe", icon: "file" }, tsConsultant ? { href: "/timesheets", label: "Timesheet hochladen", icon: "calendar" } : null, ...teamInbox]) },
         { label: "Kunden", icon: "building", items: only([{ href: "/kunden", label: "Kunden", icon: "building" }, L("runde", "refresh"), ...(actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || [...actor.accountRoles.values()].some((r) => r.has("PRINCIPAL")) ? [{ href: "/entwicklung", label: "Kundenentwicklung (KI)", icon: "route" }] : []), cfg.FEATURE_ARTEFAKTE === "true" ? { href: "/artefakte", label: "Artefakte", icon: "book" } : null]) },
         { label: "Pipeline", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("besetzung", "userplus"), allowed.has("besetzung") && canBrowseFreelancerPool(actor) ? { href: "/besetzung/freelancer", label: "Freelancer-Pool", icon: "users" } : null, cfg.FEATURE_VORGEHEN === "true" ? { href: "/vorgehen", label: "Vorgehensmuster", icon: "route" } : null]) },
         { label: "Einsätze", icon: "briefcase", items: only([asgAllowed || allowed.has("einsaetze") ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null, asgAllowed || allowed.has("einsaetze") ? { href: "/einsaetze/verlaengerungen", label: "Verlängerungen", icon: "refresh" } : null, ...(intakeAllowed ? [{ href: "/angebot-bestellung", label: "Angebot & Bestellung", icon: "file", badge: intake.drafts }] : []), ...(driftAllowed ? [{ href: "/gleichlauf", label: "Nicht im Gleichlauf", icon: "swap" }] : []), L("salesops", "clipboard"), ...(tsBoard ? [{ href: "/abrechnung", label: "Timesheets & Abrechnung", icon: "calculator" }] : []), ...(actor.roles.has("CEO") ? [{ href: "/abrechnung/pilot", label: "Timesheet-Pilot", icon: "calendar" }] : [])]) },

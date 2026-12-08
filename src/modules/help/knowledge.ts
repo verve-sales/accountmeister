@@ -52,7 +52,7 @@ Moco wird im Probelauf nur geplant (Schritte am Vorgang: Lead, Firma, Kontakt �
   {
     id: "eingang-ki",
     title: "Was gibt es Neues? – Mails und Notizen von der KI auswerten lassen",
-    where: "Start → „Was gibt es Neues?“ · Eingang (Postfach) · Quelle → „Mit KI (neu) auswerten“",
+    where: "Start → „Was gibt es Neues?“ · Importe (früher „Eingang“) · Quelle → „Mit KI (neu) auswerten“",
     keywords: ["was gibt es neues", "mail", "e-mail", "einspielen", "auswerten", "eingang", "ki", "karte", "vorschlag", "neuer kunde", "verlängerung", "signatur", "funktion", "erledigt", "abhaken", "postfach", "neu auswerten"],
     body: `Mail, Mailverlauf, Notiz oder Protokoll einfügen (oder im Eingang aus dem Postfach übernehmen) – Kunde/Projekt steht standardmäßig auf „automatisch erkennen“. Erkannt wird über Absender- und Mailadressen, Domänen, Kunden-, Personen- und Einsatznamen; ist kein Kunde bekannt, schlägt die KI „Neuer Kunde“ vor.
 Die KI bekommt das Lagebild des Kunden mit (Chancen, laufende Einsätze mit Verlängerungsstand, offene Aufgaben und Fragen, Personen mit Funktion) und macht daraus Karten: neuer Kunde/Projekt, Person mit Funktion, Bereich, E-Mail und Buying-Center-Rolle (bestehende Person wird ergänzt), neue Chance, neuer Stand einer bestehenden Chance (bestätigt, abgesagt, zurückgestellt), Verlängerung oder Ende eines Einsatzes, Stimmung zu einem Einsatz (wird Check-in), Besetzung, Freelancer (Pool oder Kandidatur), Aufgabe mit echtem Datum („bis Ende des Monats“ → Datum), „Erledigt“ (offene Aufgabe/Frage wird abgehakt), offene Frage, Beobachtung.
@@ -301,7 +301,7 @@ Sehen dürfen eine Aufgabe die Beteiligten und alle, die das Bezugsobjekt (Kunde
   {
     id: "teams",
     title: "Teams, Team-Eingang und Leistungskatalog",
-    where: "Meine Arbeit → „Eingang Sales Operations“; Team-Seite; Verwaltung → Teams (Betriebsverwaltung, Principals, CEO)",
+    where: "Heute → „Team-Eingang“ (alle Teams, in denen du Mitglied bist); Team-Seite; Verwaltung → Teams (Betriebsverwaltung, Principals, CEO)",
     keywords: ["team", "teams", "warteschlange", "eingang", "team eingang", "sales ops", "sales operations", "leistung", "leistungskatalog", "anfrageart", "sla", "werktage", "uebernehmen", "verteilen", "leitung"],
     body: `Teams haben einen eigenen Eingang. Anfragen an ein Team warten dort, bis ein Mitglied „Übernehmen“ klickt; die Team-Leitung (sowie Principals und CEO) kann zuweisen. Wer die Rolle Sales Operations hat, gehört automatisch zum Team Sales Operations.
 Leistungskatalog Sales Operations (Standard): Ausschreibung aufbereiten (5 Werktage, mit Prüfung), Profil anpassen (3, mit Prüfung), Unterlagen zusammenstellen (3), Angebot formatieren (2, mit Prüfung). Jede Anfrageart bringt Pflichtangaben und eine Checkliste mit; die Frist (SLA) zählt Werktage ohne Wochenenden und NRW-Feiertage. Ampel im Eingang: SLA ok, knapp (≤ 1 Werktag), überschritten.

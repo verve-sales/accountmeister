@@ -58,3 +58,11 @@ Regel: Dieselbe Zahl trägt überall dieselbe Bezeichnung und führt per Klick z
 | Freelancer-Rechnung prüfen, zur Auszahlung an die Geschäftsführung | Backoffice (noch nicht im Accountmeister) |
 
 Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
+
+## Ein Ort je Aufgabe (e147)
+
+- **Verlängerungen:** Die eine Liste ist Einsätze › Verlängerungen (Ansprechpartner, wer spricht an, Beschaffungsweg, Frist, Unterlagen, Anstoßen und Entscheiden). Start, Sales-Ops-Sicht und Einsatzliste zählen dieselben Fälle und verweisen dorthin.
+- **Team-Eingang:** ein Menüpunkt für alle Teams, in denen ich Mitglied bin (Meine Arbeit › Aufgaben im Team › Team-Eingang).
+- **Importe:** der bisherige Menüpunkt „Eingang“ – Mails, Notizen und Protokolle auswerten lassen.
+- **Aufgabe:** zeigt unter „Wo die Arbeit liegt“ die laufenden Einsätze des Kunden und die passenden Arbeitsorte.
+- **Umsatz laufend:** nur gestartete Einsätze; geplante stehen daneben.
