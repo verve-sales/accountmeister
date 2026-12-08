@@ -21,6 +21,11 @@ export default async function VertragsbueroPage({ searchParams }: { searchParams
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   if (!canUseSalesOps(actor)) notFound();
+  // e150: Start und Sales-Ops-Sicht sind für Sales Operations ein Arbeitsplatz
+  const { availableViews } = await import("@/modules/dashboard/service");
+  const myViews: string[] = await availableViews(actor).catch(() => []);
+  const hat = (["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ANKER", "COACH"] as const).find((v) => myViews.includes(v)) ?? null;
+  if (hat === "SALES_OPS") redirect("/start");
   const [o, cleanN] = await Promise.all([salesOpsOverview(actor), canClean(actor) ? cleanupCount(actor) : Promise.resolve(0)]);
   const k = o.kpis;
   return (

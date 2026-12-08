@@ -72,7 +72,7 @@ export async function rightsOf(viewer: Actor, userId: string) {
   const leads = teamRows.filter((t) => t.lead && t.key !== "SALES_OPS");
   add("Teamleitung", ceo ? "alle" : leads.length ? "eigene" : "keine", ceo ? "Fakten zu allen Teams" : leads.length ? `Fakten zu ${leads.map((t) => t.name).join(", ")}` : "nein", ceo ? "Geschäftsführung" : leads.length ? "Leitung im Team (aus Moco oder von Hand)" : "leitet kein Team");
   add("Ziele für Principals setzen", canSetTargets(a) ? "ja" : "keine", canSetTargets(a) ? "ja" : "nein", canSetTargets(a) ? "Geschäftsführung" : "–");
-  add("Moco-Import und Abgleich", canRunMocoImport(a) ? "ja" : "keine", canRunMocoImport(a) ? "ja" : "nein", canRunMocoImport(a) ? (ceo ? "Geschäftsführung" : "Principal") : "nur Geschäftsführung und Principal");
+  add("Moco-Import und Abgleich", canRunMocoImport(a) ? "ja" : "keine", canRunMocoImport(a) ? "ja" : "nein", canRunMocoImport(a) ? (ceo ? "Geschäftsführung" : a.roles.has("PRINCIPAL") ? "Principal" : "Sales Operations") : "nur Geschäftsführung, Principal und Sales Operations");
   add("Bereinigung", canClean(a) ? "ja" : "keine", canClean(a) ? "ja" : "nein", canClean(a) ? "Geschäftsführung oder Sales Operations" : "–");
   add("Verwaltung (Betrieb)", a.roles.has("ADMIN") ? "ja" : "keine", a.roles.has("ADMIN") ? "ja – ohne automatischen Inhaltszugriff" : "nein", a.roles.has("ADMIN") ? "Rolle Administration" : "–");
 

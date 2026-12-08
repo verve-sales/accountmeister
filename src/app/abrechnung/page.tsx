@@ -8,7 +8,7 @@ import { approvalLabel, board, filterBoardRows, canUseBoard, loadTsSettings, lis
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { mocoEnabled, mocoInvoiceUrl } from "@/modules/moco/client";
 import { todayIso } from "@/modules/work/calendar";
-import { assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, mocoBillingCheckAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
+import { remindMissingTimesheetsAction, assignPendingTimesheetAction, discardParkedAction, parkTimesheetAction, moveTimesheetAction, unbookTimesheetAction, withdrawTimesheetAction, bookTimesheetAction, chooseMocoTaskAction, clarifyTimesheetAction, confirmTimesheetAction, markTimesheetAction, mocoBillingCheckAction, refileTimesheetAction, timesheetSettingAction, uploadTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheets & Abrechnung" };
 
@@ -79,6 +79,14 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         <div className="kpi"><div className="kpi-value" style={b.counts.billable && b.overdueBilling ? { color: "var(--danger)" } : undefined}>{b.counts.billable}</div><div className="kpi-label">abzurechnen · {b.counts.billed} erledigt{b.counts.payoutOpen ? ` · ${b.counts.payoutOpen} Freelancer-Zahlung offen` : ""}</div></div>
         <div className="kpi"><div className="kpi-value">{fmtHours(b.counts.hours)} h</div><div className="kpi-label">{fmtHours(daysOf(b.counts.hours))} Tage{b.counts.revenue ? ` · ${eur(b.counts.revenue)} nach VK` : ""}</div></div>
       </section>
+
+      {b.counts.missing > 0 && (
+        <form action={remindMissingTimesheetsAction} className="flex flex-wrap items-center gap-3">
+          <input type="hidden" name="month" value={month} /><input type="hidden" name="back" value={back} />
+          <button className="btn btn-secondary btn-small" type="submit">Fehlende erinnern ({b.counts.missing})</button>
+          <span className="muted text-xs">Interne werden direkt erinnert, bei Freelancern der BD des Einsatzes. Höchstens einmal am Tag je Einsatz.</span>
+        </form>
+      )}
 
       <nav className="pills" aria-label="Filter">
         {FILTERS.map((f) => (

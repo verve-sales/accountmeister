@@ -60,11 +60,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (actor && canSeeRound(actor)) allowed.add("runde");
   if (actor && staffing && (staffingNav(actor) || coachNav(actor))) allowed.add("einsaetze");
   if (actor && staffing && staffingNav(actor)) allowed.add("besetzung");
-  if (actor && staffing && canUseSalesOps(actor)) allowed.add("salesops");
+  // e150: Wer als Sales Operations startet, hat die Sales-Ops-Sicht auf dem Start – kein zweiter Menüpunkt
+  if (actor && staffing && canUseSalesOps(actor) && hat !== "SALES_OPS") allowed.add("salesops");
   if (actor && canClean(actor)) allowed.add("bereinigung");
   const unread = actor ? await unreadCount(actor).catch(() => 0) : 0;
   // Moco (Etappe 31): Link für Importberechtigte, wenn die Anbindung an ist, oder bei offenen Hinweisen für die Person
-  const mocoLink = actor && cfg.MOCO_MODE !== "off" && (actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || (await (await import("@/modules/moco/sync")).openHintCount(actor).catch(() => 0)) > 0);
+  const mocoLink = actor && cfg.MOCO_MODE !== "off" && (actor.roles.has("CEO") || actor.roles.has("PRINCIPAL") || actor.roles.has("SALES_OPS") || (await (await import("@/modules/moco/sync")).openHintCount(actor).catch(() => 0)) > 0);
   const asgAllowed = actor ? await canUseAssignments(actor).catch(() => false) : false;
   // e136: eine Liste für alles, was zwischen Accountmeister und Moco nicht übereinstimmt (löst „Übergaben“ im Menü ab)
   const driftAllowed = actor && staffing ? await (await import("@/modules/gleichlauf/service")).canSeeDrift(actor).catch(() => false) : false;
@@ -79,7 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const teamLead = actor ? (await (await import("@/modules/teamlead/service")).ledTeams(actor).catch(() => [])).length > 0 : false;
   const rateCard = actor ? await (await import("@/modules/ratecard/service")).canSeeRateCard(actor).catch(() => false) : false;
   // e133: Menüpunkt je Team-Eingang (bisher nur als Verweis auf der Startseite erreichbar)
-  const teamInbox: NavItem[] = actor ? (await (await import("@/modules/work/service")).myTeamLinks(actor).catch(() => [])).slice(0, 1).map(() => ({ href: "/meine-arbeit?v=team#vorgaenge", label: "Team-Eingang", icon: "inbox" })) : [];
+  const teamInbox: NavItem[] = actor ? (await (await import("@/modules/work/service")).myTeamLinks(actor).catch(() => [])).slice(0, 0).map(() => ({ href: "/meine-arbeit#zu-uebernehmen", label: "Team-Eingang", icon: "inbox" })) : []; // e150: Aufgaben ans Team stehen oben auf Start und Meine Arbeit
   // e133: ohne Vertriebs-, Betriebs- oder Backoffice-Rolle gilt die Reihenfolge „das Eigene zuerst“
   const anyRole = (r: string) => !!actor && (actor.roles.has(r as never) || [...actor.accountRoles.values()].some((set) => set.has(r as never)));
   const plainNav = !!actor && !tsOnly && !tsBoard && !["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ADMIN", "COACH"].some(anyRole);

@@ -282,7 +282,7 @@ export async function resolveHint(actor: Actor, hintId: string, decision: "UEBER
       }
     }
   } else {
-    if (!canRunMocoImport(actor)) throw new ForbiddenError("Diese Hinweise bearbeiten CEO oder Principal.");
+    if (!canRunMocoImport(actor)) throw new ForbiddenError("Diese Hinweise bearbeiten Geschäftsführung, Principal oder Sales Operations.");
     if (decision === "UEBERNEHMEN" && h.kind === "NUTZER_INAKTIV" && h.subjectId) {
       await db.update(schema.users).set({ status: "INACTIVE", updatedAt: new Date() }).where(eq(schema.users.id, h.subjectId));
       await recordAudit(db, actor, "user.deactivated", "USER", h.subjectId, { quelle: "Moco" });
@@ -551,7 +551,7 @@ export async function repairImportedRates(ws: string, projects: MocoProject[], c
 
 /** e121: Prüfung von Hand (Seite Moco) – alle Projekte frisch aus Moco, mit Befund je Grund. */
 export async function runRateCheck(actor: Actor, client: MocoClient = getMocoClient(), adopt?: string[] | "ALLE"): Promise<RateCheck> {
-  if (!canRunMocoImport(actor)) throw new ForbiddenError("Die Prüfung stoßen CEO oder Principal an.");
+  if (!canRunMocoImport(actor)) throw new ForbiddenError("Die Prüfung stoßen Geschäftsführung, Principal oder Sales Operations an.");
   const projects = await client.projects({ includeArchived: false });
   // „ALLE“ = alle Zeilen der letzten Prüfung, in denen Moco einen Satz hat und der Accountmeister abweicht bzw. keinen hat
   const ids = adopt === "ALLE" ? ((await lastRateCheck(actor.workspaceId))?.rows ?? []).filter((x) => x.moco != null && isOpenRateRow(x.result)).map((x) => x.engagementId) : adopt ?? [];

@@ -56,7 +56,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
   await ensureInitiativeRemindersSafe(actor);
   await ensureRenewalRunsSafe(actor);
   await ensureOverdueNotificationsSafe(actor);
-  const tab = (TABS.find((t) => t.key === params.v)?.key ?? "beauftragt") as (typeof TABS)[number]["key"];
+  const tab = (TABS.find((t) => t.key === params.v && t.key !== "team")?.key ?? "beauftragt") as (typeof TABS)[number]["key"];
   const filter = (workFilterValues as readonly string[]).includes(params.f ?? "") ? (params.f as WorkFilter) : "alle";
   const [work, targets] = await Promise.all([listMyWork(actor, filter), workTargets(actor)]);
   const checkins = getConfig().FEATURE_BESETZUNG === "true" ? await listMyCheckins(actor) : [];
@@ -219,7 +219,7 @@ export default async function MeineArbeitPage({ searchParams }: { searchParams: 
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-3 mb-3">
-          <Segmented label="Ansicht" items={TABS.filter((t) => t.key !== "team" || work.myTeams.length).map((t) => ({ href: `/meine-arbeit?v=${t.key}&f=${filter}#vorgaenge`, label: t.label, active: tab === t.key, count: tabCount[t.key] }))} />
+          <Segmented label="Ansicht" items={TABS.filter((t) => t.key !== "team").map((t) => ({ href: `/meine-arbeit?v=${t.key}&f=${filter}#vorgaenge`, label: t.label, active: tab === t.key, count: tabCount[t.key] }))} />
           <Pills label="Filter" items={FILTERS.map((f) => ({ href: `/meine-arbeit?v=${tab}&f=${f.key}#vorgaenge`, label: f.label, active: filter === f.key }))} />
         </div>
         <WorkList items={tabItems} empty={filter === "alle" ? "Nichts offen." : "Nichts in diesem Filter."} perspective={tab === "mir" ? "assignee" : tab === "beauftragt" ? "requester" : "queue"} />

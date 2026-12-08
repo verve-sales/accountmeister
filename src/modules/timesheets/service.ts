@@ -538,6 +538,33 @@ async function teamLeadsOf(workspaceId: string, userIds: string[]): Promise<Map<
 }
 
 /** Einsatzakte: Stand der letzten Monate (ohne Sätze) – für alle, die den Einsatz sehen. */
+/**
+ * e150: Sammelerinnerung für fehlende Timesheets eines Monats. Interne werden selbst erinnert, bei Freelancern der BD des
+ * Einsatzes (er hat den Kontakt). Höchstens einmal am Tag je Einsatz; keine Sätze, keine Stunden in der Meldung.
+ */
+export async function remindMissingTimesheets(actor: Actor, month = previousMonth()): Promise<{ erinnert: number; einsaetze: number }> {
+  await requireBackoffice(actor);
+  const b = await board(actor, month);
+  const missing = b.rows.filter((r) => r.status === "ERWARTET");
+  if (!missing.length) return { erinnert: 0, einsaetze: 0 };
+  const engs = await db.query.engagements.findMany({ where: inArray(schema.engagements.id, missing.map((r) => r.engagementId)), columns: { id: true, internalUserId: true, bdUserId: true } });
+  const { notify } = await import("@/modules/notifications/service");
+  const day = todayIso();
+  let n = 0;
+  for (const r of missing) {
+    const e = engs.find((x) => x.id === r.engagementId);
+    const to = e?.internalUserId ?? e?.bdUserId;
+    if (!to) continue;
+    n += await notify(db, {
+      workspaceId: actor.workspaceId, userIds: [to], kind: "UEBERFAELLIG", actorUserId: actor.userId,
+      title: e?.internalUserId ? `Timesheet ${monthLabel(month)} fehlt: ${r.accountName} – bitte hochladen` : `Timesheet ${monthLabel(month)} fehlt: ${r.person} bei ${r.accountName} – bitte beim Freelancer anfordern`,
+      link: e?.internalUserId ? "/timesheets" : `/einsaetze/${r.engagementId}`, dedupeKey: `ts-erinnerung:${r.engagementId}:${month}:${day}`,
+    });
+  }
+  await recordAudit(db, actor, "timesheet.reminded", "WORKSPACE", actor.workspaceId, { monat: month, einsaetze: missing.length, erinnert: n });
+  return { erinnert: n, einsaetze: missing.length };
+}
+
 export async function timesheetsOfEngagement(engagementId: string) {
   return db.query.timesheets.findMany({ where: eq(schema.timesheets.engagementId, engagementId), columns: { id: true, month: true, status: true, confirmedHours: true, readHours: true, billedAt: true, spWebUrl: true }, orderBy: (t, { desc }) => desc(t.month), limit: 6 });
 }

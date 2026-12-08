@@ -2088,7 +2088,7 @@ export async function mocoSyncNowAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, "/moco"), async (actor) => {
     const { canRunMocoImport } = await import("@/modules/moco/import");
-    if (!canRunMocoImport(actor)) throw new DomainError("FORBIDDEN", "Den Abgleich stoßen CEO oder Principal an.", 403);
+    if (!canRunMocoImport(actor)) throw new DomainError("FORBIDDEN", "Den Abgleich stoßen Geschäftsführung, Principal oder Sales Operations an.", 403);
     const { runJob } = await import("@/modules/notifications/worker");
     const { runMocoSync, runDailyMocoSync } = await import("@/modules/moco/sync");
     let counts: Record<string, number> = {};
@@ -2817,6 +2817,15 @@ export async function confirmTimesheetAction(fd: FormData) {
     const ts = await confirmTimesheet(actor, data);
     const moco = ts.mocoState === "GEBUCHT" ? ` In Moco gebucht (${ts.mocoActivities.length} Tage).` : ts.mocoState === "VORHANDEN" ? " Stand schon so in Moco." : ts.mocoState ? ` Nicht in Moco gebucht: ${ts.mocoError ?? ""}` : "";
     throw new PendingInfo(`Bestätigt: ${fmtHours(ts.confirmedHours)} h.${moco} ${ts.spWebUrl ? "Das Original liegt in SharePoint unter Timesheets › " + ts.month + "." : ts.spError ? `SharePoint-Ablage fehlgeschlagen (${ts.spError}) – das Backoffice sieht es.` : "Das Backoffice sieht es jetzt."}`, withoutParam(back, "pruefen"));
+  }, "");
+}
+
+export async function remindMissingTimesheetsAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, "/abrechnung"), async (actor) => {
+    const { remindMissingTimesheets } = await import("@/modules/timesheets/service");
+    const r = await remindMissingTimesheets(actor, data.month || undefined);
+    throw new PendingInfo(r.einsaetze === 0 ? "Es fehlt kein Timesheet." : r.erinnert === 0 ? `Für ${r.einsaetze} fehlende Timesheets wurde heute schon erinnert.` : `${r.erinnert} Erinnerung(en) verschickt – Interne direkt, bei Freelancern der BD des Einsatzes.`);
   }, "");
 }
 

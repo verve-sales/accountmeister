@@ -37,6 +37,8 @@ export type FreelancerRow = {
   engagement: { id: string; accountId: string; accountName: string; title: string; end: string | null; status: string } | null;
   moreEngagements: number;
   freeFrom: string | null;
+  /** läuft eine Verlängerung (angestoßen, angeboten oder bestätigt): frei erst nach dem neuen Ende */
+  freeFromIfRenewed: string | null;
   ek: { rate: string; unit: string } | null;
   contract: string | null;
   checklist: CheckItem[];
@@ -68,6 +70,7 @@ export async function freelancerOverview(actor: Actor): Promise<{ rows: Freelanc
   const fls = await db.query.freelancers.findMany({ where: and(eq(schema.freelancers.workspaceId, actor.workspaceId), isNull(schema.freelancers.mergedIntoId)), orderBy: asc(schema.freelancers.displayName) });
   const ids = fls.map((f) => f.id);
   const engs = ids.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.freelancerId, ids), inArray(schema.engagements.status, RUNNING)) }) : [];
+  const renewals = engs.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, engs.map((e) => e.id)), inArray(schema.renewalDecisions.status, ["IN_ABSTIMMUNG", "ANGEBOTEN", "BESTAETIGT"])), columns: { engagementId: true, proposedTo: true } }) : [];
   const [accounts, periods, contracts, cands] = await Promise.all([
     engs.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(engs.map((e) => e.accountId))]), columns: { id: true, name: true } }) : [],
     contractual && engs.length ? db.query.engagementPeriods.findMany({ where: and(inArray(schema.engagementPeriods.engagementId, engs.map((e) => e.id)), isNull(schema.engagementPeriods.supersededById)) }) : [],
@@ -88,6 +91,7 @@ export async function freelancerOverview(actor: Actor): Promise<{ rows: Freelanc
       engagement: e ? { id: e.id, accountId: e.accountId, accountName: an.get(e.accountId) ?? "?", title: e.title, end: e.actualEnd ?? e.plannedEnd, status: e.status } : null,
       moreEngagements: Math.max(0, mine.length - 1),
       freeFrom: mine.length ? (lastEnd ? plusDaysIso(lastEnd, 1) : null) : f.availableFrom ?? null,
+      freeFromIfRenewed: (() => { const to = renewals.filter((r) => mine.some((m) => m.id === r.engagementId) && r.proposedTo).map((r) => r.proposedTo!).sort().at(-1); return to && lastEnd && to > lastEnd ? plusDaysIso(to, 1) : null; })(),
       ek: ekRate ? { rate: String(ekRate), unit: p?.ek ? p.rateUnit : f.ekUnit } : null,
       contract,
       checklist: freelancerChecklist(f, { contractual, inEngagement: !!e, contract, ekAtEngagement: !!p?.ek }),

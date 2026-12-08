@@ -978,3 +978,8 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .checklist { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .25rem 1rem; }
 .checklist li[data-ok="true"] { color: #1f7a3d; }
 .checklist li[data-ok="false"] { color: #8a5a00; }
+
+/* e150: Punktleiste für Vollständigkeit */
+.dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+.dots > span { width: 9px; height: 9px; border-radius: 999px; border: 1.5px solid #b98a2f; background: transparent; }
+.dots > span[data-ok="true"] { border-color: #2f8f52; background: #2f8f52; }

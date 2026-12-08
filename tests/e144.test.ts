@@ -44,7 +44,7 @@ describe("e144: Aufgaben ans Team kommen beim Team an", () => {
     const [h] = await db.insert(schema.mocoHints).values({ workspaceId: s.workspaceId, subjectType: "PROJEKT", subjectId: null, kind: "NEUES_PROJEKT", title: `Neues Projekt in Moco ${u()} (fiktiv)`, payload: {}, dedupeKey: `e144:${u()}`, status: "OFFEN" }).returning();
     const rowOps = (await listDrift(a)).rows.find((r) => r.hint?.id === h!.id)!;
     const rowCeo = (await listDrift(ceo)).rows.find((r) => r.hint?.id === h!.id)!;
-    expect(rowOps.canDecide).toBe(false);
+    expect(rowOps.canDecide).toBe(true); // e150: Sales Operations darf Moco-Import und Abgleich anstoßen
     expect(rowCeo.canDecide).toBe(true);
     await db.update(schema.mocoHints).set({ status: "VERWORFEN", resolvedAt: new Date() }).where(eq(schema.mocoHints.id, h!.id));
   });

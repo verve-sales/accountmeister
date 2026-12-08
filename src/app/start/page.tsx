@@ -943,16 +943,28 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
   const planned = (await revenueKpis(all.filter((e) => ["VORBEREITUNG", "GEPLANT"].includes(e.status)).map((e) => e.id), new Set())).revenueMonth;
   const rev = await revenueKpis(running.map((e) => e.id), new Set(running.filter((e) => e.daysToEnd !== null && e.daysToEnd <= 56 && !["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"].includes(e.renewalStatus ?? "")).map((e) => e.id)));
   const eur = (n: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`;
+  const { canClean, cleanupCount } = await import("@/modules/cleanup/service");
+  const cleanOk = canClean(actor);
+  const cleanN = cleanOk ? await cleanupCount(actor).catch(() => 0) : 0;
+  const spOk = (await import("@/modules/sharepoint/service")).canManageSharePoint(actor);
   return (
-    <KpiRow>
-      {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
-      <KpiTile value={k.anzustossen} label="Verlängerung anzustoßen" href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
-      <KpiTile value={k.ohneAnsprechpartner} label="laufende Einsätze ohne Verlängerungs-Ansprechpartner" href="/einsaetze/verlaengerungen?z=alle" tone={t(k.ohneAnsprechpartner)} />
-      <KpiTile value={k.unterlagenOffen} label="Unterlagen offen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
-      <KpiTile value={k.endeUeberschritten} label="Ende überschritten" href="/einsaetze?f=ende_ueberschritten" tone={t(k.endeUeberschritten)} />
-      <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
-      <KpiTile value={k.laufend} label="Einsätze, laufend und geplant" href="/einsaetze" />
-    </KpiRow>
+    <div>
+      {/* e150: vier Kennzahlen, die heute eine Handlung verlangen; alles Weitere als Zeile darunter – nichts fällt weg */}
+      <KpiRow>
+        {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
+        <KpiTile value={k.anzustossen} label="Verlängerung anzustoßen" href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
+        <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
+        <KpiTile value={k.unterlagenOffen} label="Einsätze mit offenen Unterlagen" href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />
+      </KpiRow>
+      <p className="flex flex-wrap gap-2 text-sm mt-2">
+        <Link href="/einsaetze/verlaengerungen?z=alle" className="chip"><strong>{k.ohneAnsprechpartner}</strong> laufende Einsätze ohne Verlängerungs-Ansprechpartner</Link>
+        <Link href={cleanOk ? "/bereinigung#ende" : "/einsaetze?f=ende_ueberschritten"} className="chip"><strong>{k.endeUeberschritten}</strong> Ende überschritten</Link>
+        <Link href="/einsaetze" className="chip"><strong>{k.laufend}</strong> Einsätze, laufend und geplant</Link>
+        {cleanOk && <Link href="/bereinigung" className="chip"><strong>{cleanN}</strong> in der Bereinigung</Link>}
+        <Link href="/angebot-bestellung" className="chip">Angebot &amp; Bestellung</Link>
+        {spOk && <Link href="/verwaltung/sharepoint" className="chip">SharePoint-Ablage</Link>}
+      </p>
+    </div>
   );
 }
 
@@ -962,7 +974,9 @@ function SalesOpsStart({ actor }: { actor: Actor }) {
     <section className="card text-sm">
       <h2 className="font-semibold">Weiter zu</h2>
       <div className="flex flex-wrap gap-2 mt-1">
-        <Link href="/vertragsbuero" className="btn btn-secondary btn-small">Sales-Ops-Sicht</Link>
+        <Link href="/einsaetze/verlaengerungen" className="btn btn-secondary btn-small">Verlängerungen</Link>
+        <Link href="/besetzung/freelancer" className="btn btn-secondary btn-small">Freelancer</Link>
+        <Link href="/angebot-bestellung" className="btn btn-secondary btn-small">Angebot &amp; Bestellung</Link>
         <Link href="/einsaetze" className="btn btn-secondary btn-small">Alle Einsätze</Link>
         <Link href="/besetzung" className="btn btn-secondary btn-small">Besetzung</Link>
         <Link href="/meine-arbeit" className="btn btn-secondary btn-small">Meine Arbeit</Link>

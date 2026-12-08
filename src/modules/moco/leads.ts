@@ -88,7 +88,7 @@ export type LeadOverview = { candidates: LeadCandidate[]; categories: MocoDealCa
 
 /** Übersicht der übertragbaren Chancen samt Prüfung, was Moco dafür braucht. */
 export async function listLeadCandidates(actor: Actor, client: MocoClient = getMocoClient(), opportunityIds?: string[]): Promise<LeadOverview> {
-  if (!canRunMocoImport(actor)) throw new ForbiddenError("Leads nach Moco übertragen CEO oder Principal.");
+  if (!canRunMocoImport(actor)) throw new ForbiddenError("Leads nach Moco übertragen Geschäftsführung, Principal oder Sales Operations.");
   const [rows, companies, categories, deals, myMocoId] = await Promise.all([loadOpenOpportunities(actor.workspaceId, opportunityIds), client.companies({ type: "customer" }), client.dealCategories(), client.deals(), actorMocoUserId(actor)]);
   const byNorm = new Map(companies.filter((c) => c.active !== false).map((c) => [normName(c.name), c]));
   const byId = new Map(companies.map((c) => [c.id, c]));
@@ -140,7 +140,7 @@ function buildInfo(c: LeadCandidate, opp: typeof schema.opportunities.$inferSele
 
 /** Überträgt die gewählten Chancen als Leads nach Moco (oder verknüpft bereits vorhandene). */
 export async function pushLeads(actor: Actor, items: LeadPushItem[], client: MocoClient = getMocoClient()): Promise<LeadPushResult> {
-  if (!canRunMocoImport(actor)) throw new ForbiddenError("Leads nach Moco übertragen CEO oder Principal.");
+  if (!canRunMocoImport(actor)) throw new ForbiddenError("Leads nach Moco übertragen Geschäftsführung, Principal oder Sales Operations.");
   const ids = [...new Set(items.map((i) => i.opportunityId).filter(Boolean))];
   if (!ids.length) throw new ValidationError("Keine Chance ausgewählt.");
   const overview = await listLeadCandidates(actor, client, ids);

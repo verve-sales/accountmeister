@@ -52,12 +52,13 @@ export type ItemFlags = { unchanged?: boolean; ignored?: boolean };
 export type ImportDecision = { action?: ImportAction; targetId?: string; bdUserId?: string; principalUserId?: string; personKind?: "NUTZER" | "FREELANCER" };
 export type ImportDecisions = Record<string, ImportDecision>;
 
+/** e150: auch Sales Operations – sie halten Accountmeister und Moco im Gleichlauf (Entscheidung der Geschäftsführung). */
 export function canRunMocoImport(actor: Actor): boolean {
-  return hasRole(actor, "CEO") || actor.roles.has("PRINCIPAL");
+  return hasRole(actor, "CEO") || actor.roles.has("PRINCIPAL") || actor.roles.has("SALES_OPS");
 }
 
 function requireImporter(actor: Actor) {
-  if (!canRunMocoImport(actor)) throw new ForbiddenError("Den Moco-Import führen CEO oder Principal durch.");
+  if (!canRunMocoImport(actor)) throw new ForbiddenError("Den Moco-Import führen Geschäftsführung, Principal oder Sales Operations durch.");
 }
 
 /**

@@ -68,3 +68,6 @@ Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
 - **Umsatz laufend:** nur gestartete Einsätze; geplante stehen daneben.
 - **Freelancer (e148):** eigener Menüpunkt unter Einsätze (bisher „Freelancer-Pool“ unter Pipeline). Die Liste zeigt je Person Einsatz, frei ab, Einkaufssatz, Vertrag und Vollständigkeit; das Profil dieselbe Checkliste „Für Vertrag und Abrechnung“.
 - **Angebot (e149):** kein eigenes zweites Objekt – das Angebot ist der Vorgang im Stand „Angebot versendet“. Erfassen per Upload oder ohne Dokument (beim Vermittler oder direkt beim Kunden), auch aus Chance und Einsatz heraus mit Vorbelegung. Die Sicht „Angebote ohne Antwort“ zeigt das Alter; ab 14 Tagen „nachfassen“. Die Kette „Wo der Vorgang steht“ erscheint auch an Chance und Einsatz.
+- **Sales-Ops-Arbeitsplatz (e150):** Für Sales Operations ist der Start die Sales-Ops-Sicht (vier Kennzahlen, alles Weitere als Zeile darunter); der eigene Menüpunkt entfällt für sie. Aufgaben ans Team stehen als „Zu übernehmen“ oben auf Start und Meine Arbeit – kein eigener Team-Eingang im Menü, kein Team-Reiter.
+- **Moco-Import und Abgleich:** dürfen Geschäftsführung, Principal und Sales Operations anstoßen.
+- **Fehlende Timesheets erinnern:** Knopf auf der Monatstafel; Interne direkt, bei Freelancern der BD des Einsatzes, höchstens einmal am Tag je Einsatz.
