@@ -86,3 +86,9 @@ Bestellnummer · Einsätze ohne unterschriebenen Freelancer-Vertrag.
 - **Abgleich mit Moco:** ein Menüpunkt mit drei Reitern – Nicht im Gleichlauf, In Moco nachzuziehen, Import und Verbindung.
 - **Spanne/Marge:** nur für die Geschäftsführung (Auswertung und Spalte „Spanne“ in den Konditionen).
 - **Verlängerung bestätigen:** BD, Principal, Geschäftsführung, Sales Operations und Backoffice (steht jetzt auch auf der Rechteseite).
+
+## Chancen, Pipeline, Health-Check, Timesheets aus je einer Quelle (e154)
+
+- **Chancen und Pipeline** (`src/modules/kennzahlen/chancen.ts`): offen = antizipiert, in Klärung, bestätigt, Profil/Angebot vorgestellt, Auswahl/Bestellung. Zurückgestellte, beauftragte und beendete Chancen sind nicht offen. In der Pipeline zählt eine offene Chance nur, solange ihr Einsatz nicht läuft. Monatswert = Tagessatz × Köpfe × 20; gewichtet mit 10/25/50/70/90 % je Stufe.
+- **Health-Check** (`src/modules/kennzahlen/health.ts`): ab 70 sattelfest, ab 45 wackelig, darunter gefährdet – überall dieselben Schwellen (Kurzansicht bisher 65, KI-Vorschläge bisher 60).
+- **Timesheets:** Die Zähler der Filter kommen aus derselben Funktion, die die Monatstafel filtert; „abrechnen“ zählt einen Einsatz einmal.

@@ -59,6 +59,7 @@ import { Vorschlaege } from "@/components/Arbeitsliste";
 import { canUseAssignments } from "@/modules/assignments/service";
 import { CreditsCard } from "@/components/CreditsCard";
 import { einsatzKennzahlen } from "@/modules/kennzahlen/einsaetze";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 /** e123: eigene Credits (Vergütungsmodell) – nur wenn es gebuchte Stunden gibt */
 async function MyCredits({ actor }: { actor: import("@/modules/identity/actor").Actor }) {
@@ -432,7 +433,7 @@ async function GeneralArea({ actor, view, today, overdueMine, teamRenewals, read
   const in56 = new Date(Date.parse(`${today}T00:00:00Z`) + 56 * 86400000).toISOString().slice(0, 10);
   const endingSoon = new Set(healthAll.flatMap((h) => h.engagements.filter((x) => x.plannedEnd && x.plannedEnd >= today && x.plannedEnd <= in56).map((x) => x.engagementId ?? x.orderId))).size;
   // e79: persönliche Kennzahlen mit Trend und „Köpfe im Einsatz“ auch für BD und Principal (eigene Kunden)
-  const openChances = Object.entries(chanceCounts).filter(([k]) => !["BEAUFTRAGT", "ZURUECKGESTELLT", "BEENDET"].includes(k)).reduce((a, [, b]) => a + b, 0);
+  const openChances = Object.entries(chanceCounts).filter(([k]) => chance.offen({ status: k })).reduce((a, [, b]) => a + b, 0);
   const personal = d.view === "BD" || d.view === "PRINCIPAL" ? await (async () => {
     const { db: dbt, schema: st } = await import("@/db/client");
     const { and: andt, inArray: inA, notInArray: notIn } = await import("drizzle-orm");

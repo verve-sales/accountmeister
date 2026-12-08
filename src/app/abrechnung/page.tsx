@@ -41,7 +41,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const zipHref = (kunde?: string) => `/api/timesheets/zip?monat=${month}${filter !== "alle" ? `&filter=${filter}` : ""}${kunde ? `&kunde=${kunde}` : ""}`;
   const filesByAccount = new Map<string, number>();
   for (const r of b.rows) if (r.ts?.storagePath) filesByAccount.set(r.accountId, (filesByAccount.get(r.accountId) ?? 0) + 1);
-  const count = (k: string) => k === "fehlt" ? b.counts.missing : k === "pruefen" ? b.counts.toConfirm + b.counts.clarify : k === "abrechnen" ? b.counts.billable + b.counts.payoutOpen : k === "erledigt" ? b.counts.billed : b.counts.expected;
+  const count = (k: string) => (k in b.counts.byFilter ? b.counts.byFilter[k as keyof typeof b.counts.byFilter] : b.counts.expected);
   const prev = shift(month, -1);
   const next = shift(month, 1);
   // e95: Bearbeiten in einer Detailkarte über der Tabelle (?offen=<Einsatz>) – die Zeilen bleiben schlank

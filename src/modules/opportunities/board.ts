@@ -3,6 +3,7 @@ import { db, schema } from "@/db/client";
 import type { Actor } from "@/modules/identity/actor";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { chanceFacts } from "./facts";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * Pipeline als Board (e69, Entscheidung E4): offene Chancen je Stufe, dazu die in den letzten 60 Tagen beauftragten.
@@ -17,7 +18,7 @@ export async function boardData(actor: Actor): Promise<BoardCard[]> {
   if (!accounts.length) return [];
   const since = new Date(Date.now() - 60 * 86400000);
   const opps = await db.query.opportunities.findMany({
-    where: and(inArray(schema.opportunities.accountId, accounts.map((a) => a.id)), or(inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"]), and(inArray(schema.opportunities.status, ["BEAUFTRAGT"]), gte(schema.opportunities.updatedAt, since)))),
+    where: and(inArray(schema.opportunities.accountId, accounts.map((a) => a.id)), or(inArray(schema.opportunities.status, [...OFFENE_STUFEN]), and(inArray(schema.opportunities.status, ["BEAUFTRAGT"]), gte(schema.opportunities.updatedAt, since)))),
   });
   if (!opps.length) return [];
   const ids = opps.map((o) => o.id);

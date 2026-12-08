@@ -4,6 +4,8 @@ import type { Actor } from "@/modules/identity/actor";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { chanceKindLabel, chanceKindValues } from "@/modules/ai/schemas";
 import { opportunityStatusLabel } from "@/lib/labels";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 /**
  * Drill-down zu Kennzahlen (Etappe 46): Jede Zahl auf Start und im CEO-Dashboard führt auf die Chancen bzw. Kunden,
@@ -48,7 +50,7 @@ export async function drilldown(actor: Actor, p: DrillParams, now = new Date(), 
       id: a.id,
       name: a.name,
       bdName: bdName(a.responsibleBdUserId),
-      openChances: opps.filter((o) => o.accountId === a.id && !CLOSED.includes(o.status) && o.status !== "BEAUFTRAGT").length,
+      openChances: opps.filter((o) => o.accountId === a.id && chance.offen(o)).length,
     }));
     const title = p.ohne ? `Kunden ohne ${art ? `${chanceKindLabel[art]}-Chance` : "Chance"} (offen oder neu in 90 Tagen)` : "Kunden";
     return { mode: "kunden" as const, title: [title, ...parts.filter((x) => !art || x !== chanceKindLabel[art])].join(" · "), accounts: list.sort((x, y) => x.name.localeCompare(y.name, "de")), chances: [] };
@@ -72,7 +74,7 @@ export async function drilldown(actor: Actor, p: DrillParams, now = new Date(), 
   }
   const accName = new Map(accounts.map((a) => [a.id, a]));
   // e66: laufender Einsatz bei noch offener Stufe – derselbe Hinweis wie auf der Chance („Stufe nachziehen“)
-  const openIds = list.filter((o) => ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(o.status)).map((o) => o.id);
+  const openIds = list.filter((o) => (OFFENE_STUFEN as readonly string[]).includes(o.status)).map((o) => o.id);
   const running = openIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, openIds), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { opportunityId: true } }) : [];
   const runningOpp = new Set(running.map((e) => e.opportunityId));
   return {

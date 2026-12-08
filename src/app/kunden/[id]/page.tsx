@@ -53,6 +53,7 @@ import { listEngagements } from "@/modules/engagements/service";
 import { renewalStatusLabel } from "@/modules/engagements/care";
 import { canClean, canMergeSetupsAt, findEngagementDuplicates, findSetupDuplicates } from "@/modules/cleanup/service";
 import { EngagementMergeForm, SetupMergeForm } from "@/components/MergeForms";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 type Bucket = "grundlagen" | "strategie" | "operativ";
 
@@ -266,7 +267,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
           {openChances.length > 0 && (
             <section className="card">
               <div className="flex flex-wrap items-baseline gap-3 mb-2">
-                <h2 className="font-semibold">Offene Chancen ({openChances.length})</h2>
+                <h2 className="font-semibold">Offene Chancen ({openChances.filter((c) => chance.offen(c)).length}){openChances.some((c) => !chance.offen(c)) ? <span className="muted text-sm font-normal"> · {openChances.filter((c) => !chance.offen(c)).length} zurückgestellt</span> : null}</h2>
                 <Link href={`/kunden/${account.id}?b=strategie`} className="link text-sm ml-auto">alle unter Strategie</Link>
               </div>
               <ul className="space-y-1 text-sm">

@@ -7,6 +7,8 @@ import { computeHealthFor, type Level as HealthLevel } from "@/modules/health/se
 import { createWorkItem } from "@/modules/work/service";
 import { recordAudit } from "@/modules/audit/audit";
 import { todayIso } from "@/modules/work/calendar";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { chance, IN_ARBEIT_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * „Meine BDs“ (Etappe 33, Use Case 5): Principal und CEO gehen durch die Kunden ihrer BDs – eine Zeile je Kunde mit Team,
@@ -51,7 +53,7 @@ function portfolioView(actor: Actor): "CEO" | "COACH" | "PRINCIPAL" {
   return "PRINCIPAL";
 }
 
-const IN_WORK = ["IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"] as const;
+const IN_WORK = IN_ARBEIT_STUFEN;
 
 async function teamFor(workspaceId: string, accountIds: string[]) {
   const t = todayIso();
@@ -210,11 +212,10 @@ export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
   if (!byBd.length) return [];
   const today = todayIso();
   const allIds = byBd.flatMap((g) => g.rows.map((r) => r.accountId));
-  const { STAGE_WEIGHT } = await import("@/lib/stages");
   const { computeActuals, quarterOf } = await import("@/modules/principals/service");
   const [setups, opps] = await Promise.all([
     db.query.projectSetups.findMany({ where: inArray(schema.projectSetups.accountId, allIds), columns: { id: true, accountId: true } }),
-    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, allIds), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])), columns: { id: true, accountId: true, status: true, headcount: true } }),
+    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, allIds), inArray(schema.opportunities.status, [...OFFENE_STUFEN])), columns: { id: true, accountId: true, status: true, headcount: true } }),
   ]);
   const [actions, positions] = await Promise.all([
     setups.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.setupId, setups.map((s) => s.id)), inArray(schema.actions.status, ["ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"])), columns: { setupId: true, ownerUserId: true, dueDate: true } }) : Promise.resolve([]),
@@ -241,7 +242,7 @@ export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
     for (const o of mine) {
       const ps = positions.filter((p) => p.opportunityId === o.id && p.status !== "ABGEBROCHEN");
       const rates = ps.map((p) => { const lo = p.vkMin != null ? Number(p.vkMin) : null; const hi = p.vkMax != null ? Number(p.vkMax) : null; const mid = lo != null && hi != null ? (lo + hi) / 2 : lo ?? hi; return mid == null ? null : p.rateUnit === "STUNDE" ? mid * 8 : mid; }).filter((x): x is number => x != null);
-      pipelineWeighted += rates.reduce((a, b) => a + b, 0) * 20 * (STAGE_WEIGHT[o.status] ?? 0);
+      pipelineWeighted += chance.gewichteterMonatswert(rates.reduce((a, b) => a + b, 0), 1, o.status);
     }
     const actual = await computeActuals([...ids], q, today).catch(() => null);
     out.push({ bdUserId: g.bdUserId, bdName: g.bdName, accounts: g.rows.length, running: g.rows.reduce((n, r) => n + r.runningEngagements, 0), health, overdueTasks, renewals: actual?.renewals ?? { confirmed: 0, rejected: 0, quote: null }, pipelineWeighted: Math.round(pipelineWeighted), pipelineCount: mine.length });

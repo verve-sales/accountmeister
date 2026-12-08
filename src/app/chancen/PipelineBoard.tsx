@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { catchUpCommissionsAction, moveOpportunityStageAction } from "../actions";
 import type { BoardCard, BoardStage } from "@/modules/opportunities/board";
-import { STAGE_WEIGHT } from "@/lib/stages";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 const LABEL: Record<BoardStage, string> = { ANTIZIPIERT: "Antizipiert", IN_KLAERUNG: "In Klärung", BESTAETIGT: "Bestätigt", PROFIL_ANGEBOT_VORGESTELLT: "Profil/Angebot vorgestellt", AUSWAHL_BESTELLUNG: "Auswahl / Bestellung", BEAUFTRAGT: "Beauftragt (60 Tage)" };
 const eur = (n: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`;
@@ -42,9 +42,9 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
     <div>
       <p className="muted text-xs mb-2" aria-live="polite">{pending ? "Speichere …" : msg ? <span style={{ color: msg.ok ? "var(--ok, #1f6b3a)" : "var(--danger)" }}>{msg.text}</span> : <>Karte in eine andere Spalte ziehen oder über „Stufe“ an der Karte umstellen. „Vorgestellt“ und „beauftragt“ entstehen über Angebot und Bestellung.{oneOwner ? ` Alle Chancen: ${oneOwner}.` : ""}</>}</p>
       {(() => {
-        const open = local.filter((c) => c.status !== "BEAUFTRAGT" && !c.stageLag);
-        const total = open.reduce((n, c) => n + (c.vkPerDay ?? 0) * c.heads * 20, 0);
-        const weighted = open.reduce((n, c) => n + (c.vkPerDay ?? 0) * c.heads * 20 * (STAGE_WEIGHT[c.status] ?? 0), 0);
+        const open = local.filter((c) => chance.inPipeline(c, !!c.stageLag));
+        const total = open.reduce((n, c) => n + chance.monatswert(c.vkPerDay, c.heads), 0);
+        const weighted = open.reduce((n, c) => n + chance.gewichteterMonatswert(c.vkPerDay, c.heads, c.status), 0);
         return total > 0 ? <p className="text-sm mb-2"><strong>{eur(weighted)}</strong> <span className="muted">gewichtete Pipeline je Monat · {eur(total)} ungewichtet · ohne Chancen mit laufendem Einsatz</span></p> : null;
       })()}
       {lagging > 0 && (
@@ -68,9 +68,9 @@ export function PipelineBoard({ cards, stages }: { cards: BoardCard[]; stages: r
             <section key={s} className="board-col" data-empty={col.length === 0 ? "" : undefined} data-over={over === s ? "true" : undefined} aria-label={LABEL[s]} onDragOver={(e) => { e.preventDefault(); setOver(s); }} onDragLeave={() => setOver((o) => (o === s ? null : o))} onDrop={(e) => { e.preventDefault(); drop(s, e.dataTransfer.getData("text/plain")); }}>
               <header className="board-head">
                 <span className="font-semibold text-sm">{LABEL[s]}</span>
-                <span className="muted text-xs">{col.length} {col.length === 1 ? "Chance" : "Chancen"}{sum ? ` · ${eur(sum * 20)}/Monat` : ""}{noRate ? ` · ${noRate} noch ohne Satz` : ""}{lagN ? ` · ${lagN} mit laufendem Einsatz (nicht in der Summe)` : ""}</span>
+                <span className="muted text-xs">{col.length} {col.length === 1 ? "Chance" : "Chancen"}{sum ? ` · ${eur(chance.monatswert(sum))}/Monat` : ""}{noRate ? ` · ${noRate} noch ohne Satz` : ""}{lagN ? ` · ${lagN} mit laufendem Einsatz (nicht in der Summe)` : ""}</span>
                 {/* e140: Wert je Stufe – gewichtet mit der Wahrscheinlichkeit der Stufe */}
-                {col.length > 0 && sum > 0 && STAGE_WEIGHT[s] != null && <span className="board-value" title={`gewichtet mit ${Math.round(STAGE_WEIGHT[s]! * 100)} % für diese Stufe`}>gewichtet {eur(sum * 20 * STAGE_WEIGHT[s]!)}/Monat</span>}
+                {col.length > 0 && sum > 0 && chance.gewicht(s) > 0 && <span className="board-value" title={`gewichtet mit ${Math.round(chance.gewicht(s) * 100)} % für diese Stufe`}>gewichtet {eur(chance.gewichteterMonatswert(sum, 1, s))}/Monat</span>}
               </header>
               <div className="board-cards">
                 {col.length === 0 && <p className="muted text-xs board-empty">–</p>}

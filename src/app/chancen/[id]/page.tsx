@@ -39,6 +39,7 @@ import {
   addParticipationAction, addStartRequirementAction, cancelOrderAction, changeOfferStatusAction, changeOpportunityStatusAction, confirmOpportunityAction, confirmOrderAction, createOfferAction,
   createOrderAction, markReadyAction, markStartedAction, orderEvidenceIncompleteAction, presentOfferAction, reassignOpportunityOwnerAction, removeParticipationAction, saveBuyingCenterAdviceAction, saveMeddpiccAction, saveOpportunityAdviceAction, setRequirementStatusAction, updateOpportunityAction, linkChanceInitiativeAction, removePositionAction,
 } from "../../actions";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /** Reifegradkette dieser Chance – Orientierung, keine Pflichtschleuse (Angebot/Auftrag/Einsatz haben eigene Zustände). */
 const VERLAUF = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG", "BEAUFTRAGT"] as const;
@@ -246,7 +247,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
         {/* e87: der nächste Schritt steht als Hauptaktion im Kopf der Akte (eine Quelle: opportunities/facts) */}
       </section>
 
-      {staffingOn && runningEngs.length > 0 && ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"].includes(opp.status) && (
+      {staffingOn && runningEngs.length > 0 && (OFFENE_STUFEN as readonly string[]).includes(opp.status) && (
         <div className="callout" data-tone="warn" role="note">
           <Icon name="alert" size={18} />
           <div>

@@ -9,6 +9,7 @@ import { chanceFacts } from "@/modules/opportunities/facts";
 import { recentlyDocumented } from "@/modules/picture/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * e90: Wochenfragen. Einmal je Woche fragt die Anwendung jede Person höchstens drei Dinge, die im Lagebild ihrer Kunden
@@ -23,7 +24,7 @@ import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
 export type AskRow = typeof schema.knowledgeAsks.$inferSelect;
 export const MAX_ASKS = 3;
 const RUNNING = ["AKTIV", "PAUSIERT"] as const;
-const OPEN_OPP = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"] as const;
+const OPEN_OPP = [...OFFENE_STUFEN];
 
 /** Montag der Woche (ISO-Datum). */
 export function weekStartOf(day: string): string {

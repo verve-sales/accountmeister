@@ -10,6 +10,8 @@ import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { assertDecisionRight, canReassignResponsibility, canViewAccount, hasRoleForAccountWrite } from "@/modules/identity/authz";
 import { getAccount } from "@/modules/accounts/service";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { healthStufe } from "@/modules/kennzahlen/health";
 
 /**
  * Kunden-Health-Check (Etappe 23): „Wie sicher sitzen wir im Sattel?“
@@ -278,7 +280,7 @@ export async function computeHealthFor(accounts: { id: string; name: string }[])
     lastActivity(ids),
     db.query.accountHealth.findMany({ where: inArray(schema.accountHealth.accountId, ids) }),
     db.query.persons.findMany({ where: inArray(schema.persons.accountId, ids), columns: { id: true, accountId: true } }),
-    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])), columns: { accountId: true, status: true } }),
+    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...OFFENE_STUFEN])), columns: { accountId: true, status: true } }),
     openSosByAccount(ids),
     db.query.accounts.findMany({ where: inArray(schema.accounts.id, ids), columns: { id: true, procurementChannel: true, intermediaryName: true } }),
   ]);
@@ -429,7 +431,7 @@ export async function computeHealthFor(accounts: { id: string; name: string }[])
     const coverage = Math.round(((knownMax + (answers.risks ? 10 : 0)) / totalMax) * 100);
     const raw = known.reduce((a, d) => a + d.points, 0) - penalty;
     const score = coverage < 50 || knownMax === 0 ? null : Math.max(0, Math.min(100, Math.round((raw / knownMax) * 100)));
-    const level: Level = score === null ? "UNKLAR" : score >= 70 ? "SATTELFEST" : score >= 45 ? "WACKELIG" : "GEFAEHRDET";
+    const level: Level = healthStufe(score);
     return { accountId: acc.id, accountName: acc.name, score, coverage, level, dimensions: dims, engagements: eng, questions, answers, answersVersion: answersBy.get(acc.id)?.version ?? 0 };
   });
 }

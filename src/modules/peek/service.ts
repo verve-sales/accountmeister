@@ -3,6 +3,8 @@ import { db, schema } from "@/db/client";
 import { NotFoundError } from "@/lib/errors";
 import { opportunityStatusLabel } from "@/lib/labels";
 import type { Actor } from "@/modules/identity/actor";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { healthTon } from "@/modules/kennzahlen/health";
 
 /**
  * e78: Kurzansicht (Seitenblatt) für Chance, Einsatz und Kunde – aus Board, Zeitleiste und Listen. Nur lesend und über
@@ -82,7 +84,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
     const { getAccount } = await import("@/modules/accounts/service");
     const a = await getAccount(actor, id);
     const [opps, engs, bd, snap] = await Promise.all([
-      db.query.opportunities.findMany({ where: and(eq(schema.opportunities.accountId, id), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])), columns: { id: true } }),
+      db.query.opportunities.findMany({ where: and(eq(schema.opportunities.accountId, id), inArray(schema.opportunities.status, [...OFFENE_STUFEN])), columns: { id: true } }),
       db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, plannedEnd: true } }),
       a.responsibleBdUserId ? db.query.users.findFirst({ where: eq(schema.users.id, a.responsibleBdUserId), columns: { displayName: true } }) : null,
       // derselbe berechnete Wert wie in Kundenliste und Akte (nicht der zuletzt gespeicherte Stand)
@@ -94,7 +96,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
       title: a.name,
       subtitle: a.accountKind === "VERMITTLER" ? "Vermittler" : null,
       status: snap?.score != null ? `Health ${snap.score}` : null,
-      tone: snap?.score == null ? null : snap.score < 45 ? "bad" : snap.score < 65 ? "warn" : "ok",
+      tone: healthTon(snap?.score),
       facts: [
         ["Verantwortlicher BD", bd?.displayName ?? "offen"],
         ["Laufende Einsätze", String(engs.length)],

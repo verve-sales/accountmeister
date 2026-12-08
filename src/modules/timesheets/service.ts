@@ -510,6 +510,8 @@ export async function board(actor: Actor, month = previousMonth()) {
   return {
     month, today, dueConsultant, dueBilling, rows: out, byCustomer,
     counts: {
+      // e154: Zähler der Filter aus derselben Funktion, die die Liste filtert
+      byFilter: Object.fromEntries(["fehlt", "pruefen", "abrechnen", "erledigt"].map((f) => [f, filterBoardRows(out, f).length])) as Record<"fehlt" | "pruefen" | "abrechnen" | "erledigt", number>,
       expected: out.length, missing: out.filter((r) => r.status === "ERWARTET").length, toConfirm: out.filter((r) => r.status === "HOCHGELADEN").length, clarify: out.filter((r) => r.status === "KLAERUNG").length,
       billable: out.filter((r) => r.status === "BESTAETIGT" && !r.billed).length, billed: out.filter((r) => r.billed).length, payoutOpen: out.filter((r) => r.payoutOpen).length,
       warnings: out.filter((r) => r.warnings > 0 && !r.billed).length,

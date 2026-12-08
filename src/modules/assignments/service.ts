@@ -5,6 +5,7 @@ import { EXPIRY_URGENT_DAYS, EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { currentPeriod, periodOn } from "@/modules/engagements/service";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * Assignmentmanager (e49): die Arbeitsoberfläche von Sales Operations, Backoffice und Geschäftsführung auf denselben
@@ -434,7 +435,7 @@ export async function asgOffers(actor: Actor, engagements: AsgEngagement[]): Pro
 // ---------------------------------------------------------------------------
 
 export const INTERMEDIARY_EXPIRY_DAYS = 14;
-const REQ_OPEN = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"] as const;
+const REQ_OPEN = [...OFFENE_STUFEN];
 
 export type IntermediaryRequest = { opportunityId: string; title: string; intermediary: string; endCustomer: string | null; person: string | null; phase: AsgOppPhase; rate: string | null; start: string | null; ageDays: number; expiresInDays: number | null };
 

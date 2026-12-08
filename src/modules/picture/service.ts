@@ -9,6 +9,7 @@ import { renewalStatusLabel } from "@/modules/engagements/care";
 import { chanceFacts } from "@/modules/opportunities/facts";
 import { computeHealthFor, feedbackToneLabel, levelLabel, listingLabel, riskLabel } from "@/modules/health/service";
 import { todayIso } from "@/modules/work/calendar";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * e91: Das Kundenbild – alles, was die Anwendung über einen Kunden weiß, an einer Stelle und in vier Schichten:
@@ -60,7 +61,7 @@ export type AccountPicture = {
   setupIds: string[];
 };
 
-const OPEN_OPP = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"] as const;
+const OPEN_OPP = [...OFFENE_STUFEN];
 const OPEN_ACTION = ["VORGESCHLAGEN", "ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"] as const;
 const DAY = 86400000;
 const iso = (d: Date | string | null | undefined) => (d ? (typeof d === "string" ? d.slice(0, 10) : d.toISOString().slice(0, 10)) : null);

@@ -19,6 +19,8 @@ import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { knowledgeFor } from "@/modules/asks/service";
 import { accountPicture, pictureText, type AccountPicture } from "@/modules/picture/service";
 import { regel } from "@/modules/kennzahlen/regeln";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { HEALTH_SATTELFEST_AB, healthStufe } from "@/modules/kennzahlen/health";
 
 /**
  * e89: KI-Vorschläge zur Kundenentwicklung. Principal oder Geschäftsführung stoßen sie an – für einen Kunden oder für
@@ -63,7 +65,7 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
   if (!ids.length) return [];
   const [engs, opps, setups, health, lastActions] = await Promise.all([
     listEngagements(actor, "laufend").then((r) => r.items.filter((e) => ids.includes(e.accountId))),
-    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"])) }),
+    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...OFFENE_STUFEN])) }),
     db.query.projectSetups.findMany({ where: inArray(schema.projectSetups.accountId, ids), columns: { id: true, accountId: true, name: true, status: true, updatedAt: true } }),
     computeHealthFor(accounts.map((a) => ({ id: a.id, name: a.name }))).catch(() => []),
     db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.workspaceId, actor.workspaceId), gte(schema.auditEvents.at, new Date(Date.now() - 60 * 86400000))), columns: { objectId: true, at: true, actorUserId: true }, orderBy: desc(schema.auditEvents.at), limit: 4000 }),
@@ -113,7 +115,7 @@ export async function situation(actor: Actor, accountIds: string[]): Promise<Lin
       step: `Bei ${a.name} melden und den Stand festhalten` });
     // Health-Check
     const h = health.find((x) => x.accountId === a.id);
-    if (h && h.score !== null && h.score < 60) out.push({ ...base, category: "HEALTH", source: "Health-Check", subject: "Health", setupId: fallbackSetup, weight: BASE.HEALTH + (60 - h.score), dueInDays: 7,
+    if (h && h.score !== null && healthStufe(h.score) !== "SATTELFEST") out.push({ ...base, category: "HEALTH", source: "Health-Check", subject: "Health", setupId: fallbackSetup, weight: BASE.HEALTH + (HEALTH_SATTELFEST_AB - h.score), dueInDays: 7,
       fact: `Health-Check ${a.name}: ${h.score} von 100${h.questions.length ? `, ${h.questions.length} Angaben offen (${h.questions.slice(0, 2).map((q) => q.text).join(" · ")})` : ""}`,
       step: h.questions.length ? `Health-Check bei ${a.name} vervollständigen und das größte Risiko ansprechen` : `Größtes Risiko im Health-Check von ${a.name} mit dem Kunden ansprechen` });
     // Ausbau: Einsätze laufen, aber keine Chance in Arbeit

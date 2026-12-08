@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/labels";
 import { BOARD_STAGES, boardData } from "@/modules/opportunities/board";
 import { PipelineBoard } from "./PipelineBoard";
 import { sinceLabel } from "@/lib/since";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 /** Drill-down hinter den Kennzahlen (Etappe 46): die Chancen bzw. Kunden, aus denen eine Zahl gezählt ist. */
 export default async function ChancenPage({ searchParams }: { searchParams: Promise<DrillParams & { ansicht?: string }> }) {
@@ -25,7 +26,7 @@ export default async function ChancenPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-semibold">Chancen</h1>
-          <span className="muted text-sm">{cards.filter((c) => c.status !== "BEAUFTRAGT").length} offen{cards.some((c) => c.status === "BEAUFTRAGT") ? ` · ${cards.filter((c) => c.status === "BEAUFTRAGT").length} beauftragt` : ""}</span>
+          <span className="muted text-sm">{cards.filter((c) => chance.offen(c)).length} offen{cards.some((c) => c.status === "BEAUFTRAGT") ? ` · ${cards.filter((c) => c.status === "BEAUFTRAGT").length} beauftragt` : ""}</span>
           <span className="ml-auto">{switcher}</span>
         </div>
         <PipelineBoard cards={cards} stages={BOARD_STAGES} />

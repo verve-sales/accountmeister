@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { NEXT_CHANCE_STEP } from "@/lib/chanceStages";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
  * e84: Eine Quelle für „in Stufe seit“ und „nächster Schritt“ einer Chance – Board, Chancenliste, GF-Start und
@@ -13,7 +14,7 @@ import { NEXT_CHANCE_STEP } from "@/lib/chanceStages";
  */
 export type ChanceFacts = { daysInStage: number; stageLag: boolean; next: string | null; planned: { title: string; due: string | null } | null };
 
-const OPEN = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"];
+const OPEN: string[] = [...OFFENE_STUFEN];
 const dayIso = (d: Date) => d.toISOString().slice(0, 10);
 
 export function nextStepOf(status: string, stageLag: boolean): string | null {

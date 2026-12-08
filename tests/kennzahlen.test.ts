@@ -77,6 +77,9 @@ describe("e153: eine Quelle je Kennzahl", () => {
     walk("src");
     const offenders: string[] = [];
     const patterns: [RegExp, string][] = [
+      [/"ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"\]/, "offene Stufen einer Chance"],
+      [/STAGE_WEIGHT\[/, "Gewicht je Stufe"],
+      [/score\s*(<|>=)\s*(45|65|70)\b/, "Schwelle des Health-Checks"],
       [/"BESTAETIGT", "ABGELEHNT", "ERLEDIGT"\]\.includes/, "Verlängerung entschieden"],
       [/daysToEnd\s*<=\s*(56|EXPIRY_WINDOW_DAYS)\b[^\n]*renewalStatus/, "endet ohne Entscheidung"],
       [/procurement\.complete !== true/, "Unterlagen offen"],
@@ -87,5 +90,32 @@ describe("e153: eine Quelle je Kennzahl", () => {
       for (const [re, what] of patterns) if (re.test(text)) offenders.push(`${f}: ${what}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("K04: Pipeline – Start der Geschäftsführung und Board zählen dieselben Chancen", async () => {
+    const { chance, STUFEN_GEWICHT, OFFENE_STUFEN } = await import("@/modules/kennzahlen/chancen");
+    const { boardData: boardCards } = await import("@/modules/opportunities/board");
+    const { buildGfOverview: gfOverview } = await import("@/modules/overview/gf");
+    const ceo = await actorFor("clemens");
+    const cards = await boardCards(ceo);
+    const o = await gfOverview(ceo);
+    expect(o.kpis.pipelineCount).toBe(cards.filter((c) => chance.inPipeline(c, !!c.stageLag)).length);
+    // jede offene Stufe hat ein Gewicht, keine andere
+    expect(Object.keys(STUFEN_GEWICHT).sort()).toEqual([...OFFENE_STUFEN].sort());
+    expect(chance.gewichteterMonatswert(1000, 2, "BESTAETIGT")).toBe(1000 * 2 * 20 * 0.5);
+    expect(chance.offen({ status: "ZURUECKGESTELLT" })).toBe(false);
+    expect(chance.offen({ status: "BEAUFTRAGT" })).toBe(false);
+  });
+
+  it("K05: Health-Stufen und Timesheet-Filter aus je einer Funktion", async () => {
+    const { healthStufe, healthTon } = await import("@/modules/kennzahlen/health");
+    expect([healthStufe(null), healthStufe(44), healthStufe(45), healthStufe(69), healthStufe(70)]).toEqual(["UNKLAR", "GEFAEHRDET", "WACKELIG", "WACKELIG", "SATTELFEST"]);
+    expect([healthTon(44), healthTon(65), healthTon(70), healthTon(null)]).toEqual(["bad", "warn", "ok", null]);
+    const { filterBoardRows } = await import("@/modules/timesheets/service");
+    const rows = [{ status: "ERWARTET", billed: false, payoutOpen: false }, { status: "BESTAETIGT", billed: false, payoutOpen: true }, { status: "BESTAETIGT", billed: true, payoutOpen: false }, { status: "KLAERUNG", billed: false, payoutOpen: false }] as never[];
+    // „abrechnen“ zählt einen Einsatz einmal, auch wenn Abrechnung und Auszahlung offen sind
+    expect(filterBoardRows(rows, "abrechnen")).toHaveLength(1);
+    expect(filterBoardRows(rows, "fehlt")).toHaveLength(1);
+    expect(filterBoardRows(rows, "pruefen")).toHaveLength(1);
   });
 });

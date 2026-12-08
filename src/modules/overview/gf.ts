@@ -1,4 +1,3 @@
-import { STAGE_WEIGHT } from "@/lib/stages";
 import { and, desc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { ForbiddenError } from "@/lib/errors";
@@ -10,6 +9,8 @@ import { buildRound } from "@/modules/rounds/service";
 import { computeHealthFor } from "@/modules/health/service";
 import { todayIso } from "@/modules/work/calendar";
 import { regel } from "@/modules/kennzahlen/regeln";
+import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { chance } from "@/modules/kennzahlen/chancen";
 
 /**
  * GF-Start (e48): eine Seite, die die Montagsfragen der Geschäftsführung beantwortet – nichts eingeklappt.
@@ -17,7 +18,7 @@ import { regel } from "@/modules/kennzahlen/regeln";
  * wo bleibt im Team etwas liegen. Reine Lesesicht aus vorhandenen Daten.
  */
 
-const OPEN_OPP = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG"] as const;
+const OPEN_OPP = [...OFFENE_STUFEN];
 const OPEN_ACTION = ["ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"] as const;
 const OPEN_WORK = ["ANGEFRAGT", "OFFEN", "IN_ARBEIT", "BLOCKIERT", "ZUR_PRUEFUNG"];
 /** Arbeitstage je Monat für die grobe Monatsangabe (kein Forecast, nur Umrechnung des Tagessatzes) */
@@ -222,7 +223,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     team,
   };
   // e82: gewichtete Pipeline, Umsatz-Ausblick über sechs Monate, Soll-Ist und Verlauf
-  result.kpis.pipelineWeighted = Math.round(pipeline.filter((p) => !p.stageLag).reduce((sum, p) => sum + (p.vkPerDay ?? 0) * (STAGE_WEIGHT[p.status] ?? 0), 0));
+  result.kpis.pipelineWeighted = Math.round(pipeline.filter((p) => !p.stageLag).reduce((sum, p) => sum + (p.vkPerDay ?? 0) * chance.gewicht(p.status), 0));
   // neue Schlüssel für Trend und Verlauf: die Zählweise hat sich geändert (e86/e88), alte Tagesstände wären nicht vergleichbar
   result.kpis.revenueRunning = result.kpis.revenueMonth;
   result.kpis.pipelineNet = result.kpis.pipelinePerDay;
@@ -248,7 +249,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     }
     let weighted = 0;
     for (const p of pipeline) {
-      const w = STAGE_WEIGHT[p.status] ?? 0;
+      const w = chance.gewicht(p.status);
       const span = posByOpp.get(p.opportunityId);
       const start = span?.start ?? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
       if (p.stageLag || !p.vkPerDay || start > to || (span?.end && span.end < from)) continue;
