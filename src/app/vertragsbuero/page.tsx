@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { einsatzKennzahlen } from "@/modules/kennzahlen/einsaetze";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { getConfig } from "@/lib/config";
@@ -26,6 +27,7 @@ export default async function VertragsbueroPage({ searchParams }: { searchParams
   const myViews: string[] = await availableViews(actor).catch(() => []);
   const hat = (["CEO", "PRINCIPAL", "BD", "SALES_OPS", "ANKER", "COACH"] as const).find((v) => myViews.includes(v)) ?? null;
   if (hat === "SALES_OPS") redirect("/start");
+  const kz = await einsatzKennzahlen(actor);
   const [o, cleanN] = await Promise.all([salesOpsOverview(actor), canClean(actor) ? cleanupCount(actor) : Promise.resolve(0)]);
   const k = o.kpis;
   return (
@@ -51,7 +53,7 @@ export default async function VertragsbueroPage({ searchParams }: { searchParams
       <section className="card" id="enden">
         <span id="anstossen" />
         <h2 className="font-semibold">Verlängerungen</h2>
-        <p className="text-sm mt-1">{o.ending.length} {o.ending.length === 1 ? "Einsatz endet" : "Einsätze enden"} in den nächsten 8 Wochen, bei {o.renewalCards.length} ist die Verlängerung anzustoßen. Ansprechpartner, Weg, Frist, Unterlagen und das Anstoßen selbst stehen an einer Stelle:</p>
+        <p className="text-sm mt-1">{kz.n.endetImFenster} {kz.n.endetImFenster === 1 ? "Einsatz endet" : "Einsätze enden"} in den nächsten 8 Wochen, davon {kz.n.endetOhneEntscheidung} ohne Entscheidung. Unabhängig vom Enddatum ist bei {kz.n.verlaengerungAnzustossen} die Verlängerung anzustoßen und bei {kz.n.verlaengerungZuEntscheiden} zu entscheiden. Ansprechpartner, Weg, Frist, Unterlagen und das Anstoßen selbst stehen an einer Stelle:</p>
         <p className="mt-2"><Link href="/einsaetze/verlaengerungen" className="btn btn-small">Verlängerungen öffnen</Link></p>
       </section>
     </div>
