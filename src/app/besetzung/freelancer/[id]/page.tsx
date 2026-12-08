@@ -10,6 +10,7 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDate } from "@/lib/labels";
 import { saveFreelancerProfileAction, updateFreelancerAction } from "../../../actions";
 import { getFreelancerProfile } from "@/modules/conversion/profile";
+import { freelancerChecklist, freelancerContractStatus } from "@/modules/freelancers/overview";
 import { engagementStatusLabel } from "@/modules/engagements/service";
 
 export default async function FreelancerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
@@ -30,12 +31,30 @@ export default async function FreelancerPage({ params, searchParams }: { params:
   const prof = await getFreelancerProfile(actor, id);
   const pf = prof.freelancer;
   const back = `/besetzung/freelancer/${id}`;
+  // e148: was für Vertrag und Abrechnung noch fehlt – dieselbe Prüfung wie in der Freelancer-Liste
+  const running = prof.projects.find((x) => ["AKTIV", "PAUSIERT", "ENDET"].includes(x.status)) ?? prof.projects.find((x) => x.status === "GEPLANT") ?? null;
+  const contract = running && prof.showContractual ? (await freelancerContractStatus([running.engagementId])).get(running.engagementId) ?? null : null;
+  const checklist = freelancerChecklist(pf, { contractual: prof.showContractual, inEngagement: !!running, contract, ekAtEngagement: !!running && prof.rateHistory.some((r) => r.engagementId === running.engagementId && !!r.ek) });
+  const missing = checklist.filter((c) => !c.ok);
   return (
     <div className="space-y-5">
-      <nav className="crumbs" aria-label="Pfad"><Link href="/besetzung">Besetzung</Link></nav>
+      <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href="/besetzung/freelancer">Freelancer</Link><span>{f.displayName}</span></nav>
       <h1 className="text-2xl font-semibold">{f.displayName}<TechRef>{`Interne ID ${f.id}`}</TechRef></h1>
       <Feedback params={sp} />
-      <section className="card text-sm">
+      {checklist.length > 0 && (
+        <section className="card" id="vollstaendigkeit">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="font-semibold">Für Vertrag und Abrechnung</h2>
+            <span className="status" data-tone={missing.length ? "warn" : "ok"}>{checklist.length - missing.length} von {checklist.length} vorhanden</span>
+            {running && prof.showContractual && contract !== "UNTERSCHRIEBEN" && <Link href={`/einsaetze/${running.engagementId}#vertraege`} className="btn btn-small">{contract ? "Vertrag ansehen" : "Vertrag erzeugen"}</Link>}
+          </div>
+          <ul className="checklist text-sm mt-2">
+            {checklist.map((c) => <li key={c.key} data-ok={c.ok ? "true" : "false"}>{c.ok ? "✓" : "○"} {c.ok ? c.label : <a href={c.anchor}>{c.label} – ergänzen</a>}</li>)}
+          </ul>
+          {running && <p className="muted text-xs mt-2">Im Einsatz: <Link href={`/einsaetze/${running.engagementId}`}>{running.accountName} · {running.title}</Link>{running.end ? ` bis ${fmtDate(running.end)}` : ""}.</p>}
+        </section>
+      )}
+      <section className="card text-sm" id="stammdaten">
         <dl className="grid sm:grid-cols-3 gap-x-6 gap-y-1">
           <div><dt className="muted">E-Mail / Telefon</dt><dd>{f.email ?? "–"}{f.phone ? ` · ${f.phone}` : ""}</dd></div>
           <div><dt className="muted">Firma</dt><dd>{f.company ?? "–"}</dd></div>

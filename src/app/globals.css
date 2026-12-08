@@ -973,3 +973,8 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .form-block[open] > summary::before { transform: rotate(90deg); }
 .form-block-title { font-weight: 600; }
 .form-block-sum { color: var(--muted); font-size: .85rem; flex: 1 1 16rem; min-width: 0; }
+
+/* e148: Checkliste (Freelancer-Profil) */
+.checklist { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .25rem 1rem; }
+.checklist li[data-ok="true"] { color: #1f7a3d; }
+.checklist li[data-ok="false"] { color: #8a5a00; }

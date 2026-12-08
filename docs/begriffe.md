@@ -66,3 +66,4 @@ Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
 - **Importe:** der bisherige Menüpunkt „Eingang“ – Mails, Notizen und Protokolle auswerten lassen.
 - **Aufgabe:** zeigt unter „Wo die Arbeit liegt“ die laufenden Einsätze des Kunden und die passenden Arbeitsorte.
 - **Umsatz laufend:** nur gestartete Einsätze; geplante stehen daneben.
+- **Freelancer (e148):** eigener Menüpunkt unter Einsätze (bisher „Freelancer-Pool“ unter Pipeline). Die Liste zeigt je Person Einsatz, frei ab, Einkaufssatz, Vertrag und Vollständigkeit; das Profil dieselbe Checkliste „Für Vertrag und Abrechnung“.
