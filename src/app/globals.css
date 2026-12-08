@@ -949,3 +949,18 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .kunden-tabs { flex-wrap: nowrap; overflow-x: auto; }
 .kunden-tabs .tab { white-space: nowrap; flex-shrink: 0; }
 .kunden-tabs .tab .block { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; }
+
+/* e145: Kette eines Vorgangs über die Systeme */
+.case-chain { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; list-style: none; padding: 0; margin: .75rem 0 0; }
+.case-chain li { position: relative; display: flex; flex-direction: column; gap: .15rem; padding: .55rem .6rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); min-width: 0; }
+.case-chain li[data-state="done"] { border-color: #b7dfc3; background: #f3faf5; }
+.case-chain li[data-state="open"] { border-color: #e8c98a; background: #fff9ec; }
+.case-chain li[data-state="off"] { color: var(--muted); }
+.case-chain li[data-handover] { margin-left: .9rem; }
+.case-chain li[data-handover]::before { content: ""; position: absolute; left: -.75rem; top: .2rem; bottom: .2rem; border-left: 2px dashed #a3abb7; }
+.case-chain-dot { display: inline-flex; align-items: center; justify-content: center; width: 1.35rem; height: 1.35rem; border-radius: 999px; font-size: .72rem; font-weight: 600; border: 1px solid currentColor; }
+.case-chain li[data-state="done"] .case-chain-dot { color: #1f7a3d; }
+.case-chain li[data-state="open"] .case-chain-dot { color: #8a5a00; }
+.case-chain-label { font-weight: 600; font-size: .86rem; }
+.case-chain-note { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 800px) { .case-chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } .case-chain li[data-handover] { margin-left: 0; } .case-chain li[data-handover]::before { display: none; } }

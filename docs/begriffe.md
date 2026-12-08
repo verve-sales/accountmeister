@@ -44,3 +44,17 @@ beide stehen benannt nebeneinander.
 | Pipeline gewichtet | Satz × 20 Tage × Gewicht der Stufe; Chancen, deren Einsatz schon läuft, zählen nicht mit (sie stehen im laufenden Umsatz) | Pipeline, BDs im Vergleich, Start der Geschäftsführung |
 
 Regel: Dieselbe Zahl trägt überall dieselbe Bezeichnung und führt per Klick zu ihrer Liste. Fristen stehen als Datum, nicht als „in N Tagen“ in gespeicherten Texten – die werden sonst mit jedem Tag falsch.
+
+## Wer macht was: Sales Operations und Backoffice (e145)
+
+| Schritt | Zuständig |
+|---|---|
+| Aufgaben aus dem Vertrieb, Angebot, Bestellung, Vertragsunterlagen, Freelancer-Vertrag | Sales Operations |
+| Einsatz und Projekt in Moco anlegen, Bestellnummer nachtragen | Sales Operations |
+| Verlängerung umsetzen (Angebot, Bestellung, Laufzeit in Moco) | Sales Operations |
+| „Nicht im Gleichlauf“ und „In Moco nachzuziehen“ | Sales Operations (Alarm nach 2 Arbeitstagen, GF nach 5) |
+| Timesheets einsammeln und prüfen | Backoffice |
+| Kundenrechnung vorbereiten | Backoffice |
+| Freelancer-Rechnung prüfen, zur Auszahlung an die Geschäftsführung | Backoffice (noch nicht im Accountmeister) |
+
+Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.

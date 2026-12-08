@@ -8,7 +8,7 @@ import { handoverKindLabel, handoverTask, listHandovers } from "@/modules/conver
 import { Feedback } from "@/components/Feedback";
 import { fmtDate } from "@/lib/labels";
 
-export const metadata = { title: "Übergaben ans Backoffice" };
+export const metadata = { title: "In Moco nachzuziehen" };
 
 export default async function UebergabenPage({ searchParams }: { searchParams: Promise<{ fehler?: string; ok?: string; f?: string }> }) {
   const sp = await searchParams;
@@ -25,7 +25,7 @@ export default async function UebergabenPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Übergaben ans Backoffice</h1>
+        <h1 className="text-2xl font-semibold">In Moco nachzuziehen <span className="muted text-base font-normal">– Sales Operations</span></h1>
         <span className="muted text-sm">Beauftragt, verlängert, beendet: was in Moco zu tun ist. Quittiert wird mit dem Moco-Projekt.</span>
       </div>
       <Feedback params={sp} />
@@ -48,7 +48,7 @@ export default async function UebergabenPage({ searchParams }: { searchParams: P
           </table></div>
         )}
       </section>
-      <p className="muted text-xs">Wer zum Backoffice gehört, legt die Verwaltung im Team „Backoffice“ fest. Sales Operations und Geschäftsführung sehen die Übergaben ebenfalls.</p>
+      <p className="muted text-xs">Zuständig ist Sales Operations (alles bis zur Projektanlage und jede Verlängerung). Backoffice und Geschäftsführung sehen die Liste ebenfalls; das Backoffice übernimmt danach Timesheets und Rechnungen.</p>
     </div>
   );
 }

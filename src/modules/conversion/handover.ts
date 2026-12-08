@@ -137,8 +137,11 @@ export async function createHandover(actor: Actor, engagementId: string, kind: H
     [row] = (await db.insert(schema.backofficeHandovers).values({ workspaceId: actor.workspaceId, engagementId: e.id, conversionId: opts.conversionId ?? null, kind, payload, createdBy: actor.userId }).returning()) as [HandoverRow];
   }
   await recordAudit(db, actor, "handover.created", "ENGAGEMENT", e.id, { art: kind, uebergabe: row.id });
-  const recipients = [...new Set([...(await backofficeUserIds(actor.workspaceId)), ...(await salesOpsUserIds(actor.workspaceId))])];
-  await notify(db, { workspaceId: actor.workspaceId, userIds: recipients, kind: "ZUGEWIESEN", title: `Übergabe ans Backoffice: ${handoverTask[kind]} – ${payload.person} bei ${payload.kunde}`, link: `/uebergaben/${row.id}`, actorUserId: actor.userId, dedupeKey: `handover:${row.id}:${open ? Date.now() : "neu"}` });
+  // e145: Projektanlage, Bestellnummer und Verlängerung in Moco macht Sales Operations; das Backoffice übernimmt danach
+  // (Timesheets, Rechnungen). Gibt es niemanden mit der Rolle, geht der Hinweis ersatzweise ans Backoffice.
+  const opsIds = await salesOpsUserIds(actor.workspaceId);
+  const recipients = opsIds.length ? opsIds : await backofficeUserIds(actor.workspaceId);
+  await notify(db, { workspaceId: actor.workspaceId, userIds: recipients, kind: "ZUGEWIESEN", title: `In Moco nachzuziehen (Sales Operations): ${handoverTask[kind]} – ${payload.person} bei ${payload.kunde}`, link: `/uebergaben/${row.id}`, actorUserId: actor.userId, dedupeKey: `handover:${row.id}:${open ? Date.now() : "neu"}` });
   return row;
 }
 
@@ -198,7 +201,7 @@ const ackInput = z.object({ mocoProjectId: z.string().trim().regex(/^\d{0,12}$/,
 export async function acknowledgeHandover(actor: Actor, id: string, raw: unknown) {
   const p = ackInput.safeParse(raw);
   if (!p.success) throw new ValidationError(p.error.issues.map((i) => i.message).join("; "));
-  if (!(await mayHandle(actor))) throw new ForbiddenError("Übergaben quittieren Backoffice, Sales Operations und Geschäftsführung.");
+  if (!(await mayHandle(actor))) throw new ForbiddenError("Das quittieren Sales Operations, Backoffice und Geschäftsführung.");
   const h = await db.query.backofficeHandovers.findFirst({ where: and(eq(schema.backofficeHandovers.id, id), eq(schema.backofficeHandovers.workspaceId, actor.workspaceId)) });
   if (!h) throw new NotFoundError("Übergabe");
   if (h.status !== "OFFEN") throw new TransitionError("Diese Übergabe ist bereits quittiert.");
@@ -241,7 +244,7 @@ export async function acknowledgeHandover(actor: Actor, id: string, raw: unknown
     await recordAudit(tx, actor, "handover.acknowledged", "ENGAGEMENT", e.id, { uebergabe: h.id, art: h.kind, mocoProjekt: mocoProjectId });
   });
   await resolveNotifications(db, actor.workspaceId, `/uebergaben/${h.id}`);
-  await notify(db, { workspaceId: actor.workspaceId, userIds: [h.createdBy, e.bdUserId], kind: "ERLEDIGT", title: `Backoffice hat quittiert: ${handoverKindLabel[h.kind]} – ${(h.payload as unknown as HandoverPayload).person}${mocoProjectId ? ` (Moco-Projekt ${mocoProjectId})` : ""}`, link: `/einsaetze/${e.id}`, actorUserId: actor.userId, dedupeKey: `handover-ack:${h.id}` });
+  await notify(db, { workspaceId: actor.workspaceId, userIds: [h.createdBy, e.bdUserId], kind: "ERLEDIGT", title: `${actor.displayName} hat quittiert: ${handoverKindLabel[h.kind]} – ${(h.payload as unknown as HandoverPayload).person}${mocoProjectId ? ` (Moco-Projekt ${mocoProjectId})` : ""}`, link: `/einsaetze/${e.id}`, actorUserId: actor.userId, dedupeKey: `handover-ack:${h.id}` });
   // e48: Einsatzblatt für die Buchhaltung und SharePoint-Spalten (Bestellnummer, Moco-Projekt) nachführen
   let einsatzblatt: { kunde: string | null; freelancer: string | null } | null = null;
   let sharepointError: string | null = null;

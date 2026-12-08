@@ -20,7 +20,7 @@ export const BACKOFFICE_TEAM_KEY = "BACKOFFICE";
 
 /** Team „Backoffice“ anlegen, falls es fehlt (Mitglieder pflegt die Verwaltung unter Team). */
 export async function ensureBackofficeTeam(workspaceId: string) {
-  const [created] = await db.insert(schema.teams).values({ workspaceId, key: BACKOFFICE_TEAM_KEY, name: "Backoffice", description: "Legt Projekte in Moco an, rechnet ab und quittiert Übergaben aus dem Vertrieb." }).onConflictDoNothing().returning();
+  const [created] = await db.insert(schema.teams).values({ workspaceId, key: BACKOFFICE_TEAM_KEY, name: "Backoffice", description: "Prüft Timesheets, bereitet Kundenrechnungen vor und prüft Freelancer-Rechnungen. Die Projektanlage in Moco macht Sales Operations." }).onConflictDoNothing().returning();
   return created ?? (await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, workspaceId), eq(schema.teams.key, BACKOFFICE_TEAM_KEY)) }))!;
 }
 

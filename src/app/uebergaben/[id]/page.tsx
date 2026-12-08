@@ -10,7 +10,7 @@ import { PendingButton } from "@/components/PendingButton";
 import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { ackHandoverAction } from "@/app/actions";
 
-export const metadata = { title: "Übergabe ans Backoffice" };
+export const metadata = { title: "In Moco nachzuziehen" };
 
 const UNIT: Record<string, string> = { TAG: "je Tag", STUNDE: "je Stunde" };
 const CHANNEL: Record<string, string> = { DIREKT: "direkt", VERMITTLER: "über Vermittler", RAHMENVERTRAG: "Rahmenvertrag" };
@@ -95,7 +95,7 @@ export default async function UebergabePage({ params, searchParams }: { params: 
           {needsProject && <p className="muted text-xs">Mit dem Moco-Projekt steht die Projektnummer am Einsatz, und der Moco-Abgleich legt keinen zweiten Einsatz an. Neue Projekte erscheinen in der Auswahl nach dem nächsten Abgleich (stündlich); bis dahin die ID aus der Moco-Adresse des Projekts eintragen.</p>}
         </section>
       ) : (
-        <section className="card text-sm muted">Wartet auf die Quittung des Backoffice.</section>
+        <section className="card text-sm muted">Wartet auf die Quittung von Sales Operations.</section>
       )}
     </div>
   );

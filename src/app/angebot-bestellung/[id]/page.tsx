@@ -5,6 +5,7 @@ import { db, schema } from "@/db/client";
 import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback } from "@/components/Feedback";
 import { Icon } from "@/components/Icon";
+import { CaseChain } from "../CaseChain";
 import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviations, getCase, type Suggestion } from "@/modules/o2o/service";
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
@@ -57,6 +58,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const { lastSync, syncKindLabel } = await import("@/modules/o2o/sync");
   const syncItems = (await lastSync(actor.workspaceId))?.items.filter((i) => i.caseId === c.id) ?? [];
 
+  const chainMoco = c.engagementId ? (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId), columns: { mocoProjectId: true } }))?.mocoProjectId ?? null : null;
   return (
     <div className="space-y-6 max-w-5xl">
       <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link><span>{c.number}</span></nav>
@@ -66,6 +68,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
         <span className="muted text-sm">{c.number} · {channelLabel[c.channel]}{c.isRenewal ? " · Verlängerung" : ""} · angelegt von {c.creatorName}</span>
       </div>
       <Feedback params={sp} />
+      {!draft && <CaseChain c={c} mocoProjectId={chainMoco} />}
       {!draft && !["ABGESAGT", "STORNIERT"].includes(c.status) && (
         <details className="text-sm" open={(c.role ?? "").length > 90}>
           <summary className="muted">Rolle ändern{(c.role ?? "").length > 90 ? " – der Name ist sehr lang (Moco erlaubt 100 Zeichen je Leistung)" : ""}</summary>

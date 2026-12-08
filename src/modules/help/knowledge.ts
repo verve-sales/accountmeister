@@ -197,7 +197,8 @@ Ein Klick auf eine Schlüssel-Initiative öffnet sie: KI-Vorschläge dazu, die C
     title: "Begriffe: ein Wort je Sache",
     where: "überall – das „?“ neben einem Begriff erklärt ihn",
     keywords: ["begriff", "glossar", "setup", "bedarf", "assignment", "chance", "vorgang", "aktion", "aufgabe", "zug", "naechster schritt", "unterschied", "definition", "was ist", "anlegen", "auftragseingang", "health", "ampel", "akte"],
-    body: `Kunde: die Organisation (z. B. eine Bank). Unter ihr liegen Projekte, Personen und Einsätze. Die Seite eines Kunden heißt einfach „Kunde“.
+    body: `Wer macht was (e145): Sales Operations ist für alles bis zur Projektanlage zuständig – Aufgaben aus dem Vertrieb, Angebot, Bestellung, Unterlagen, Freelancer-Vertrag, Projekt und Bestellnummer in Moco – und für jede Verlängerung. Das Backoffice übernimmt danach: Timesheets prüfen, Kundenrechnungen vorbereiten, Freelancer-Rechnungen prüfen und der Geschäftsführung zur Auszahlung geben. Beide Teams sehen Einkaufssätze.
+Kunde: die Organisation (z. B. eine Bank). Unter ihr liegen Projekte, Personen und Einsätze. Die Seite eines Kunden heißt einfach „Kunde“.
 Projekt: ein Arbeitszusammenhang beim Kunden – Team, Bereich oder Vorhaben. Ein Kunde hat meist mehrere Projekte. (Früher auch „Setup“.)
 Chance: eine mögliche Vermittlung im Projekt – Verve-Experte, Freelancer oder Ausschreibung –, von „antizipiert“ bis „beauftragt“. (Früher auch „Bedarf“.)
 Position: ein Platz in einer Chance, den genau eine Person besetzt. Besetzung ist der Bereich, in dem Positionen gesucht und besetzt werden.
