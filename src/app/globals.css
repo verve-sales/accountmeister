@@ -983,3 +983,20 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .dots { display: inline-flex; gap: 3px; vertical-align: middle; }
 .dots > span { width: 9px; height: 9px; border-radius: 999px; border: 1.5px solid #b98a2f; background: transparent; }
 .dots > span[data-ok="true"] { border-color: #2f8f52; background: #2f8f52; }
+
+/* e151: gestapelter Balken (auslaufender Umsatz) */
+.bar2 { display: flex; height: .7rem; background: #f1f3f6; border-radius: 3px; overflow: hidden; }
+.bar2 > span[data-kind="open"] { background: #e2b24a; }
+.bar2 > span[data-kind="done"] { background: #b6bdc8; margin-left: 2px; }
+
+/* e151: Prüfen und bestätigen – Weiche und Dokument neben dem Formular */
+.choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.choice a { display: flex; flex-direction: column; gap: .15rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface); color: inherit; text-decoration: none; }
+.choice a span { color: var(--muted); font-size: .82rem; }
+.choice a[data-active="true"] { border-color: var(--accent, #2f4bd8); box-shadow: inset 0 0 0 1px var(--accent, #2f4bd8); }
+.review-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.review-split .form-block > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.review-doc { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+.review-doc-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem; line-height: 1.5; margin: 0; }
+.review-doc-text mark { background: #fde9a8; padding: 0 1px; border-radius: 2px; }
+@media (max-width: 1100px) { .review-split { grid-template-columns: 1fr; } .review-doc { position: static; max-height: 24rem; } .choice { grid-template-columns: 1fr; } }

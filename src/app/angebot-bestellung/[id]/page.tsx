@@ -16,7 +16,7 @@ import { systemStates } from "../SystemDots";
 
 const Ev = ({ f }: { f: { evidence: string; by?: string } | null | undefined }) => (f ? <span className="field-ev" title={f.evidence}>{f.by === "KI" ? <span className="ev-by">KI</span> : null}„{f.evidence.length > 90 ? `${f.evidence.slice(0, 90)} …` : f.evidence}“</span> : <span className="field-ev field-ev-missing">nicht im Dokument gefunden</span>);
 
-export default async function CasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fehler?: string; ok?: string }> }) {
+export default async function CasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fehler?: string; ok?: string; weg?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const actor = await getCurrentActor();
@@ -50,6 +50,21 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const unsurePerson = (!c.freelancerId && !c.internalUserId) || !(c.role ?? pv(p?.role));
   const sumPerson = [c.personName ?? pv(p?.person) ?? "Person offen", c.role ?? pv(p?.role) ?? "Rolle offen", !c.freelancerId && !c.internalUserId ? "noch keiner Person im System zugeordnet" : null].filter(Boolean).join(" · ");
   // bestehende Entwürfe: Bestellnummer aus dem Dokumenttext nachlesen, wenn sie beim Einlesen nicht übernommen wurde
+  const single = sp.weg === "einzel";
+  // e151: das Dokument neben dem Formular – gelesener Text mit markierten Fundstellen
+  const docText = draft && sug.sourceId ? ((await db.query.sources.findFirst({ where: eq(schema.sources.id, sug.sourceId), columns: { body: true } }))?.body ?? "").slice(0, 20000) : "";
+  const evidences = [...new Set(Object.values(p ?? {}).map((f) => (f && typeof f === "object" && "evidence" in f ? String((f as { evidence: string }).evidence).trim() : "")).filter((x) => x.length >= 4))];
+  const docParts: { text: string; hit: boolean }[] = (() => {
+    if (!docText) return [];
+    const marks: [number, number][] = [];
+    for (const ev of evidences) { const i = docText.indexOf(ev); if (i >= 0) marks.push([i, i + ev.length]); }
+    marks.sort((a, b) => a[0] - b[0]);
+    const out: { text: string; hit: boolean }[] = [];
+    let pos = 0;
+    for (const [a, b] of marks) { if (a < pos) continue; if (a > pos) out.push({ text: docText.slice(pos, a), hit: false }); out.push({ text: docText.slice(a, b), hit: true }); pos = b; }
+    if (pos < docText.length) out.push({ text: docText.slice(pos), hit: false });
+    return out;
+  })();
   const orderGuess = draft && kind === "BESTELLUNG" && !c.orderNumber && !pv(p?.orderNumber) && sug.sourceId
     ? await (async () => { const src = await db.query.sources.findFirst({ where: eq(schema.sources.id, sug.sourceId!), columns: { body: true } }); return src?.body ? (await import("@/modules/o2o/parse")).detectOrderNumber(src.body) : null; })()
     : null;
@@ -73,7 +88,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
 
   const chainMoco = c.engagementId ? (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, c.engagementId), columns: { mocoProjectId: true } }))?.mocoProjectId ?? null : null;
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className={`space-y-6 ${draft ? "max-w-7xl" : "max-w-5xl"}`}>
       <nav className="crumbs" aria-label="Pfad"><Link href="/einsaetze">Einsätze</Link><Link href="/angebot-bestellung">Angebot &amp; Bestellung</Link><span>{c.number}</span></nav>
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">{draft ? "Prüfen und bestätigen" : `${c.role ?? "Vorgang"}${c.personName ? ` – ${c.personName}` : ""}`}</h1>
@@ -106,6 +121,12 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       )}
 
       {positions.length >= 2 && (
+        <nav className="choice" aria-label="Weg der Bestätigung">
+          <Link href={`/angebot-bestellung/${c.id}`} data-active={single ? undefined : "true"}><strong>Sammelbestellung</strong><span>{positions.length} Positionen – je Position ein Vorgang mit derselben Bestellnummer</span></Link>
+          <Link href={`/angebot-bestellung/${c.id}?weg=einzel`} data-active={single ? "true" : undefined}><strong>Ein einzelner Vorgang</strong><span>die Bestellung als Ganzes bestätigen</span></Link>
+        </nav>
+      )}
+      {positions.length >= 2 && !single && (
         <section className="card" id="sammelbestellung">
           <h2 className="font-semibold">Sammelbestellung: {positions.length} Positionen</h2>
           <p className="muted text-sm mb-3">Die Bestellung {c.orderNumber ? <strong>{c.orderNumber}</strong> : null} beauftragt mehrere Angebote auf einmal. Je Position wird ein eigener Vorgang mit derselben Bestellnummer bestätigt. Vorgeschlagen ist das offene Angebot mit gleichem Tagessatz, Zeitraum und gleichen Tagen – bitte prüfen.</p>
@@ -142,9 +163,16 @@ export default async function CasePage({ params, searchParams }: { params: Promi
         </section>
       )}
 
-      {draft ? (
+      {draft && positions.length >= 2 && !single ? (
         <section className="card">
-          {positions.length >= 2 && <div className="callout mb-3" role="note"><div>Oben steht die Sammelbestätigung für alle {positions.length} Positionen. Das Formular hier ist der andere Weg: die Bestellung als einen einzelnen Vorgang bestätigen. Bitte nur einen der beiden Wege nutzen.</div></div>}
+          <form action={cancelOrderCaseAction}>
+            <input type="hidden" name="caseId" value={c.id} />
+            <span className="muted text-sm">Das Dokument gehört gar nicht hierher? </span><button className="btn btn-secondary btn-small" type="submit">Verwerfen</button>
+          </form>
+        </section>
+      ) : draft ? (
+        <div className={docText ? "review-split" : undefined}>
+        <section className="card">
           <div className="flex flex-wrap gap-3 items-baseline mb-3">
             <h2 className="font-semibold">Gelesen aus {draftFile ? <a href={`/api/dokumente/${draftFile.id}`}>{draftFile.fileName}</a> : sug.manual ? "der Erfassung" : "der Datei"}</h2>
             {sug.extractStatus === "LEER" && <span className="chip" data-tone="warn">Scan ohne Text – Felder bitte von Hand füllen</span>}
@@ -302,6 +330,17 @@ export default async function CasePage({ params, searchParams }: { params: Promi
             <button className="btn btn-secondary btn-small" type="submit">Verwerfen</button>
           </form>
         </section>
+        {docText && (
+          <aside className="card review-doc" aria-label="Text des Dokuments">
+            <div className="flex flex-wrap items-baseline gap-2 mb-2">
+              <h2 className="font-semibold">Dokument</h2>
+              {draftFile && <a href={`/api/dokumente/${draftFile.id}`} className="text-sm">{draftFile.fileName} öffnen</a>}
+              <span className="muted text-xs">gelesener Text; gelb = Fundstellen der Felder</span>
+            </div>
+            <pre className="review-doc-text">{docParts.map((part, i) => (part.hit ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>))}</pre>
+          </aside>
+        )}
+        </div>
       ) : (
         <>
           <section className="card">
