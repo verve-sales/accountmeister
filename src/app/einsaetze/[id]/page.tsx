@@ -26,7 +26,7 @@ import { fmtDate, fmtDateTime } from "@/lib/labels";
 import { approachLabel, approachValues, loadRenewalContacts } from "@/modules/engagements/contacts";
 import { correctEngagementAction, addSharePointDocumentAction, addContractDocumentAction, uploadSignedVersionAction, setOrderReferenceAction, generateOfferAction, changeConditionsAction, removePeriodAction, revertRenewalAction, addPeriodAction, changeEngagementStatusAction, checkinAction, createCheckinAction, linkContractDocumentAction, renewalDecisionAction, requestCareHandoverAction, setCareDirectAction, setContractDocumentStatusAction, updateEngagementAction, engagementContactsAction, generateContractAction, signalRenewalAction, cleanupCloseOverdueAction } from "../../actions";
 import { contractDefaults } from "@/modules/conversion/contractService";
-import { CaseChain } from "@/app/angebot-bestellung/CaseChain";
+import { CaseChain, caseSteps } from "@/app/angebot-bestellung/CaseChain";
 import { plusDaysIso } from "@/modules/work/calendar";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
@@ -80,6 +80,9 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   const viaCase = await dbc.query.orderCases.findFirst({ where: eqq(sch.orderCases.engagementId, e.id), columns: { id: true, number: true } });
   const mocoHints = a.manage ? await listHints(actor, { subjectType: "ENGAGEMENT", subjectId: e.id, status: "OFFEN" }) : [];
   const renewalCard = (await listRenewalCards(actor)).find((c) => c.engagementId === e.id) ?? null;
+  const decideCard = renewalCard && renewalCard.mode === "ENTSCHEIDEN" ? renewalCard : null;
+  // e152: gibt es sonst nichts Offenes, nennt die Leiste den nächsten Schritt aus der Kette (Angebot → … → Moco)
+  const chainNext = (() => { for (const c of chainCases) { const st = caseSteps(c, e.mocoProjectId ?? null)?.find((x) => x.state === "open"); if (st && st.team === "ops") return { step: st, caseId: c.id, number: c.number }; } return null; })();
   // e49c: maßgeblich ist die jüngste nicht abgelöste Periode (nicht mehr „die letzte bestätigte“ – die kann abgelöst sein)
   const lastPeriod = currentPeriod(d.periods);
   // e92: Timesheets der letzten Monate (Stand und Menge, ohne Sätze)
@@ -107,6 +110,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
   // e105 (Etappe B): offene Punkte aus der einen Ableitung des Strangs
   const { pointsForEngagement } = await import("@/modules/strands/state");
   const derived = await pointsForEngagement(actor.workspaceId, e.id);
+  // e152: die Entscheidungskarte der Verlängerung gehört zu „Als Nächstes“ (kommt nach renewalCard weiter unten)
   const { canClean } = await import("@/modules/cleanup/service");
   const mayClose = canClean(actor);
   // e107 (Etappe D): die Akte zeigt den ganzen Strang – alle Abschnitte dieser Person beim Kunden bzw. Konzern
@@ -229,12 +233,49 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           </div>
         </details>
         </div>
-        {renewalCard && renewalCard.mode === "ENTSCHEIDEN" && <ul className="mt-2 list-none p-0"><RenewalDecisionCard c={renewalCard} back={`${back}#verlaengerung`} /></ul>}
         {openRenewal?.status === "MOEGLICH" && <p className="text-sm mt-2" style={{ color: "#6a4fa3" }}>Verlängerung möglich{openRenewal.proposedTo ? ` bis ${fmtDate(openRenewal.proposedTo)}` : ""} – noch kein Angebot{openRenewal.followUpDate ? `, Wiedervorlage ${fmtDate(openRenewal.followUpDate)}` : ""}. Mit „Jetzt umsetzen“ übernehmen Sales Operations und Backoffice.</p>}
         {openRenewal && openRenewal.proposedTo && openRenewal.status !== "MOEGLICH" && !(renewalCard && renewalCard.mode === "ENTSCHEIDEN") && <p className="text-sm mt-2" style={{ color: "#b7791f" }}>Verlängerung bis {fmtDate(openRenewal.proposedTo)} angestoßen – Sales Operations und Backoffice setzen um.</p>}
       </div>
       <Feedback params={sp} />
 
+      {/* e105 (Etappe B): offene Punkte aus dem Strang – jeder mit seiner Schnellaktion.
+          e152: als eine Leiste „Als Nächstes“ direkt unter dem Kopf; Kette und Strang stehen im Reiter Überblick */}
+      {derived.points.length === 0 && !derived.successor && !decideCard && chainNext && (
+        <section className="card" id="offen" style={{ borderLeft: "4px solid #b7791f" }}>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="font-semibold">Als Nächstes</h2>
+            <span className="text-sm"><strong>{chainNext.step.label}</strong> <span className="muted">– {chainNext.step.note} · {chainNext.step.team === "ops" ? "Sales Operations" : "Backoffice"}</span></span>
+            <Link href={`/angebot-bestellung/${chainNext.caseId}`} className="btn btn-small">Zum Vorgang {chainNext.number}</Link>
+          </div>
+        </section>
+      )}
+      {(derived.points.length > 0 || derived.successor || decideCard) && (
+        <section className="card" id="offen" style={{ borderLeft: derived.points.some((p) => p.overdue) ? "4px solid var(--danger)" : derived.points.length ? "4px solid #b7791f" : "4px solid #2e7d6b" }}>
+          <div className="flex flex-wrap items-baseline gap-2 mb-1">
+            <h2 className="font-semibold">{derived.points.length || decideCard ? "Als Nächstes" : "Alles geklärt"}</h2>
+            {derived.points.length + (decideCard ? 1 : 0) > 1 && <span className="muted text-sm">{derived.points.length + (decideCard ? 1 : 0)} offene Punkte – der dringendste zuerst</span>}
+          </div>
+          {decideCard && <ul className="mb-2 list-none p-0"><RenewalDecisionCard c={decideCard} back={`${back}#offen`} /></ul>}
+          {derived.successor && <p className="text-sm mb-1">Folgeabschnitt: <strong>{derived.successor.label}</strong> <span className="muted">{derived.successor.start ? fmtDate(derived.successor.start) : "?"} – {derived.successor.end ? fmtDate(derived.successor.end) : "offen"}</span></p>}
+          <ul className="space-y-2 next-steps">
+            {[...derived.points].sort((x, y) => Number(y.overdue) - Number(x.overdue)).map((p) => (
+              <li key={p.key} className="flex flex-wrap items-center gap-2 text-sm">
+                <span style={{ color: p.overdue ? "var(--danger)" : undefined, fontWeight: 600 }}>{p.title}</span>
+                {p.detail && <span className="muted">· {p.detail}</span>}
+                {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-small" type="submit">Kunde will verlängern</button></form>}
+                {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
+                {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
+                {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
+                {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
+                {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length || null }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
+      <TabPanel tab="ueberblick" initial={initialTab}>
       {/* e149: Stand von Angebot und Bestellung über die Systeme – dieselbe Kette wie am Vorgang */}
       {chainCases.map((c) => <CaseChain key={c.id} c={c} mocoProjectId={e.mocoProjectId ?? null} linkToCase />)}
       {chainIntake && !final && (a.manage || a.care) && (
@@ -262,30 +303,6 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         </section>
       )}
 
-      {/* e105 (Etappe B): offene Punkte aus dem Strang – jeder mit seiner Schnellaktion */}
-      {(derived.points.length > 0 || derived.successor) && (
-        <section className="card" id="offen" style={{ borderLeft: derived.points.some((p) => p.overdue) ? "4px solid var(--danger)" : derived.points.length ? "4px solid #b7791f" : "4px solid #2e7d6b" }}>
-          <h2 className="font-semibold mb-1">{derived.points.length ? `Offen (${derived.points.length})` : "Alles geklärt"}</h2>
-          {derived.successor && <p className="text-sm mb-1">Folgeabschnitt: <strong>{derived.successor.label}</strong> <span className="muted">{derived.successor.start ? fmtDate(derived.successor.start) : "?"} – {derived.successor.end ? fmtDate(derived.successor.end) : "offen"}</span></p>}
-          <ul className="space-y-2">
-            {derived.points.map((p) => (
-              <li key={p.key} className="flex flex-wrap items-center gap-2 text-sm">
-                <span style={{ color: p.overdue ? "var(--danger)" : undefined, fontWeight: 600 }}>{p.title}</span>
-                {p.detail && <span className="muted">· {p.detail}</span>}
-                {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-small" type="submit">Kunde will verlängern</button></form>}
-                {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
-                {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
-                {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
-                {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
-                {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <DetailTabsBar initial={initialTab} tabs={[{ key: "ueberblick", label: "Überblick" }, { key: "vertrag", label: "Verträge & Konditionen", count: d.documents.length || null }, { key: "betreuung", label: "Check-ins & Verlängerung", count: d.checkins.filter((c) => c.status !== "ERLEDIGT").length || null }, { key: "verlauf", label: "Kommentare & Verlauf" }]} />
-      <TabPanel tab="ueberblick" initial={initialTab}>
       {/* Überblick */}
       <section className="card" id="stammdaten">
         <dl className="text-sm grid sm:grid-cols-3 gap-x-6 gap-y-2">

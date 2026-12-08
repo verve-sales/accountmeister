@@ -9,7 +9,8 @@ type Step = { key: string; label: string; state: "done" | "open" | "off"; note: 
  * danach die Übergabe ans Backoffice (Timesheets, Rechnung). Zeigt, wo der Fall steht und wer gerade dran ist.
  * Nur Anzeige aus den vorhandenen Angaben des Vorgangs; nichts wird hier geändert.
  */
-export function CaseChain({ c, mocoProjectId, linkToCase }: { c: CaseView; mocoProjectId: number | string | null; /** an Chance und Einsatz: Überschrift führt zum Vorgang */ linkToCase?: boolean }) {
+/** Die Schritte der Kette – auch für die Leiste „Als Nächstes“ am Einsatz. */
+export function caseSteps(c: CaseView, mocoProjectId: number | string | null): Step[] | null {
   if (["ABGESAGT", "STORNIERT"].includes(c.status)) return null;
   const sys = systemStates(c);
   const moco = sys.find((s) => s.key === "moco")!;
@@ -25,6 +26,12 @@ export function CaseChain({ c, mocoProjectId, linkToCase }: { c: CaseView; mocoP
     { key: "unterlagen", label: "Unterlagen", state: sp.tone === "ok" ? "done" : sp.tone === "bad" ? "open" : "off", note: sp.text, team: "ops" },
     { key: "abrechnung", label: "Timesheets und Rechnung", state: mocoDone ? "open" : "off", note: mocoDone ? "läuft beim Backoffice" : "beginnt nach der Projektanlage", href: mocoDone ? "/abrechnung" : null, team: "bo" },
   ];
+  return steps;
+}
+
+export function CaseChain({ c, mocoProjectId, linkToCase }: { c: CaseView; mocoProjectId: number | string | null; /** an Chance und Einsatz: Überschrift führt zum Vorgang */ linkToCase?: boolean }) {
+  const steps = caseSteps(c, mocoProjectId);
+  if (!steps) return null;
   const next = steps.find((s) => s.state === "open");
   return (
     <section className="card" aria-label="Stand über die Systeme">
