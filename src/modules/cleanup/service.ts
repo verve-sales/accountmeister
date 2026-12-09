@@ -10,6 +10,7 @@ import { engagementAccess, requireManagedEngagement, type EngagementRow } from "
 import { changeEngagementStatus, isOverdueEngagement } from "@/modules/engagements/service";
 import { duplicateGroups, mergePersons } from "@/modules/people/service";
 import { freelancerKey } from "@/modules/staffing/dedupe";
+import { BEAUFTRAGT, STARTED } from "@/modules/kennzahlen/regeln";
 
 /**
  * Bereinigung (e37): sucht Unstimmigkeiten im Bestand zusammen – nichts wird automatisch geändert. Jede Korrektur
@@ -222,7 +223,7 @@ function crossAccountFollowUps(open: EngagementRow[]): [EngagementRow, Engagemen
   for (const list of byPerson.values()) {
     if (list.length < 2) continue;
     for (const inner of list.filter((e) => ["GEPLANT", "VORBEREITUNG"].includes(e.status) && !e.actualStart && e.plannedStart)) {
-      const run = list.find((a) => a.id !== inner.id && a.accountId !== inner.accountId && ["AKTIV", "PAUSIERT", "ENDET"].includes(a.status) && plus(startOf(a), 30) <= startOf(inner) && startOf(inner) <= endOf(a) && endOf(inner) <= plus(endOf(a), 31));
+      const run = list.find((a) => a.id !== inner.id && a.accountId !== inner.accountId && [...STARTED].includes(a.status) && plus(startOf(a), 30) <= startOf(inner) && startOf(inner) <= endOf(a) && endOf(inner) <= plus(endOf(a), 31));
       if (run) out.push([run, inner]);
     }
   }
@@ -374,7 +375,7 @@ export async function findFreelancerDuplicates(actor: Actor): Promise<Freelancer
 export type PlausibilityFinding = { kind: "OHNE_ENDE" | "ENDE_VOR_START" | "KUNDE_DOPPELT"; title: string; detail: string; href: string };
 export async function findPlausibility(actor: Actor): Promise<PlausibilityFinding[]> {
   const out: PlausibilityFinding[] = [];
-  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])) });
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...BEAUFTRAGT])) });
   const accounts = await db.query.accounts.findMany({ where: eq(schema.accounts.workspaceId, actor.workspaceId), columns: { id: true, name: true, status: true, responsibleBdUserId: true } });
   const an = new Map(accounts.map((a) => [a.id, a.name]));
   for (const e of engs) {
@@ -410,7 +411,7 @@ export async function findInternalAccounts(actor: Actor): Promise<InternalFindin
 export type OverdueRef = { id: string; title: string; accountName: string; personName: string; status: string; end: string; renewalOpen: boolean };
 
 export async function findOverdueEngagements(actor: Actor): Promise<OverdueRef[]> {
-  const rows = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, ["AKTIV", "PAUSIERT", "ENDET"])) });
+  const rows = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...STARTED])) });
   const t = todayIso();
   const over = rows.filter((e) => isOverdueEngagement(e, t));
   if (!over.length) return [];

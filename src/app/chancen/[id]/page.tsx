@@ -40,6 +40,7 @@ import {
   createOrderAction, markReadyAction, markStartedAction, orderEvidenceIncompleteAction, presentOfferAction, reassignOpportunityOwnerAction, removeParticipationAction, saveBuyingCenterAdviceAction, saveMeddpiccAction, saveOpportunityAdviceAction, setRequirementStatusAction, updateOpportunityAction, linkChanceInitiativeAction, removePositionAction,
 } from "../../actions";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /** Reifegradkette dieser Chance – Orientierung, keine Pflichtschleuse (Angebot/Auftrag/Einsatz haben eigene Zustände). */
 const VERLAUF = ["ANTIZIPIERT", "IN_KLAERUNG", "BESTAETIGT", "PROFIL_ANGEBOT_VORGESTELLT", "AUSWAHL_BESTELLUNG", "BEAUFTRAGT"] as const;
@@ -161,7 +162,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
   const projectsOfAccount = (await db.query.projectSetups.findMany({ where: eq(schema.projectSetups.accountId, opp.accountId), columns: { id: true, name: true, status: true } })).filter((x) => x.status !== "ARCHIVIERT" || x.id === opp.setupId).sort((a, b) => a.name.localeCompare(b.name, "de"));
   const oppEngagements = staffingOn ? await db.query.engagements.findMany({ where: eq(schema.engagements.opportunityId, opp.id), columns: { id: true, status: true, title: true, plannedEnd: true } }) : [];
   // e65: laufende Einsätze dieser Chance – für den Hinweis „Stufe nachziehen“ und den Abschnitt Auftrag und Einsatz
-  const runningEngs = oppEngagements.filter((x) => ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"].includes(x.status));
+  const runningEngs = oppEngagements.filter((x) => [...BEAUFTRAGT].includes(x.status));
   const initialTab = ["ueberblick", "besetzung", "buying", "verlauf"].includes(sp.reiter ?? "") ? sp.reiter! : sp.bcberater ? "buying" : "ueberblick";
   const convs = staffingOn ? await listConversions(actor, opp.id).catch(() => []) : [];
   // e139: der Reiter zählt die Positionen mit (vorher stand dort 0, obwohl eine Position besetzt war)

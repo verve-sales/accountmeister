@@ -8,7 +8,7 @@ import { renewalStatusLabel } from "@/modules/engagements/care";
 import { buildRound } from "@/modules/rounds/service";
 import { computeHealthFor } from "@/modules/health/service";
 import { todayIso } from "@/modules/work/calendar";
-import { regel } from "@/modules/kennzahlen/regeln";
+import { BEAUFTRAGT, regel } from "@/modules/kennzahlen/regeln";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { chance } from "@/modules/kennzahlen/chancen";
 
@@ -18,7 +18,6 @@ import { chance } from "@/modules/kennzahlen/chancen";
  * wo bleibt im Team etwas liegen. Reine Lesesicht aus vorhandenen Daten.
  */
 
-const OPEN_OPP = [...OFFENE_STUFEN];
 const OPEN_ACTION = ["ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"] as const;
 const OPEN_WORK = ["ANGEFRAGT", "OFFEN", "IN_ARBEIT", "BLOCKIERT", "ZUR_PRUEFUNG"];
 /** Arbeitstage je Monat für die grobe Monatsangabe (kein Forecast, nur Umrechnung des Tagessatzes) */
@@ -116,14 +115,14 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     .filter((h) => h.level === "GEFAEHRDET")
     .map((h) => ({ accountId: h.accountId, name: h.accountName, score: h.score, level: h.level, coverage: h.coverage }))
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
-  const opps = await db.query.opportunities.findMany({ where: and(eq(schema.opportunities.workspaceId, ws), inArray(schema.opportunities.status, [...OPEN_OPP])) });
+  const opps = await db.query.opportunities.findMany({ where: and(eq(schema.opportunities.workspaceId, ws), inArray(schema.opportunities.status, [...OFFENE_STUFEN])) });
   const oppIds = opps.map((o) => o.id);
   const [accs, positions, oppActions] = await Promise.all([
     opps.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(opps.map((o) => o.accountId))]), columns: { id: true, name: true } }) : Promise.resolve([]),
     oppIds.length ? db.query.staffingPositions.findMany({ where: and(inArray(schema.staffingPositions.opportunityId, oppIds), notInArray(schema.staffingPositions.status, ["ABGEBROCHEN"])) }) : Promise.resolve([]),
     oppIds.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.opportunityId, oppIds), inArray(schema.actions.status, [...OPEN_ACTION])), columns: { opportunityId: true, title: true, dueDate: true } }) : Promise.resolve([]),
   ]);
-  const runningOpp = new Set((oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
+  const runningOpp = new Set((oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
   const posIds = positions.map((p) => p.id);
   const cands = posIds.length ? await db.query.candidacies.findMany({ where: and(inArray(schema.candidacies.positionId, posIds), isNotNull(schema.candidacies.vkRate)), columns: { positionId: true, vkRate: true, rateUnit: true, status: true } }) : [];
   const an = new Map(accs.map((a) => [a.id, a.name]));

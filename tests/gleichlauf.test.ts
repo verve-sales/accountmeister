@@ -165,7 +165,7 @@ describe("e136: Nicht im Gleichlauf – eine Liste, Alarm, alter Weg stillgelegt
     const src = readFileSync("src/modules/gleichlauf/service.ts", "utf8");
     expect(src).not.toMatch(/\.(createProject|updateProject\w*|createDeal|write)\(/);
     const imports = [...src.matchAll(/from "(@\/modules\/[^"]+)"/g)].map((m) => m[1]).sort();
-    expect(imports).toEqual(["@/modules/conversion/handover", "@/modules/conversion/profile", "@/modules/identity/actor", "@/modules/moco/client", "@/modules/moco/sync", "@/modules/notifications/service", "@/modules/o2o/sync", "@/modules/work/calendar"]);
+    expect(imports).toEqual(["@/modules/conversion/handover", "@/modules/conversion/profile", "@/modules/identity/actor", "@/modules/kennzahlen/regeln", "@/modules/moco/client", "@/modules/moco/sync", "@/modules/notifications/service", "@/modules/o2o/sync", "@/modules/work/calendar"]);
     // die Seite spricht nur mit dem Dienst
     expect(readFileSync("src/app/gleichlauf/page.tsx", "utf8")).not.toMatch(/@\/db\/client/);
   });

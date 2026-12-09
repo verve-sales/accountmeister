@@ -4,6 +4,7 @@ import { db, schema } from "@/db/client";
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import type { MocoClient } from "./client";
 import { applyImport, buildImportPreview, type ImportDecisions, type ImportItem, type ItemFlags } from "./import";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * e93: Automatische Übernahme im Tagesabgleich – nur Eindeutiges:
@@ -58,7 +59,7 @@ export async function autoImport(workspaceId: string, client?: MocoClient): Prom
   const items = imp.items as (ImportItem & ItemFlags)[];
   // laufende Einsätze je Person und Kunde (für „beim Kunden läuft schon ein Einsatz derselben Person“)
   const personIds = items.filter((x) => x.type === "PERSON" && x.targetId).map((x) => x.targetId!);
-  const engs = personIds.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { accountId: true, internalUserId: true, freelancerId: true } }) : [];
+  const engs = personIds.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.status, [...RUNNING])), columns: { accountId: true, internalUserId: true, freelancerId: true } }) : [];
   const busy = (key: string, accountId: string | null) => {
     const [kind, id] = key.split(":");
     if (!id) return false; // Person neu → hat noch keinen Einsatz

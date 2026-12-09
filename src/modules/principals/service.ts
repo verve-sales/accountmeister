@@ -6,6 +6,7 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
 import { recordAudit } from "@/modules/audit/audit";
 import { createWorkItem } from "@/modules/work/service";
 import { todayIso } from "@/modules/work/calendar";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * „Meine Principals“ (Etappe 38, Use Case 7): Die Geschäftsführung setzt je Principal und Quartal Ziele –
@@ -293,7 +294,7 @@ export type PrincipalSummary = {
 
 async function openRenewalCount(accountIds: string[]): Promise<number> {
   if (!accountIds.length) return 0;
-  const engs = await db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, accountIds), inArray(schema.engagements.status, ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"])), columns: { id: true } });
+  const engs = await db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, accountIds), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true } });
   if (!engs.length) return 0;
   const d = await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, engs.map((e) => e.id)), inArray(schema.renewalDecisions.status, ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"])), columns: { id: true } });
   return d.length;
@@ -338,7 +339,7 @@ export async function buildTalk(actor: Actor, principalUserId: string, quarterKe
   const un = new Map(users.map((u) => [u.id, u.displayName]));
   const fls = await db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(engs.map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } });
   const fn = new Map(fls.map((f) => [f.id, f.displayName]));
-  const running = engs.filter((e) => ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status));
+  const running = engs.filter((e) => [...BEAUFTRAGT].includes(e.status));
   const decisions = running.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, running.map((e) => e.id)), inArray(schema.renewalDecisions.status, ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"])) }) : [];
   const accName = new Map(accounts.map((a) => [a.id, a.name]));
   const openDecisions = decisions

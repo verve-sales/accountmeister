@@ -5,6 +5,7 @@ import { opportunityStatusLabel } from "@/lib/labels";
 import type { Actor } from "@/modules/identity/actor";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { healthTon } from "@/modules/kennzahlen/health";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * e78: Kurzansicht (Seitenblatt) für Chance, Einsatz und Kunde – aus Board, Zeitleiste und Listen. Nur lesend und über
@@ -23,7 +24,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
     const o = d.opp;
     const [positions, engs] = await Promise.all([
       db.query.staffingPositions.findMany({ where: eq(schema.staffingPositions.opportunityId, id), columns: { id: true, title: true, status: true, vkMin: true, vkMax: true, rateUnit: true, desiredStart: true, plannedEnd: true } }),
-      db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, title: true, plannedEnd: true } }),
+      db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, id), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, title: true, plannedEnd: true } }),
     ]);
     const { chanceFacts, sinceLabel } = await import("@/modules/opportunities/facts");
     const f = (await chanceFacts([o])).get(o.id)!;
@@ -85,7 +86,7 @@ export async function peek(actor: Actor, type: string, id: string): Promise<Peek
     const a = await getAccount(actor, id);
     const [opps, engs, bd, snap] = await Promise.all([
       db.query.opportunities.findMany({ where: and(eq(schema.opportunities.accountId, id), inArray(schema.opportunities.status, [...OFFENE_STUFEN])), columns: { id: true } }),
-      db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, plannedEnd: true } }),
+      db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, id), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, plannedEnd: true } }),
       a.responsibleBdUserId ? db.query.users.findFirst({ where: eq(schema.users.id, a.responsibleBdUserId), columns: { displayName: true } }) : null,
       // derselbe berechnete Wert wie in Kundenliste und Akte (nicht der zuletzt gespeicherte Stand)
       (await import("@/modules/health/service")).computeHealthFor([{ id, name: a.name }]).then((r) => r[0] ?? null).catch(() => null),

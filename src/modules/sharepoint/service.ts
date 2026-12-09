@@ -6,6 +6,7 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
 import { backofficeUserIds } from "@/modules/conversion/profile";
 import { todayIso } from "@/modules/work/calendar";
 import { defaultSpClient, sharePointEnabled, type SpClient, type SpColumn } from "./client";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * SharePoint-Ablage (e45): Aufbau der Site „Vertrieb und Verträge“ und Ablage der erzeugten Verträge.
@@ -58,7 +59,6 @@ export const COLUMNS: SpColumn[] = [
   { name: "Vorgang", displayName: "Vorgang", kind: "text" },
 ];
 
-const RUNNING = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 
 export function canManageSharePoint(actor: Actor): boolean {
   return hasRole(actor, "CEO") || actor.roles.has("ADMIN");

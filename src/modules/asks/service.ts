@@ -8,7 +8,7 @@ import { loadRenewalContacts } from "@/modules/engagements/contacts";
 import { chanceFacts } from "@/modules/opportunities/facts";
 import { recentlyDocumented } from "@/modules/picture/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
-import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
+import { IM_EINSATZ, RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 /**
@@ -23,8 +23,6 @@ import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 
 export type AskRow = typeof schema.knowledgeAsks.$inferSelect;
 export const MAX_ASKS = 3;
-const RUNNING = ["AKTIV", "PAUSIERT"] as const;
-const OPEN_OPP = [...OFFENE_STUFEN];
 
 /** Montag der Woche (ISO-Datum). */
 export function weekStartOf(day: string): string {
@@ -48,8 +46,8 @@ export async function candidates(workspaceId: string, today = todayIso()): Promi
   const an = new Map(accounts.map((a) => [a.id, a]));
   const ids = accounts.map((a) => a.id);
   const [engs, opps, roles] = await Promise.all([
-    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...RUNNING])) }),
-    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...OPEN_OPP])) }),
+    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...IM_EINSATZ])) }),
+    db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...OFFENE_STUFEN])) }),
     db.query.roleAssignments.findMany({ where: and(eq(schema.roleAssignments.workspaceId, workspaceId), inArray(schema.roleAssignments.role, ["ANKER", "PRINCIPAL"]), or(isNull(schema.roleAssignments.validTo), gte(schema.roleAssignments.validTo, today))), columns: { userId: true, role: true, accountId: true } }),
   ]);
   const engIds = engs.map((e) => e.id);

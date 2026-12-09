@@ -4,6 +4,7 @@ import { roleLabel } from "@/lib/labels";
 import type { Actor } from "@/modules/identity/actor";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { todayIso } from "@/modules/work/calendar";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * e96: Bestandswissen für den Assistenten. Der Assistent soll nicht nach Dingen fragen, die in der Anwendung stehen:
@@ -15,7 +16,6 @@ import { todayIso } from "@/modules/work/calendar";
  * keine Einkaufs- oder Verkaufssätze, keine Bewertungen von Personen.
  */
 
-const RUNNING = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const OPEN_CANDIDACY = ["IDENTIFIZIERT", "KONTAKT", "QUALIFIZIERT", "VORGESCHLAGEN", "FREIGEGEBEN", "VORGESTELLT", "INTERVIEW", "AUSGEWAEHLT"];
 const statusText: Record<string, string> = { VORBEREITUNG: "in Vorbereitung", GEPLANT: "geplant", AKTIV: "aktiv", PAUSIERT: "pausiert", ENDET: "endet", ABGESCHLOSSEN: "abgeschlossen" };
 

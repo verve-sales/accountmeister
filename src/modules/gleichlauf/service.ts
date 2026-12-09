@@ -9,6 +9,7 @@ import { hintKindLabel, type HintKind } from "@/modules/moco/sync";
 import { notify, resolveNotifications } from "@/modules/notifications/service";
 import { lastSync, syncKindLabel } from "@/modules/o2o/sync";
 import { addWorkdays, isWorkday, plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { MOCO_PFLICHTIG } from "@/modules/kennzahlen/regeln";
 
 /**
  * e136 „Nicht im Gleichlauf“: Accountmeister und Moco müssen übereinstimmen. Diese Liste führt jede Abweichung an einer
@@ -101,7 +102,7 @@ async function collect(workspaceId: string, mocoOn: boolean): Promise<Found[]> {
     lastSync(workspaceId),
   ]);
   const withoutProject = mocoOn
-    ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT"]), isNull(schema.engagements.mocoProjectId)), columns: { id: true, title: true, status: true, freelancerId: true, internalUserId: true, accountId: true, bdUserId: true } })
+    ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.status, [...MOCO_PFLICHTIG]), isNull(schema.engagements.mocoProjectId)), columns: { id: true, title: true, status: true, freelancerId: true, internalUserId: true, accountId: true, bdUserId: true } })
     : [];
   const hintEngIds = hints.filter((h) => h.subjectType === "ENGAGEMENT" && h.subjectId).map((h) => h.subjectId!);
   const caseIds = (sync?.items ?? []).map((i) => i.caseId).filter((x): x is string => !!x);

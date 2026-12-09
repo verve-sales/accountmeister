@@ -12,6 +12,7 @@ import { readStoredFile, relativePathFor, storeFile } from "@/modules/documents/
 import { addWorkdays, holidaysNrw, isWorkday, plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { bookingFor } from "./booking";
 import { daysOf, fmtHours, lastFirst, mentionsPerson, parseTimesheetText, sumHours, type TsEntry, type TsParse } from "./parse";
+import { ABRECHENBAR } from "@/modules/kennzahlen/regeln";
 
 /**
  * e92: Timesheets, Stufe 1 – hochladen, lesen, prüfen, bestätigen, in SharePoint ablegen; Monatstafel für das Backoffice.
@@ -29,7 +30,6 @@ export const approvalLabel: Record<ApprovalRule, string> = { UNTERSCHRIFT: "Unte
 export const routeLabel: Record<BillingRoute, string> = { RECHNUNG: "Rechnung aus Moco", HAYS: "Hays-Lieferantenportal" };
 export const statusLabel: Record<string, string> = { ERWARTET: "fehlt", HOCHGELADEN: "zu bestätigen", BESTAETIGT: "bestätigt", KLAERUNG: "in Klärung" };
 
-const RUNNING = ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET", "ABGESCHLOSSEN"];
 const ALLOWED = ["pdf", "xlsx", "csv", "txt"];
 
 // ── Monate und Fristen ─────────────────────────────────────────────────
@@ -404,7 +404,7 @@ const activeIn = (e: EngRow, month: string) => {
   const { from, to } = monthBounds(month);
   const start = e.actualStart ?? e.plannedStart;
   const end = e.actualEnd ?? e.plannedEnd;
-  return RUNNING.includes(e.status) && (!start || start <= to) && (!end || end >= from);
+  return ABRECHENBAR.includes(e.status) && (!start || start <= to) && (!end || end >= from);
 };
 
 /** Berater: eigene Einsätze, die im Monat liefen, mit dem Timesheet-Stand. */

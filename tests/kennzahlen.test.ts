@@ -92,6 +92,27 @@ describe("e153: eine Quelle je Kennzahl", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("K06: keine eigene Statusliste für Einsätze außerhalb der einen Quelle", () => {
+    const files: string[] = [];
+    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.tsx?$/.test(f)) files.push(p); } };
+    walk("src");
+    const STATUS = new Set(["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET", "ABGESCHLOSSEN", "ABGEBROCHEN"]);
+    const offenders: string[] = [];
+    for (const f of files) {
+      if (f.includes("kennzahlen/") || f.startsWith("src/db")) continue;
+      readFileSync(f, "utf8").split("\n").forEach((line, i) => {
+        // die Zustandsmaschine des Einsatzes (erlaubte Übergänge) ist selbst eine Definition, keine Auswahl
+        if (f.endsWith("engagements/service.ts") && i >= 20 && i <= 30) return;
+        if (/projectSetups|setup\.status/.test(line)) return;
+        for (const m of line.matchAll(/\[("[A-Z_]+"(?:, "[A-Z_]+")+)\]/g)) {
+          const els = [...m[1]!.matchAll(/"([A-Z_]+)"/g)].map((x) => x[1]!);
+          if (els.includes("AKTIV") && els.every((e) => STATUS.has(e))) offenders.push(`${f}:${i + 1}: ${m[0]}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it("K04: Pipeline – Start der Geschäftsführung und Board zählen dieselben Chancen", async () => {
     const { chance, STUFEN_GEWICHT, OFFENE_STUFEN } = await import("@/modules/kennzahlen/chancen");
     const { boardData: boardCards } = await import("@/modules/opportunities/board");

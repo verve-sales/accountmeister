@@ -8,6 +8,7 @@ import { opportunityStatusLabel } from "@/lib/labels";
 import { chanceKindLabel } from "@/modules/ai/schemas";
 import { listRoles } from "@/modules/roles/catalog";
 import { getFocus } from "@/modules/focus/service";
+import { STARTED } from "@/modules/kennzahlen/regeln";
 
 /**
  * Regelbasierte Lageanalyse je Projekt (Etappe 9): Wo stehen wir, was ist der nächste große Schritt, was blockiert,
@@ -96,7 +97,7 @@ export async function analyzeSetup(actor: Actor, ctx: SetupContext): Promise<Set
         db.query.offers.findMany({ where: inArray(schema.offers.opportunityId, oppIds) }),
         db.query.orders.findMany({ where: inArray(schema.orders.opportunityId, oppIds) }),
         // Laufende Einsätze ohne Auftrag (Schnellbesetzung, Moco-Import) zählen ebenfalls als „gestartet“
-        db.query.engagements.findMany({ where: and(eq(schema.engagements.setupId, setupId), inArray(schema.engagements.status, ["AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true } }),
+        db.query.engagements.findMany({ where: and(eq(schema.engagements.setupId, setupId), inArray(schema.engagements.status, [...STARTED])), columns: { id: true } }),
       ])
     : [[], [], []];
   const orders = running.length ? [...orders0, { status: "", engagementStatus: "GESTARTET" }] : orders0;

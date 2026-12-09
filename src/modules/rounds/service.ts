@@ -8,6 +8,7 @@ import { hasRoleForAccountWrite } from "@/modules/identity/authz";
 import { computeHealthFor, type Level } from "@/modules/health/service";
 import { headsAt, orderHeadsAt, orderSlots } from "@/modules/principals/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * Kundenrunde (Etappe 45): alle zwei Wochen schaut die Geschäftsführung mit den Kundenverantwortlichen (Account Leads,
@@ -19,7 +20,6 @@ import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 export type AccountKind = "BESTAND" | "EX" | "PROSPECT";
 export const accountKindLabel: Record<AccountKind, string> = { BESTAND: "Bestandskunde", EX: "Ex-Kunde", PROSPECT: "Prospect" };
 
-const RUNNING = ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const NOT_COUNTING = ["VORBEREITUNG", "ABGEBROCHEN"];
 
 /** Kundenart aus den Einsätzen: laufender Einsatz → Bestandskunde; früher einer → Ex-Kunde; nie einer → Prospect. */
@@ -33,7 +33,7 @@ export async function accountKinds(accountIds: string[]): Promise<Map<string, Ac
     // auch im Health-Check nachgetragene Aufträge (Etappe 47)
     const orders = slots.filter((s) => s.accountId === id);
     const orderRunning = orders.some((s) => !s.ended && (!s.end || s.end >= t));
-    out.set(id, mine.some((e) => RUNNING.includes(e.status)) || orderRunning ? "BESTAND" : mine.length || orders.length ? "EX" : "PROSPECT");
+    out.set(id, mine.some((e) => BEAUFTRAGT.includes(e.status)) || orderRunning ? "BESTAND" : mine.length || orders.length ? "EX" : "PROSPECT");
   }
   return out;
 }
@@ -120,7 +120,7 @@ export async function buildRound(actor: Actor, today = todayIso()) {
     orderSlots(ids),
   ]);
   const un = new Map(users.map((u) => [u.id, u.displayName]));
-  const running = engs.filter((e) => RUNNING.includes(e.status));
+  const running = engs.filter((e) => BEAUFTRAGT.includes(e.status));
   const decisions = running.length ? await db.query.renewalDecisions.findMany({ where: inArray(schema.renewalDecisions.engagementId, running.map((e) => e.id)), orderBy: desc(schema.renewalDecisions.createdAt) }) : [];
   const fls = running.some((e) => e.freelancerId) ? await db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, running.map((e) => e.freelancerId).filter((x): x is string => !!x)), columns: { id: true, displayName: true } }) : [];
   const prepOf = (accountId: string) => {

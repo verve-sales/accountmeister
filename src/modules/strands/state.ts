@@ -3,6 +3,7 @@ import { db, schema } from "@/db/client";
 import { EXPIRY_URGENT_DAYS, EXPIRY_WINDOW_DAYS } from "@/lib/window";
 import { todayIso } from "@/modules/work/calendar";
 import { planStrands, type PlannedLane } from "./service";
+import { MOCO_PFLICHTIG, RUNNING, STARTED } from "@/modules/kennzahlen/regeln";
 
 /**
  * e105 – Etappe B des Strang-Konzepts: EINE Ableitung für Stand und offene Punkte.
@@ -29,8 +30,6 @@ export type Successor = { kind: "EINSATZ" | "BESTELLUNG" | "ANGEBOT"; start: str
 export type StrandState = { key: string; person: string; groupName: string; currentId: string | null; successor: Successor | null; points: OpenPoint[] };
 
 type Eng = PlannedLane["engagements"][number];
-const RUNNING = ["AKTIV", "PAUSIERT", "ENDET"];
-const LIVE = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const startOf = (e: Eng) => e.actualStart ?? e.plannedStart ?? null;
 const endOf = (e: Eng) => e.actualEnd ?? e.plannedEnd ?? null;
 const days = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
@@ -47,9 +46,9 @@ export async function strandStates(workspaceId: string, today = todayIso()): Pro
   const byEngagement = new Map<string, StrandState>();
   for (const s of plan.strands) for (const [i, l] of s.lanes.entries()) {
     const st: StrandState = { key: `${s.key}#${i}`, person: s.person, groupName: s.groupName, currentId: null, successor: null, points: [] };
-    const live = l.engagements.filter((e) => LIVE.includes(e.status)).sort((a, b) => (startOf(a) ?? "").localeCompare(startOf(b) ?? ""));
+    const live = l.engagements.filter((e) => RUNNING.includes(e.status)).sort((a, b) => (startOf(a) ?? "").localeCompare(startOf(b) ?? ""));
     // laufender Abschnitt: der zuletzt begonnene laufende, sonst der früheste geplante
-    const running = live.filter((e) => RUNNING.includes(e.status));
+    const running = live.filter((e) => STARTED.includes(e.status));
     const current = running.at(-1) ?? live[0] ?? null;
     st.currentId = current?.id ?? null;
     if (current) {
@@ -69,13 +68,13 @@ export async function strandStates(workspaceId: string, today = todayIso()): Pro
         st.points.push({ key: `ende:${href}`, kind: "ENDE", engagementId: current.id, title: "Ende überschritten – abschließen oder verlängern", detail: `Ende war ${de(cEnd)}`, due: cEnd, overdue: true, actions: ["ABSCHLIESSEN"] });
       } else if (st.successor?.kind === "ANGEBOT" && current.status !== "ENDET") {
         st.points.push({ key: `ren:${href}`, kind: "NACHHALTEN", engagementId: current.id, title: `Folgeangebot nachhalten (${st.successor.label})`, detail: `bis ${de(st.successor.end)} angeboten · endet in ${toEnd ?? "?"} Tagen`, due: cEnd, overdue: toEnd !== null && toEnd <= EXPIRY_URGENT_DAYS, actions: ["ENDET"] });
-      } else if (!st.successor && current.status !== "ENDET" && !said && toEnd !== null && (toEnd <= EXPIRY_WINDOW_DAYS || !!agreed) && RUNNING.includes(current.status)) {
+      } else if (!st.successor && current.status !== "ENDET" && !said && toEnd !== null && (toEnd <= EXPIRY_WINDOW_DAYS || !!agreed) && STARTED.includes(current.status)) {
         st.points.push(agreed
           ? { key: `ren:${href}`, kind: "FOLGE", engagementId: current.id, title: `Verlängerung bis ${de(dec!.proposedTo)} umsetzen (Angebot, Bestellung, Vertrag)`, detail: `endet in ${toEnd} Tagen`, due: cEnd, overdue: toEnd <= EXPIRY_URGENT_DAYS, actions: ["ENDET"] }
           : { key: `ren:${href}`, kind: "FOLGE", engagementId: current.id, title: dec?.status === "MOEGLICH" ? `Verlängerung möglich${dec.proposedTo ? ` bis ${de(dec.proposedTo)}` : ""} – BD klärt` : "Verlängerung klären", detail: `endet in ${toEnd} Tagen`, due: cEnd, overdue: toEnd <= EXPIRY_URGENT_DAYS, actions: ["FOLGT", "MOEGLICH", "ENDET"] });
       }
     }
-    for (const e of live.filter((x) => ["AKTIV", "PAUSIERT", "GEPLANT"].includes(x.status))) {
+    for (const e of live.filter((x) => [...MOCO_PFLICHTIG].includes(x.status))) {
       const viaCase = l.cases.some((c) => c.engagementId === e.id && c.orderNumber);
       if (!e.orderReference && !viaCase) st.points.push({ key: `po:${e.id}`, kind: "BESTELLNUMMER", engagementId: e.id, title: "Bestellnummer fehlt", detail: "", due: null, overdue: false, actions: ["BESTELLNUMMER"] });
       // e106 (Etappe C): Bestellung bestätigt, aber in Moco fehlt das Projekt – nur wenn der Accountmeister nach Moco schreibt

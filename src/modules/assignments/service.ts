@@ -6,6 +6,7 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { currentPeriod, periodOn } from "@/modules/engagements/service";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
+import { MOCO_PFLICHTIG, RUNNING, STARTED } from "@/modules/kennzahlen/regeln";
 
 /**
  * Assignmentmanager (e49): die Arbeitsoberfläche von Sales Operations, Backoffice und Geschäftsführung auf denselben
@@ -13,7 +14,6 @@ import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
  * Reine Sicht; geändert wird über die bestehenden Abläufe (Einsatz, Verlängerung, Übergabe, Check-in).
  */
 
-const RUNNING = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const RENEWAL_OPEN = ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"];
 
 export async function canUseAssignments(actor: Actor): Promise<boolean> {
@@ -178,7 +178,7 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
       else if (p.kind === "MOCO" && p.caseId) tasks.push({ key: p.key, engagementId: e.id, kind: "MOCO", title: p.title, detail: p.detail, ...base, due: null, overdue: false, href: `/angebot-bestellung/${p.caseId}#moco` });
       else if (p.kind === "BESTELLNUMMER") tasks.push({ key: p.key, engagementId: e.id, kind: "BESTELLUNG", title: p.title, detail: e.orderDoc ? "Bestellung liegt vor – Nummer nachtragen" : "Bestellung des Kunden steht aus", ...base, due: null, overdue: false, href });
     }
-    if (["AKTIV", "PAUSIERT", "GEPLANT"].includes(e.status)) {
+    if ([...MOCO_PFLICHTIG].includes(e.status)) {
       if (e.kind === "FREELANCER" && e.contract !== "UNTERSCHRIEBEN") tasks.push({ key: `fv:${e.id}`, kind: "VERTRAG", title: e.contract === "VERSENDET" ? "Freelancer-Vertrag: Unterschrift fehlt" : e.contract === "ENTWURF" ? "Freelancer-Vertrag versenden" : "Freelancer-Vertrag erzeugen", detail: e.contract ? `Stand: ${e.contract.toLowerCase()}` : "noch keine Unterlage", ...base, due: null, overdue: false, href: `${href}#vertraege` });
     }
     if (e.overdueFreelancerCheckin) tasks.push({ key: `ci:${e.overdueFreelancerCheckin.id}`, engagementId: e.id, kind: "CHECKIN", title: "Freelancer-Check-in überfällig", detail: `zuständig ${e.overdueFreelancerCheckin.owner}`, ...base, due: e.overdueFreelancerCheckin.due, overdue: true, href: "/assignments/checkins" });
@@ -198,8 +198,8 @@ export async function asgOverview(actor: Actor, opts: { includeEndedDays?: numbe
     engagements,
     tasks,
     kpis: {
-      freelancer: new Set(flLive.filter((e) => ["AKTIV", "PAUSIERT", "ENDET"].includes(e.status)).map((e) => e.personId)).size,
-      intern: new Set(live.filter((e) => e.kind === "INTERN" && ["AKTIV", "PAUSIERT", "ENDET"].includes(e.status)).map((e) => e.personId)).size,
+      freelancer: new Set(flLive.filter((e) => [...STARTED].includes(e.status)).map((e) => e.personId)).size,
+      intern: new Set(live.filter((e) => e.kind === "INTERN" && [...STARTED].includes(e.status)).map((e) => e.personId)).size,
       // e153: eine Quelle – dieselben Zahlen wie Start, Einsatzliste und Verlängerungen
       ending: kz.n.endetOhneEntscheidung,
       renewals: kz.n.verlaengerungZuEntscheiden,

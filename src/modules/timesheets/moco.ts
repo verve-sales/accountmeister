@@ -12,6 +12,7 @@ import { bookingFor } from "./booking";
 import { fmtHours, sumHours } from "./parse";
 export { bookingFor };
 import { loadTsSettings, monthBounds, monthLabel, previousMonth, saveTsSettings, type BookingMode, type TimesheetRow } from "./service";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * e93: Timesheets Stufe 2 – bestätigte Tageswerte als Zeiteinträge in Moco buchen.
@@ -48,7 +49,7 @@ export async function setBookingMode(actor: Actor, mode: string, pilot: string[]
 
 /** Kandidaten für den Pilot: Berater mit laufendem Einsatz und das Backoffice (für Freelancer). */
 export async function pilotCandidates(actor: Actor) {
-  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), isNotNull(schema.engagements.internalUserId), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { internalUserId: true } });
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), isNotNull(schema.engagements.internalUserId), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { internalUserId: true } });
   const bo = await backofficeUserIds(actor.workspaceId);
   const ids = [...new Set([...engs.map((e) => e.internalUserId!), ...bo])];
   const users = ids.length ? await db.query.users.findMany({ where: inArray(schema.users.id, ids), columns: { id: true, displayName: true, mocoUserId: true } }) : [];

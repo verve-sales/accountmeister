@@ -15,7 +15,7 @@ import { captureObservation } from "@/modules/signals/service";
 import { engagementAccess, requireEngagement, requireManagedEngagement } from "./authz";
 import { addPeriod, careRoleLabel } from "./service";
 import { getMocoClient, mocoEnabled, type MocoClient } from "@/modules/moco/client";
-import { RENEWAL_DECIDED } from "@/modules/kennzahlen/regeln";
+import { BEAUFTRAGT, CHECKIN_FOLGETERMIN, IM_EINSATZ, RENEWAL_DECIDED, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
 
 /**
  * Betreuung, Check-ins, Verlängerungsentscheidung und Sales-Rückkopplung (Etappe 29, E2).
@@ -238,7 +238,7 @@ export async function actOnCheckin(actor: Actor, checkinId: string, raw: unknown
     // e44: geführt oder entfallen → die Fälligkeits-Hinweise zu den Check-ins dieses Einsatzes sind erledigt
     if (["ERLEDIGT", "ABGESAGT", "GEPLANT"].includes(u.status)) await resolveNotifications(tx, actor.workspaceId, `/einsaetze/${c.engagementId}#checkins`);
     // Folgetermin im 6-Wochen-Rhythmus – nur für Freelancer-Einsätze (Kunde und Freelancer), nicht für interne
-    if (next && a.engagement.freelancerId && ["AKTIV", "GEPLANT", "ENDET"].includes(a.engagement.status)) {
+    if (next && a.engagement.freelancerId && CHECKIN_FOLGETERMIN.includes(a.engagement.status)) {
       const side = c.side === "KUNDE" ? "KUNDE" : "FREELANCER";
       const owner = await careOwner(c.engagementId, side, a.engagement.bdUserId, tx);
       await tx.insert(schema.checkins).values({ workspaceId: actor.workspaceId, engagementId: c.engagementId, side, ownerUserId: owner, dueDate: next, ruleKey: `catchup:${c.engagementId}:${side === "KUNDE" ? "" : "FREELANCER:"}${next}`, createdBy: actor.userId }).onConflictDoNothing();
@@ -415,7 +415,7 @@ export async function startRenewal(actor: Actor, engagementId: string, raw: unkn
   if (!(a.manage || a.care)) throw new ForbiddenError("Verlängerungen stoßen Sales Operations, Betreuung, BD, Principal oder CEO an.");
   const e = a.engagement;
   const i = p.data;
-  if (!["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) throw new TransitionError("Verlängert wird ein laufender Einsatz.");
+  if (![...BEAUFTRAGT].includes(e.status)) throw new TransitionError("Verlängert wird ein laufender Einsatz.");
   const currentEnd = e.plannedEnd ?? todayIso();
   if (i.newEnd <= currentEnd) throw new ValidationError(`Das neue Ende muss nach dem heutigen Ende (${currentEnd}) liegen.`);
   // e49b: Ein eingetragener Satz gilt immer – auch wenn „unverändert“ gewählt blieb. Komma oder Punkt, höchstens zwei Nachkommastellen.
@@ -662,7 +662,7 @@ export async function signalRenewal(actor: Actor, engagementId: string, raw: unk
   if (!(a.manage || a.care)) throw new ForbiddenError();
   const e = a.engagement;
   const i = p.data;
-  if (!["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) throw new TransitionError("Das Signal gilt für einen laufenden Einsatz.");
+  if (![...BEAUFTRAGT].includes(e.status)) throw new TransitionError("Das Signal gilt für einen laufenden Einsatz.");
   if (i.signal === "VERLAENGERN" && i.wishEnd && e.plannedEnd && i.wishEnd <= e.plannedEnd) throw new ValidationError("Das Wunschende muss nach dem heutigen Ende liegen.");
   const current = await db.query.renewalDecisions.findFirst({ where: and(eq(schema.renewalDecisions.engagementId, engagementId), inArray(schema.renewalDecisions.status, [...RENEWAL_OPEN])) });
   // e60: „möglich – noch zu früh“: festhalten, in der Zeitleiste zeigen, Wiedervorlage – aber noch keinen Prozess starten
@@ -700,7 +700,7 @@ export async function signalRenewal(actor: Actor, engagementId: string, raw: unk
     else [r] = await tx.insert(schema.renewalDecisions).values({ workspaceId: actor.workspaceId, engagementId, ...values, createdBy: actor.userId }).returning();
     await recordAudit(tx, actor, "renewal.signal", "ENGAGEMENT", engagementId, { signal: i.signal, wunschende: i.wishEnd || null });
     // e103: „endet“ setzt den Einsatz auf „endet“ – damit verschwinden „Verlängerung klären“ und die Warnfarbe überall
-    if (i.signal === "ENDET" && ["AKTIV", "PAUSIERT"].includes(e.status)) {
+    if (i.signal === "ENDET" && [...IM_EINSATZ].includes(e.status)) {
       await tx.update(schema.engagements).set({ status: "ENDET", statusReason: "Kunde verlängert nicht", version: e.version + 1, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
       await recordAudit(tx, actor, "engagement.status_changed", "ENGAGEMENT", e.id, { von: e.status, nach: "ENDET", grund: "Verlängerung: endet" });
     }
@@ -775,7 +775,7 @@ export async function listRenewalCards(actor: Actor): Promise<RenewalCard[]> {
   const out: RenewalCard[] = [];
   for (const d of open) {
     const e = en.get(d.engagementId);
-    if (!e || !["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) continue;
+    if (!e || ![...BEAUFTRAGT].includes(e.status)) continue;
     if (succ.has(e.id)) continue; // e102: Folgeeinsatz vorhanden
     if (!hasFollowUp(e.id)) continue;
     const a = await engagementAccess(actor, e);
@@ -830,7 +830,6 @@ export async function listRenewalCards(actor: Actor): Promise<RenewalCard[]> {
 }
 
 type SuccRow = { id: string; status: string; freelancerId: string | null; internalUserId: string | null; actualStart: string | null; plannedStart: string | null; actualEnd: string | null; plannedEnd: string | null; title: string; workspaceId: string };
-const SUCC_LIVE = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"];
 
 /**
  * e102: Folgeeinsatz derselben Person (bei jedem Kunden): beginnt nach dem Einsatz und spätestens einen Monat nach
@@ -844,7 +843,7 @@ export async function successorsFor(rows: SuccRow[]): Promise<Map<string, SuccRo
   const conds = [fl.length ? inArray(schema.engagements.freelancerId, fl) : undefined, us.length ? inArray(schema.engagements.internalUserId, us) : undefined].filter((c): c is NonNullable<typeof c> => !!c);
   if (!conds.length) return out;
   const { or } = await import("drizzle-orm");
-  const pool = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, rows[0]!.workspaceId), inArray(schema.engagements.status, SUCC_LIVE), conds.length === 1 ? conds[0] : or(...conds)) });
+  const pool = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, rows[0]!.workspaceId), inArray(schema.engagements.status, VOR_AUSLAUF), conds.length === 1 ? conds[0] : or(...conds)) });
   const plus = (iso: string, d: number) => { const x = new Date(`${iso}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
   for (const e of rows) {
     const end = e.actualEnd ?? e.plannedEnd;
@@ -891,7 +890,7 @@ export async function settleRenewalsBySuccessor(workspaceId?: string): Promise<n
 export async function ensureRenewalDecisions(workspaceId?: string): Promise<number> {
   const { renewalPingDate } = await import("@/modules/health/service");
   const t = todayIso();
-  const rows = await db.query.engagements.findMany({ where: and(workspaceId ? eq(schema.engagements.workspaceId, workspaceId) : undefined, inArray(schema.engagements.status, ["AKTIV", "PAUSIERT"])) });
+  const rows = await db.query.engagements.findMany({ where: and(workspaceId ? eq(schema.engagements.workspaceId, workspaceId) : undefined, inArray(schema.engagements.status, [...IM_EINSATZ])) });
   let n = 0;
   const succ = new Map<string, unknown>();
   for (const ws of [...new Set(rows.map((r) => r.workspaceId))]) for (const [k, v] of await successorsFor(rows.filter((r) => r.workspaceId === ws))) succ.set(k, v);
@@ -921,7 +920,7 @@ export async function remindPossibleRenewals(): Promise<number> {
   let n = 0;
   for (const d of due.filter((x) => x.followUpDate && x.followUpDate <= t)) {
     const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, d.engagementId) });
-    if (!e || !["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) continue;
+    if (!e || ![...BEAUFTRAGT].includes(e.status)) continue;
     await notify(db, { workspaceId: d.workspaceId, userIds: [d.commercialOwnerUserId ?? e.bdUserId], kind: "ZUGEWIESEN", title: `Wiedervorlage Verlängerung: ${await engagementLabel(db, e)}${d.proposedTo ? ` (möglich bis ${d.proposedTo.split("-").reverse().join(".")})` : ""} – jetzt umsetzen, verschieben oder endet?`, link: `/einsaetze/${e.id}#verlaengerung`, dedupeKey: `renewal-followup:${d.id}:${d.followUpDate}` });
     n++;
   }

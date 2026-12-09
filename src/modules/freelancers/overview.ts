@@ -6,6 +6,7 @@ import { canBrowseFreelancerPool } from "@/modules/staffing/authz";
 import { canSeeContractual } from "@/modules/conversion/profile";
 import { currentPeriod, periodOn } from "@/modules/engagements/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * e148 Freelancer-Bereich: eine Zeile je Freelancer mit dem, was Sales Operations für Vertrag und Betreuung braucht –
@@ -46,7 +47,6 @@ export type FreelancerRow = {
   availabilityNote: string | null; availabilityAsOf: string | null;
 };
 
-const RUNNING = ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const RANK: Record<string, number> = { UNTERSCHRIEBEN: 3, VERSENDET: 2, ENTWURF: 1 };
 
 /** Vertragsstand der Freelancer-Seite je Einsatz (bester Stand der Einzelbeauftragung, des Nachtrags oder Rahmenvertrags). */
@@ -69,7 +69,7 @@ export async function freelancerOverview(actor: Actor): Promise<{ rows: Freelanc
   const today = todayIso();
   const fls = await db.query.freelancers.findMany({ where: and(eq(schema.freelancers.workspaceId, actor.workspaceId), isNull(schema.freelancers.mergedIntoId)), orderBy: asc(schema.freelancers.displayName) });
   const ids = fls.map((f) => f.id);
-  const engs = ids.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.freelancerId, ids), inArray(schema.engagements.status, RUNNING)) }) : [];
+  const engs = ids.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.freelancerId, ids), inArray(schema.engagements.status, BEAUFTRAGT)) }) : [];
   const renewals = engs.length ? await db.query.renewalDecisions.findMany({ where: and(inArray(schema.renewalDecisions.engagementId, engs.map((e) => e.id)), inArray(schema.renewalDecisions.status, ["IN_ABSTIMMUNG", "ANGEBOTEN", "BESTAETIGT"])), columns: { engagementId: true, proposedTo: true } }) : [];
   const [accounts, periods, contracts, cands] = await Promise.all([
     engs.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(engs.map((e) => e.accountId))]), columns: { id: true, name: true } }) : [],

@@ -28,6 +28,7 @@ import { correctEngagementAction, addSharePointDocumentAction, addContractDocume
 import { contractDefaults } from "@/modules/conversion/contractService";
 import { CaseChain, caseSteps } from "@/app/angebot-bestellung/CaseChain";
 import { plusDaysIso } from "@/modules/work/calendar";
+import { IM_EINSATZ } from "@/modules/kennzahlen/regeln";
 
 const eur = (v: string | null, unit: string) => (v ? `${Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${rateUnitLabel[unit] ?? unit}` : "offen");
 const RED = "var(--danger)";
@@ -191,7 +192,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
             <div className="card mt-2">{!asgUser ? <RenewalSignalForm engagementId={e.id} currentEnd={e.plannedEnd} back={`${back}#verlaengerung`} possible={openRenewal?.status === "MOEGLICH" ? { to: openRenewal.proposedTo, followUp: openRenewal.followUpDate } : null} /> : <>
               <RenewalStartForm engagementId={e.id} currentEnd={e.plannedEnd} defaultEnd={openRenewal?.proposedTo ?? null} back={`${back}#verlaengerung`} lastRates={lastPeriod ? { ek: lastPeriod.ek, vk: lastPeriod.vk, unit: lastPeriod.rateUnit } : null} canDecide={!!a.manage} offers={offers} canGenerateOffer={!!offerBase?.preselect} />
               {/* e103: „wird nicht verlängert“ auch hier, nicht nur beim BD-Signal */}
-              {["AKTIV", "PAUSIERT"].includes(e.status) && (
+              {[...IM_EINSATZ].includes(e.status) && (
                 <form action={signalRenewalAction} className="mt-2 flex items-center gap-2 text-sm">
                   <input type="hidden" name="engagementId" value={e.id} />
                   <input type="hidden" name="signal" value="ENDET" />
@@ -352,7 +353,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
             {e.status === "GEPLANT" && <Btn id={id} version={e.version} back={back} status="VORBEREITUNG" label="Zurück in Vorbereitung" secondary />}
             {e.status === "PAUSIERT" && <Btn id={id} version={e.version} back={back} status="AKTIV" label="Fortsetzen" />}
             {(e.status === "AKTIV") && <Btn id={id} version={e.version} back={back} status="PAUSIERT" label="Pausieren" secondary fields={<><input name="reason" className="input" placeholder="Grund" /><div><label className="label">Prüftermin</label><input type="date" name="reviewDate" className="input" required /></div></>} />}
-            {["AKTIV", "PAUSIERT"].includes(e.status) && <Btn id={id} version={e.version} back={back} status="ENDET" label="Ende bestätigen" secondary fields={<div><label className="label">Bestätigtes Enddatum</label><input type="date" name="actualDate" className="input" required defaultValue={e.plannedEnd && e.plannedEnd <= today ? e.plannedEnd : today} /></div>} />}
+            {[...IM_EINSATZ].includes(e.status) && <Btn id={id} version={e.version} back={back} status="ENDET" label="Ende bestätigen" secondary fields={<div><label className="label">Bestätigtes Enddatum</label><input type="date" name="actualDate" className="input" required defaultValue={e.plannedEnd && e.plannedEnd <= today ? e.plannedEnd : today} /></div>} />}
             {e.status === "ENDET" && <Btn id={id} version={e.version} back={back} status="ABGESCHLOSSEN" label="Abschließen" fields={<input name="reason" className="input" placeholder="Abschlussnotiz (optional)" style={{ minWidth: 280 }} />} />}
             {e.status === "ENDET" && <Btn id={id} version={e.version} back={back} status="AKTIV" label="Doch weiter (aktiv)" secondary />}
             {!["ENDET"].includes(e.status) && <Btn id={id} version={e.version} back={back} status="ABGEBROCHEN" label="Abbrechen" secondary fields={<input name="reason" className="input" placeholder="Grund (optional)" />} />}

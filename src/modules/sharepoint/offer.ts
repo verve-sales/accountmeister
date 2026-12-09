@@ -9,6 +9,7 @@ import { todayIso } from "@/modules/work/calendar";
 import { defaultSpClient, sharePointEnabled, type SpClient } from "./client";
 import { setFieldsSafe } from "./documents";
 import { folderName, KUNDE_SUB, LIB, libraryMap, PICK_KINDS, yearFolder, type PickKind } from "./service";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * Angebot erzeugen (e49b): Grundlage ist das letzte Angebot (oder eine Vorlage) als Excel-Datei aus SharePoint.
@@ -161,7 +162,7 @@ export async function generateOffer(actor: Actor, engagementId: string, raw: unk
     await db.update(schema.renewalDecisions).set({ offerNumber: i.offerNumber, offerLink: item.webUrl, status: "ANGEBOTEN", ...(extends_ && !open.proposedTo ? { proposedFrom: i.from, proposedTo: i.until, conditionsNote: open.conditionsNote ?? rateNote } : {}), version: open.version + 1, updatedAt: new Date() }).where(eq(schema.renewalDecisions.id, open.id));
   } else if (confirmed) {
     await db.update(schema.renewalDecisions).set({ offerNumber: i.offerNumber, offerLink: item.webUrl, updatedAt: new Date() }).where(eq(schema.renewalDecisions.id, confirmed.id));
-  } else if (extends_ && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status)) {
+  } else if (extends_ && [...BEAUFTRAGT].includes(e.status)) {
     await db.insert(schema.renewalDecisions).values({ workspaceId: actor.workspaceId, engagementId, status: "ANGEBOTEN", triggerDate: todayIso(), proposedFrom: i.from, proposedTo: i.until, conditionsNote: rateNote, offerNumber: i.offerNumber, offerLink: item.webUrl, commercialOwnerUserId: e.bdUserId, createdBy: actor.userId });
   }
   await recordAudit(db, actor, "offer.generated", "ENGAGEMENT", engagementId, { angebotsnummer: i.offerNumber, grundlage: base.name, datei: fileName });

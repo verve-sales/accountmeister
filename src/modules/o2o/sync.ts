@@ -6,6 +6,7 @@ import { hasRole } from "@/modules/identity/actor";
 import { getMocoClient, isInternalMocoCompany, mocoDealUrl, mocoEnabled, mocoProjectUrl, type MocoFullClient } from "@/modules/moco/client";
 import type { SpClient } from "@/modules/sharepoint/client";
 import { todayIso } from "@/modules/work/calendar";
+import { MOCO_PFLICHTIG } from "@/modules/kennzahlen/regeln";
 
 /**
  * Täglicher Abgleich (e74, Konzept „Abgleich und Umstellung“): Der Accountmeister vergleicht seine Vorgänge mit Moco und
@@ -104,7 +105,7 @@ export async function dailyCheck(workspaceId: string, deps: { moco?: MocoFullCli
           const po = p.custom_properties?.Bestellnummer;
           const wantPo = e?.orderReference ?? c.orderNumber;
           if (po != null && wantPo && po.trim() !== wantPo.trim()) diffs.push(`Bestellnummer in Moco „${po || "leer"}“, hier „${wantPo}“`);
-          if (!p.active && e && ["AKTIV", "GEPLANT", "PAUSIERT"].includes(e.status)) diffs.push("Projekt ist in Moco archiviert, der Einsatz läuft hier noch");
+          if (!p.active && e && [...MOCO_PFLICHTIG].includes(e.status)) diffs.push("Projekt ist in Moco archiviert, der Einsatz läuft hier noch");
           if (diffs.length) add({ kind: "MOCO_PROJEKT", caseId: c.id, number: c.number, label: label(c), detail: `${diffs.join(" · ")}. Moco wird nicht überschrieben – bitte prüfen, wo es stimmt.`, href, external: ext });
         }
       }

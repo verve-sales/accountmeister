@@ -34,6 +34,7 @@ import { createWorkItem } from "@/modules/work/service";
 import { changePositionStatus, createPosition, openReadiness, quickFill } from "@/modules/staffing/service";
 import { ensureDefaultTeams } from "@/modules/work/teams";
 import { parseRelativeDue, plusDaysIso, todayIso } from "@/modules/work/calendar";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * Assistent (Etappe 8, E-041): ein Dialog je Nutzer und Kontext (allgemein, Kunde, Projekt). Der Assistent antwortet
@@ -178,7 +179,6 @@ export async function computeMissing(actor: Actor, res: Resolved): Promise<strin
 }
 
 /** Berechtigter Kontext als Text für das Modell – nur, was die Person selbst sieht. */
-const RUNNING = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
 const nameKey = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-zäöüß\- ]/g, " ").replace(/\s+/g, " ").trim();
 
 export type RunningEngagementRef = { id: string; person: string; accountId: string; accountName: string; setupId: string; setupName: string; end: string | null; contact: string | null; orderContact: string | null; approach: string | null; canEdit: boolean };

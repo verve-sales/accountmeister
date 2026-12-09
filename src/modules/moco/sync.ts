@@ -11,6 +11,7 @@ import { notify } from "@/modules/notifications/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { getMocoClient, isFreelancerMocoUser, isIgnoredMocoUser, isInternalMocoCompany, mocoEnabled, type MocoClient, type MocoProject, type MocoTimeClient } from "./client";
 import { canRunMocoImport, mocoVkRate } from "./import";
+import { RUNNING, STARTED, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
 
 /**
  * Laufender Abgleich Moco → Accountmeister (Einbahnstraße). Abweichungen werden nie still übernommen, sondern als
@@ -137,7 +138,7 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
   // --- Aktive Einsätze mit überschrittenem Ende (unabhängig von Moco-Änderungen) --------------------------------
   const today = todayIso();
   // e48d: auch „endet“ mit zurückliegendem Ende – damit sich alles Beendete mit einem Sammelklick abschließen lässt
-  const overdueEnd = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), inArray(schema.engagements.status, ["AKTIV", "PAUSIERT", "ENDET"])) });
+  const overdueEnd = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), inArray(schema.engagements.status, [...STARTED])) });
   for (const e of overdueEnd.filter((x) => { const end = x.status === "ENDET" ? x.actualEnd ?? x.plannedEnd : x.plannedEnd; return !!end && end < today; })) {
     const end = e.status === "ENDET" ? e.actualEnd ?? e.plannedEnd : e.plannedEnd;
     counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "ENDE_UEBERSCHRITTEN", title: e.status === "ENDET" ? `${await engagementLabel(db, e)}: beendet zum ${end} – abschließen?` : `${await engagementLabel(db, e)}: geplantes Ende ${end} liegt zurück – beenden oder Ende verlängern?`, payload: { finishDate: end }, dedupeKey: `end-passed:${e.id}:${end}`, notifyUserIds: e.status === "ENDET" ? [] : await careUserIds(e.id, e.bdUserId), link: `/einsaetze/${e.id}` });
@@ -145,7 +146,7 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
 
   // --- Projekte -----------------------------------------------------------------------------------------------
   const projects = await client.projects({ includeArchived: true, updatedFrom: since });
-  const engagements = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])) });
+  const engagements = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), inArray(schema.engagements.status, [...RUNNING])) });
   const linkedProjectIds = new Set(engagements.map((e) => e.mocoProjectId).filter((x): x is number => x != null));
   const ignoredKeys = new Set((await db.query.mocoIgnores.findMany({ where: eq(schema.mocoIgnores.workspaceId, ws), columns: { itemKey: true } })).map((x) => x.itemKey));
   // bereits gemeldete interne Projekte aufräumen
@@ -171,10 +172,10 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
       }
       const contract = p.contracts.find((c) => c.id === e.mocoContractId);
       // e95c: Zuweisung in Moco ganz entfernt (z. B. Fehler bei der Anlage) – wie „inaktiv“ melden
-      if (!contract && e.mocoContractId && p.contracts.length && ["AKTIV", "PAUSIERT", "GEPLANT", "VORBEREITUNG"].includes(e.status)) {
+      if (!contract && e.mocoContractId && p.contracts.length && [...VOR_AUSLAUF].includes(e.status)) {
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "CONTRACT_INAKTIV", title: `${await engagementLabel(db, e)}: Person ist in Moco nicht mehr im Projekt – Einsatz beenden?`, payload: { mocoProjectId: p.id, mocoContractId: e.mocoContractId, finishDate: p.finish_date }, dedupeKey: `contract-removed:${e.mocoContractId}`, notifyUserIds: who, link });
       }
-      if (contract && !contract.active && ["AKTIV", "PAUSIERT", "GEPLANT", "VORBEREITUNG"].includes(e.status)) {
+      if (contract && !contract.active && [...VOR_AUSLAUF].includes(e.status)) {
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "CONTRACT_INAKTIV", title: `${await engagementLabel(db, e)}: Zuweisung in Moco inaktiv – Einsatz beenden?`, payload: { mocoProjectId: p.id, mocoContractId: contract.id, finishDate: p.finish_date }, dedupeKey: `contract-inactive:${contract.id}`, notifyUserIds: who, link });
       }
       // e52: Moco ist führend beim Projektende. Fehlt das Ende im AM oder hat Moco es nach hinten geschoben, wird es
@@ -255,7 +256,7 @@ export async function resolveHint(actor: Actor, hintId: string, decision: "UEBER
       } else if (h.kind === "PROJEKT_BEENDET" || h.kind === "CONTRACT_INAKTIV" || h.kind === "ENDE_UEBERSCHRITTEN") {
         const end = typeof payload.finishDate === "string" && payload.finishDate <= todayIso() ? payload.finishDate : todayIso();
         // e48d: Das Ende liegt zurück und Moco ist führend → direkt abgeschlossen (ein Klick statt zwei); nie gestartete → abgebrochen
-        const to = ["AKTIV", "PAUSIERT", "ENDET"].includes(e.status) ? "ABGESCHLOSSEN" : "ABGEBROCHEN";
+        const to = [...STARTED].includes(e.status) ? "ABGESCHLOSSEN" : "ABGEBROCHEN";
         await db.update(schema.engagements).set({ status: to, actualEnd: to === "ABGESCHLOSSEN" ? e.actualEnd ?? end : e.actualEnd, statusReason: h.kind === "ENDE_UEBERSCHRITTEN" ? "Geplantes Ende erreicht (bestätigt)." : `Laut Moco ${h.kind === "PROJEKT_BEENDET" ? "Projekt beendet" : "Zuweisung inaktiv"}.`, version: e.version + 1, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
         const open = await db.query.checkins.findMany({ where: and(eq(schema.checkins.engagementId, e.id), eq(schema.checkins.status, "FAELLIG")) });
         for (const c of open) await db.update(schema.checkins).set({ status: "ABGESAGT", note: `${c.note ?? ""}\nEntfallen: Einsatz laut Moco beendet.`.trim(), version: c.version + 1, updatedAt: new Date() }).where(eq(schema.checkins.id, c.id));

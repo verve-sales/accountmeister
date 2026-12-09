@@ -1,4 +1,4 @@
-import { regel } from "@/modules/kennzahlen/regeln";
+import { IM_EINSATZ, STARTED, VOR_AUSLAUF, regel } from "@/modules/kennzahlen/regeln";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { engagementLabel } from "./label";
 import { z } from "zod";
@@ -462,10 +462,10 @@ export async function correctEngagement(actor: Actor, id: string, raw: unknown) 
     patch.statusReason = `Korrigiert${i.note ? `: ${i.note}` : ""}`;
     patch.reviewDate = null;
     changes.status = { vorher: e.status, nachher: status };
-    const running = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"].includes(status);
+    const running = [...VOR_AUSLAUF].includes(status);
     if (running) patch.actualEnd = null;
     if (["VORBEREITUNG", "GEPLANT"].includes(status)) patch.actualStart = null;
-    if (["AKTIV", "PAUSIERT"].includes(status) && !e.actualStart) patch.actualStart = start && start <= today ? start : today;
+    if ([...IM_EINSATZ].includes(status) && !e.actualStart) patch.actualStart = start && start <= today ? start : today;
     if (["ENDET", "ABGESCHLOSSEN"].includes(status) && !e.actualEnd) patch.actualEnd = end ?? today;
   }
   const periods = await db.query.engagementPeriods.findMany({ where: eq(schema.engagementPeriods.engagementId, id) });
@@ -801,7 +801,7 @@ export { RUNNING as RUNNING_STATUSES } from "@/modules/kennzahlen/regeln";
 /** Ende (bestätigt oder geplant) liegt zurück, der Einsatz ist aber nicht abgeschlossen. */
 export function isOverdueEngagement(r: Pick<EngagementRow, "status" | "actualEnd" | "plannedEnd">, today = todayIso()): boolean {
   const end = r.actualEnd ?? r.plannedEnd;
-  return ["AKTIV", "PAUSIERT", "ENDET"].includes(r.status) && !!end && end < today;
+  return [...STARTED].includes(r.status) && !!end && end < today;
 }
 
 export const engagementFilterValues = ["laufend", "ende_ueberschritten", "ohne_ansprechpartner", "alle", "aktiv", "vertrag_offen", "enden_8w", "enden_30", "enden_60", "enden_90", "checkin_ueberfaellig", "betreuung", "abgeschlossen"] as const;

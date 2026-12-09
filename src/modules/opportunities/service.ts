@@ -9,6 +9,7 @@ import { hasRole, isSalesOpsOnly, type Actor } from "@/modules/identity/actor";
 import { assertCanCarryResponsibility, assertDecisionRight, canEditSetup, canReassignResponsibility, canViewSetup, canViewSource, loadSetupContext, type SetupContext } from "@/modules/identity/authz";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { listRoles, matchRole } from "@/modules/roles/catalog";
+import { BEAUFTRAGT, IM_EINSATZ, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
 
 /**
  * Chancen, Buying Center, Angebote, Aufträge, Startvoraussetzungen (Briefing 8.3, 9.1–9.4, 15.2, Etappe 5).
@@ -590,9 +591,9 @@ export async function cancelOrder(actor: Actor, orderId: string, raw: { version:
   await recordAudit(db, actor, "order.cancelled", "ORDER", orderId);
   // Einsatzakten zu diesem Auftrag enden mit (Etappe 29/31) – Routine-Check-ins entfallen
   const today = new Date().toISOString().slice(0, 10);
-  const linked = await db.query.engagements.findMany({ where: and(eq(schema.engagements.orderId, orderId), inArray(schema.engagements.status, ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"])) });
+  const linked = await db.query.engagements.findMany({ where: and(eq(schema.engagements.orderId, orderId), inArray(schema.engagements.status, [...VOR_AUSLAUF])) });
   for (const e of linked) {
-    const to = ["AKTIV", "PAUSIERT"].includes(e.status) ? "ENDET" : "ABGEBROCHEN";
+    const to = [...IM_EINSATZ].includes(e.status) ? "ENDET" : "ABGEBROCHEN";
     await db.update(schema.engagements).set({ status: to, actualEnd: to === "ENDET" ? (e.plannedEnd && e.plannedEnd <= today ? e.plannedEnd : today) : e.actualEnd, statusReason: `Auftrag beendet/storniert: ${reason}`, version: e.version + 1, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
     await db.update(schema.checkins).set({ status: "ABGESAGT", updatedAt: new Date() }).where(and(eq(schema.checkins.engagementId, e.id), eq(schema.checkins.status, "FAELLIG")));
     await recordAudit(db, actor, "engagement.status", "ENGAGEMENT", e.id, { von: e.status, nach: to, grund: "Auftrag beendet" });
@@ -822,7 +823,7 @@ export async function catchUpCommission(actor: Actor, opportunityId: string) {
   assertDecisionRight(actor, "Eine Beauftragung zu bestätigen");
   const { opp } = await requireEditableOpportunity(actor, opportunityId);
   if (["BEAUFTRAGT", "BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) throw new TransitionError("Diese Chance ist nicht mehr offen.");
-  const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, opp.id), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { id: true, title: true, orderReference: true, plannedStart: true, plannedEnd: true } });
+  const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, opp.id), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, title: true, orderReference: true, plannedStart: true, plannedEnd: true } });
   if (!running.length) throw new ValidationError("Zu dieser Chance läuft kein Einsatz – die Beauftragung bitte über Angebot & Bestellung erfassen.");
   const ref = running.find((e) => e.orderReference)?.orderReference ?? "";
   let order = (await db.query.orders.findMany({ where: and(eq(schema.orders.opportunityId, opp.id), inArray(schema.orders.status, ["IN_VORBEREITUNG", "NACHWEISE_UNVOLLSTAENDIG"])) }))[0];

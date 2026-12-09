@@ -12,6 +12,7 @@ import { saveFreelancerProfileAction, updateFreelancerAction } from "../../../ac
 import { getFreelancerProfile } from "@/modules/conversion/profile";
 import { freelancerChecklist, freelancerContractStatus } from "@/modules/freelancers/overview";
 import { engagementStatusLabel } from "@/modules/engagements/service";
+import { STARTED } from "@/modules/kennzahlen/regeln";
 
 export default async function FreelancerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   if (getConfig().FEATURE_BESETZUNG !== "true") notFound();
@@ -32,7 +33,7 @@ export default async function FreelancerPage({ params, searchParams }: { params:
   const pf = prof.freelancer;
   const back = `/besetzung/freelancer/${id}`;
   // e148: was für Vertrag und Abrechnung noch fehlt – dieselbe Prüfung wie in der Freelancer-Liste
-  const running = prof.projects.find((x) => ["AKTIV", "PAUSIERT", "ENDET"].includes(x.status)) ?? prof.projects.find((x) => x.status === "GEPLANT") ?? null;
+  const running = prof.projects.find((x) => [...STARTED].includes(x.status)) ?? prof.projects.find((x) => x.status === "GEPLANT") ?? null;
   const contract = running && prof.showContractual ? (await freelancerContractStatus([running.engagementId])).get(running.engagementId) ?? null : null;
   const checklist = freelancerChecklist(pf, { contractual: prof.showContractual, inEngagement: !!running, contract, ekAtEngagement: !!running && prof.rateHistory.some((r) => r.engagementId === running.engagementId && !!r.ek) });
   const missing = checklist.filter((c) => !c.ok);

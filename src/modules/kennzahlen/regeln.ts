@@ -15,10 +15,28 @@ export type Regelbasis = {
   orderReference: string | null; freelancerId: string | null;
 };
 
-/** laufend und geplant – noch nicht abgeschlossen, Ende nicht überschritten */
-export const RUNNING = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"] as const;
+/**
+ * e158: Welche Einsätze „zählen“ – jede Auswahl nach Status steht hier, mit Namen und Zweck. Kein Modul schreibt eine
+ * eigene Statusliste; `tests/kennzahlen.test.ts` (K06) schlägt an, wenn doch.
+ */
+/** laufend und geplant – noch nicht abgeschlossen (einschließlich Einsätzen in Vorbereitung) */
+export const RUNNING: readonly string[] = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
+/** beauftragt: geplant bis auslaufend, ohne Einsätze in Vorbereitung */
+export const BEAUFTRAGT: readonly string[] = ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"];
+/** noch nicht im Auslauf: Vorbereitung bis pausiert, ohne „endet“ */
+export const VOR_AUSLAUF: readonly string[] = ["VORBEREITUNG", "GEPLANT", "AKTIV", "PAUSIERT"];
+/** braucht ein Moco-Projekt: geplant, aktiv oder pausiert */
+export const MOCO_PFLICHTIG: readonly string[] = ["GEPLANT", "AKTIV", "PAUSIERT"];
+/** für Timesheets und Abrechnung: beauftragt oder bereits abgeschlossen (der letzte Monat wird noch abgerechnet) */
+export const ABRECHENBAR: readonly string[] = ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET", "ABGESCHLOSSEN"];
+/** im Einsatz: aktiv oder pausiert */
+export const IM_EINSATZ: readonly string[] = ["AKTIV", "PAUSIERT"];
+/** hat Leistung erbracht: gestartet oder bereits abgeschlossen */
+export const GELEISTET: readonly string[] = ["AKTIV", "PAUSIERT", "ENDET", "ABGESCHLOSSEN"];
+/** Folgetermin für Check-ins wird angelegt: geplant, aktiv oder auslaufend – bei „pausiert“ bisher nicht */
+export const CHECKIN_FOLGETERMIN: readonly string[] = ["AKTIV", "GEPLANT", "ENDET"];
 /** gestartet (für Umsatz „laufend“) */
-export const STARTED = ["AKTIV", "PAUSIERT", "ENDET"] as const;
+export const STARTED: readonly string[] = ["AKTIV", "PAUSIERT", "ENDET"];
 /** Verlängerung entschieden: bestätigt, abgelehnt oder umgesetzt */
 export const RENEWAL_DECIDED = ["BESTAETIGT", "ABGELEHNT", "ERLEDIGT"] as const;
 

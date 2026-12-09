@@ -15,6 +15,7 @@ import { fmtDate } from "@/lib/labels";
 import { isReadOnlyFor } from "@/modules/identity/actor";
 import { approachLabel } from "@/modules/engagements/contacts";
 import { canClean, findEngagementDuplicates } from "@/modules/cleanup/service";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 const FILTERS: { key: EngagementFilter; label: string }[] = [
   { key: "laufend", label: "laufend und geplant" },
@@ -168,7 +169,7 @@ export default async function EinsaetzePage({ searchParams }: { searchParams: Pr
                     <td className="text-xs">
                       {e.renewalStatus ? <>{renewalStatusLabel[e.renewalStatus] ?? e.renewalStatus}{e.renewalTo && e.renewalStatus !== "ZU_KLAEREN" ? <> bis {fmtDate(e.renewalTo)}</> : null}</> : <span className="muted">–</span>}
                       {e.contacts.renewal ? <> · <span title={[e.contacts.renewal.role, e.contacts.renewal.email, e.contacts.renewal.phone].filter(Boolean).join(" · ") || undefined}>{e.contacts.renewal.name}</span></> : <span className={noContactShare >= 0.6 ? "muted" : undefined} style={noContactShare >= 0.6 ? undefined : { color: "#b7791f" }} title="Verlängerungs-Ansprechpartner noch nicht hinterlegt"> · {noContactShare >= 0.6 ? "AP offen" : "Ansprechpartner offen"}</span>}{e.contacts.approach ? <span className="muted"> · spricht an: {approachLabel[e.contacts.approach]}</span> : null}
-                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && ["AKTIV", "PAUSIERT", "GEPLANT", "ENDET"].includes(e.status) && (toStartShare >= 0.4 ? <> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>anstoßen</Link></> : <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>)}
+                      {renewalOpen && !isReadOnlyFor(actor, e.accountId) && [...BEAUFTRAGT].includes(e.status) && (toStartShare >= 0.4 ? <> · <Link href={`/einsaetze/${e.id}#verlaengerung`}>anstoßen</Link></> : <div className="mt-1"><Link href={`/einsaetze/${e.id}#verlaengerung`} className="btn btn-small btn-quiet">Verlängerung anstoßen</Link></div>)}
                     </td>
                     {!oneCare && <td className="text-xs">{e.careNames.length ? careOf(e) : <span className="muted">offen</span>}</td>}
                   </tr>

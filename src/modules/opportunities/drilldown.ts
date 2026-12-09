@@ -6,6 +6,7 @@ import { chanceKindLabel, chanceKindValues } from "@/modules/ai/schemas";
 import { opportunityStatusLabel } from "@/lib/labels";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { chance } from "@/modules/kennzahlen/chancen";
+import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
  * Drill-down zu Kennzahlen (Etappe 46): Jede Zahl auf Start und im CEO-Dashboard führt auf die Chancen bzw. Kunden,
@@ -75,7 +76,7 @@ export async function drilldown(actor: Actor, p: DrillParams, now = new Date(), 
   const accName = new Map(accounts.map((a) => [a.id, a]));
   // e66: laufender Einsatz bei noch offener Stufe – derselbe Hinweis wie auf der Chance („Stufe nachziehen“)
   const openIds = list.filter((o) => (OFFENE_STUFEN as readonly string[]).includes(o.status)).map((o) => o.id);
-  const running = openIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, openIds), inArray(schema.engagements.status, ["GEPLANT", "AKTIV", "PAUSIERT", "ENDET"])), columns: { opportunityId: true } }) : [];
+  const running = openIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, openIds), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { opportunityId: true } }) : [];
   const runningOpp = new Set(running.map((e) => e.opportunityId));
   return {
     mode: "chancen" as const,
