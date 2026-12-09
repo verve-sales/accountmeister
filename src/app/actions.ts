@@ -2406,6 +2406,19 @@ export async function cleanupMergeFreelancersAction(fd: FormData) {
   }, "");
 }
 
+/** e160: am Freelancer-Profil – einen zweiten Datensatz derselben Person (anderer Name) hierher zusammenführen. */
+export async function mergeFreelancerIntoAction(fd: FormData) {
+  const keep = String(fd.get("keep") ?? "");
+  const drop = String(fd.get("drop") ?? "");
+  return run(`/besetzung/freelancer/${keep}`, async (actor) => {
+    if (!drop) throw new ValidationError("Bitte den zweiten Datensatz wählen.");
+    if (fd.get("sure") !== "on") throw new ValidationError("Bitte bestätigen, dass beide Datensätze dieselbe Person sind.");
+    const { mergeFreelancers } = await import("@/modules/cleanup/service");
+    const r = await mergeFreelancers(actor, keep, [drop]);
+    throw new PendingInfo(`Zusammengeführt – Einsätze, Verträge und Kandidaturen des zweiten Datensatzes stehen jetzt hier.${r.engagementDuplicates ? " Unter Einrichtung › Bereinigung stehen jetzt doppelte Einsätze zum Zusammenführen." : ""}`);
+  }, "");
+}
+
 export async function cleanupInternalAction(fd: FormData) {
   const accountId = String(fd.get("accountId") ?? "");
   return run("/bereinigung#intern", async (actor) => {

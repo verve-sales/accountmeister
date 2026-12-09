@@ -624,6 +624,16 @@ export async function mergeFreelancers(actor: Actor, keepId: string, dropIds: st
   return { kept: keepId, removed: drops.length, moved, engagementDuplicates: engDups.length };
 }
 
+/**
+ * e160: Auswahl für das Zusammenführen von Hand – dieselbe Person unter zwei verschiedenen Namen (Namenswechsel,
+ * Tippfehler) findet die automatische Dublettenliste nicht. Leer für alle, die nicht bereinigen dürfen.
+ */
+export async function freelancerMergeChoices(actor: Actor, keepId: string): Promise<{ id: string; label: string }[]> {
+  if (!canClean(actor)) return [];
+  const rows = await db.query.freelancers.findMany({ where: and(eq(schema.freelancers.workspaceId, actor.workspaceId), isNull(schema.freelancers.mergedIntoId)), columns: { id: true, displayName: true, email: true } });
+  return rows.filter((f) => f.id !== keepId).map((f) => ({ id: f.id, label: f.email ? `${f.displayName} · ${f.email}` : f.displayName })).sort((x, y) => x.label.localeCompare(y.label, "de"));
+}
+
 /** Personen-Dubletten eines Kunden zusammenführen (älteste bleibt). */
 export async function mergePersonDuplicates(actor: Actor, keepId: string, dropIds: string[]) {
   requireCleaner(actor);

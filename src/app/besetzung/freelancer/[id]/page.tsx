@@ -8,7 +8,8 @@ import { DomainError } from "@/lib/errors";
 import { candidacyStatusLabel, getFreelancerDetail } from "@/modules/staffing/service";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { fmtDate } from "@/lib/labels";
-import { saveFreelancerProfileAction, updateFreelancerAction } from "../../../actions";
+import { mergeFreelancerIntoAction, saveFreelancerProfileAction, updateFreelancerAction } from "../../../actions";
+import { freelancerMergeChoices } from "@/modules/cleanup/service";
 import { getFreelancerProfile } from "@/modules/conversion/profile";
 import { freelancerChecklist, freelancerContractStatus } from "@/modules/freelancers/overview";
 import { engagementStatusLabel } from "@/modules/engagements/service";
@@ -30,6 +31,7 @@ export default async function FreelancerPage({ params, searchParams }: { params:
   const f = d.freelancer;
   if (f.mergedIntoId) redirect(`/besetzung/freelancer/${f.mergedIntoId}`);
   const prof = await getFreelancerProfile(actor, id);
+  const mergeChoices = await freelancerMergeChoices(actor, id);
   const pf = prof.freelancer;
   const back = `/besetzung/freelancer/${id}`;
   // e148: was für Vertrag und Abrechnung noch fehlt – dieselbe Prüfung wie in der Freelancer-Liste
@@ -159,6 +161,26 @@ export default async function FreelancerPage({ params, searchParams }: { params:
         )}
         {d.hiddenCount > 0 && <p className="muted text-xs mt-2">{pl(d.hiddenCount, "weitere Kandidatur", "weitere Kandidaturen")} bei anderen Kunden sind für dich nicht sichtbar.</p>}
       </section>
+      {mergeChoices.length > 0 && (
+        <section className="card text-sm" id="zusammenfuehren">
+          <details>
+            <summary className="font-semibold">Dieselbe Person doppelt angelegt?</summary>
+            <p className="muted mt-2" style={{ maxWidth: "52rem" }}>Zum Beispiel nach einem Namenswechsel oder Tippfehler. Dieser Datensatz ({f.displayName}) bleibt; Einsätze, Verträge, Unterlagen und Kandidaturen des zweiten Datensatzes wandern hierher, fehlende Angaben werden übernommen. Der zweite Datensatz verschwindet aus den Listen. Das lässt sich nicht rückgängig machen.</p>
+            <form action={mergeFreelancerIntoAction} className="flex flex-wrap items-end gap-3 mt-3">
+              <input type="hidden" name="keep" value={f.id} />
+              <div>
+                <label className="label" htmlFor="merge-drop">Zweiter Datensatz derselben Person</label>
+                <select id="merge-drop" name="drop" className="input" defaultValue="" required>
+                  <option value="">– wählen –</option>
+                  {mergeChoices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </div>
+              <label className="flex items-center gap-2"><input type="checkbox" name="sure" required /> Es ist dieselbe Person</label>
+              <button className="btn btn-small" type="submit">Hierher zusammenführen</button>
+            </form>
+          </details>
+        </section>
+      )}
     </div>
   );
 }

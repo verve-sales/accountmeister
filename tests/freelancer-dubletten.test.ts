@@ -4,7 +4,7 @@ import { db, schema } from "@/db/client";
 import { resetConfigCacheForTests } from "@/lib/config";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { createFreelancer, quickFill } from "@/modules/staffing/service";
-import { findFreelancerDuplicates, mergeFreelancers, mergeEngagements, findEngagementDuplicates } from "@/modules/cleanup/service";
+import { findFreelancerDuplicates, freelancerMergeChoices, mergeFreelancers, mergeEngagements, findEngagementDuplicates } from "@/modules/cleanup/service";
 import { freelancerKey } from "@/modules/staffing/dedupe";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { ForbiddenError } from "@/lib/errors";
@@ -29,6 +29,27 @@ describe("e51: Freelancer-Dubletten", () => {
     expect(freelancerKey("Wagner, Marcel")).toBe(freelancerKey("marcel  wagner (fiktiv)"));
     expect(freelancerKey("Jörg Müller")).toBe(freelancerKey("Joerg Mueller"));
     expect(freelancerKey("Anna Berg")).not.toBe(freelancerKey("Anna Bergmann"));
+  });
+
+  it("e160: dieselbe Person unter zwei Namen – die Liste findet sie nicht, von Hand lässt sie sich zusammenführen", async () => {
+    env();
+    const s = await ensureSeed();
+    const ceo = await actorFor("clemens");
+    const tag = Date.now().toString(36);
+    const [a] = await db.insert(schema.freelancers).values({ workspaceId: s.workspaceId, displayName: `Lasse Altname ${tag} (fiktiv)`, createdBy: s.users.david }).returning();
+    const [b] = await db.insert(schema.freelancers).values({ workspaceId: s.workspaceId, displayName: `Lasse Neuname ${tag} (fiktiv)`, email: `lasse-${tag}@example.test`, createdBy: s.users.david }).returning();
+    const e1 = await engagementFor(a!.id, `M01a ${tag}`);
+    const e2 = await engagementFor(b!.id, `M01b ${tag}`);
+    expect((await findFreelancerDuplicates(ceo)).some((g) => g.keep.id === a!.id || g.keep.id === b!.id)).toBe(false);
+    expect((await freelancerMergeChoices(ceo, a!.id)).some((c) => c.id === b!.id)).toBe(true);
+    expect((await freelancerMergeChoices(ceo, a!.id)).some((c) => c.id === a!.id)).toBe(false);
+    expect(await freelancerMergeChoices(await actorFor("nina"), a!.id)).toEqual([]);
+    await mergeFreelancers(ceo, a!.id, [b!.id]);
+    const engs = await db.query.engagements.findMany({ where: eq(schema.engagements.freelancerId, a!.id) });
+    expect(engs.map((e) => e.id).sort()).toEqual([e1, e2].sort());
+    const kept = await db.query.freelancers.findFirst({ where: eq(schema.freelancers.id, a!.id) });
+    expect(kept!.email).toBe(`lasse-${tag}@example.test`);
+    expect((await freelancerMergeChoices(ceo, a!.id)).some((c) => c.id === b!.id)).toBe(false);
   });
 
   it("D02: Dublette wird gefunden, zusammengeführt; Einsätze ziehen um und lassen sich danach zusammenführen", async () => {
