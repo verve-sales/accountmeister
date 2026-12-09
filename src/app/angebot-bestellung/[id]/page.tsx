@@ -70,7 +70,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
     : null;
   const orderNo = c.orderNumber ?? pv(p?.orderNumber) ?? pv(orderGuess);
   const unsureNumbers = (kind === "BESTELLUNG" && !orderNo) || !!sug.matchCaseId || !!sug.renewalEngagementId || dev.length > 0;
-  const sumNumbers = [orderNo ? `Bestellung ${orderNo}` : kind === "BESTELLUNG" ? "Bestellnummer fehlt" : null, c.offerNumber ?? pv(p?.offerNumber) ? `Angebot ${c.offerNumber ?? pv(p?.offerNumber)}` : null, sug.matchCaseId ? "gehört zu einem Angebot" : null, sug.renewalEngagementId ? "folgt auf laufenden Einsatz" : null].filter(Boolean).join(" · ") || "keine Nummern gelesen";
+  const sumNumbers = [orderNo ? `Bestellung ${orderNo}` : kind === "BESTELLUNG" ? "Bestellnummer fehlt" : null, c.offerNumber ?? pv(p?.offerNumber) ? `Angebot ${c.offerNumber ?? pv(p?.offerNumber)}` : null, sug.matchCaseId ? "gehört zu einem Angebot" : null, sug.bestand ? "gehört zu bestehendem Einsatz" : sug.renewalEngagementId ? "folgt auf laufenden Einsatz" : null].filter(Boolean).join(" · ") || "keine Nummern gelesen";
   // e74: Sammelbestellung – offene Angebote zur Auswahl je Position
   const orderCandidates = c.status === "ANGEBOT_VERSENDET" ? await (await import("@/modules/o2o/service")).orderCandidatesForOffer(actor, c.id).catch(() => []) : [];
   // e128: bestätigte Bestellung mit noch nicht übernommenen Positionen
@@ -194,7 +194,9 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {sug.renewalEngagementId && (
             <div className="callout mb-3" role="note">
               <Icon name="refresh" size={18} />
-              <div>Dieselbe Person läuft bereits bei diesem Kunden und der neue Zeitraum schließt an – „Als Verlängerung übernehmen“ ist vorausgewählt. Ist es ein zusätzlicher Auftrag, dort „neuer Einsatz“ wählen.</div>
+              {sug.bestand
+                ? <div>Passt zu einem bestehenden Einsatz: <strong>{sug.bestand.label}</strong> ({sug.bestand.reasons.join(", ")}). Die Bestellung wird diesem Einsatz zugeordnet – es entsteht kein neuer Einsatz. Passt es nicht, unter „4 · Nummern und Zuordnung“ einen anderen oder „neuer Einsatz“ wählen.</div>
+                : <div>Dieselbe Person läuft bereits bei diesem Kunden und der neue Zeitraum schließt an – „Als Verlängerung übernehmen“ ist vorausgewählt. Ist es ein zusätzlicher Auftrag, dort „neuer Einsatz“ wählen.</div>}
             </div>
           )}
           <form action={confirmOrderCaseAction} className="space-y-3">
@@ -303,9 +305,10 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               </select>
             </div>
             <div>
-              <label className="label" htmlFor="f-ren" title="Gleiche Bestellnummer: das Moco-Projekt wird verlängert. Neue Bestellnummer: eigener Folgeeinsatz mit neuem Moco-Projekt im selben Strang.">Folgt auf laufenden Einsatz (Verlängerung bzw. Folgeabschnitt)</label>
+              <label className="label" htmlFor="f-ren" title="Gleiche Bestellnummer: das Moco-Projekt wird verlängert. Neue Bestellnummer: eigener Folgeeinsatz mit neuem Moco-Projekt im selben Strang.">Gehört zu bestehendem Einsatz (nachgezogene Bestellung, Verlängerung oder Folgeabschnitt)</label>
               <select id="f-ren" name="renewalEngagementId" className="input" defaultValue={sug.renewalEngagementId ?? ""}>
                 <option value="">– neuer Einsatz –</option>
+                {sug.bestand && sug.renewalEngagementId && !choices!.running.some((e) => e.id === sug.renewalEngagementId) && <option value={sug.renewalEngagementId}>{sug.bestand.label}</option>}
                 {choices!.running.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
               </select>
             </div>

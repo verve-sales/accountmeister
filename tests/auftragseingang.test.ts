@@ -161,6 +161,29 @@ describe("e67 Auftragseingang: Ablauf", () => {
     expect(e!.orderReference).toBe(nextPo);
   });
 
+  it("e157: nachgezogene Bestellung findet den bestehenden Einsatz (gleicher Zeitraum) und legt keinen zweiten an", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const person = `Nora Nachzug${uniq().replace(/\d/g, "")}`;
+    const d0 = await uploadForCase(ops, file("alt.txt", `Bestellung ALT ${uniq()}`));
+    const first = await confirmCase(ops, d0.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", personNewName: `${person} (fiktiv)`, role: "Analystin", dailyRate: "1120", startDate: "2027-03-01", endDate: "2027-06-30", orderNumber: `ALT-${uniq()}` });
+    // Altbestand nachstellen: Einsatz ohne Bestellung und ohne Vorgang (wie von Hand angelegt oder aus Moco übernommen)
+    await db.update(schema.orderCases).set({ engagementId: null }).where(eq(schema.orderCases.id, first.id));
+    await db.update(schema.engagements).set({ orderReference: null }).where(eq(schema.engagements.id, first.engagementId!));
+    const po = `NZ-${uniq()}`;
+    const d = await uploadForCase(ops, file("nachzug.txt", `Bestellung ${po}\nEingesetzte Person: Frau ${person}\nZeitraum: 01.03.2027 bis 30.06.2027\nTagessatz: 1120 €`));
+    const sug = d.parsed as { renewalEngagementId: string | null; bestand?: { reasons: string[] } };
+    expect(sug.renewalEngagementId).toBe(first.engagementId);
+    expect(sug.bestand?.reasons).toEqual(expect.arrayContaining(["gleicher Start", "gleiches Ende", "gleicher Tagessatz"]));
+    const done = await confirmCase(ops, d.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, role: "Analystin", dailyRate: "1120", startDate: "2027-03-01", endDate: "2027-06-30", orderNumber: po, renewalEngagementId: first.engagementId! });
+    expect(done.engagementId).toBe(first.engagementId);
+    const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, first.engagementId!) });
+    expect(e!.orderReference).toBe(po);
+    expect(e!.plannedEnd).toBe("2027-06-30");
+    const mine = await db.query.engagements.findMany({ where: eq(schema.engagements.freelancerId, e!.freelancerId!) });
+    expect(mine.length).toBe(1);
+  });
+
   it("Absage setzt Angebot abgelehnt und Chance zurückgestellt; Entwurf verwerfen löscht ihn", async () => {
     const s = await ensureSeed();
     const ops = await makeSalesOps();

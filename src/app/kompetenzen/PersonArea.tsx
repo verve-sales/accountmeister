@@ -160,7 +160,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
           </div>
         )}
 
-        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben. Sobald ein Profil zugeordnet ist, stehen hier die Anforderungen mit ihrem Stand.</p> : shown.length === 0 ? <p className="empty">Kein Eintrag mit diesem Stand. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Alle zeigen</Link></p> : (
+        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben: Aus der Academy ist für diese Person nichts angekommen, und es ist kein Profil zugeordnet. Mit einem Profil stehen hier die Anforderungen mit ihrem Stand.</p> : shown.length === 0 ? <p className="empty">Kein Eintrag mit diesem Stand. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Alle zeigen</Link></p> : (
           <>
             <div className="legend" style={{ marginBottom: ".4rem" }}>
               <span><span className="origin" data-kind="CURRENT">A</span> Zielstufe aus dem aktuellen Profil</span>

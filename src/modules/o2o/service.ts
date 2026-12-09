@@ -9,6 +9,8 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
 import { canViewAccount } from "@/modules/identity/authz";
 import { todayIso } from "@/modules/work/calendar";
 import type { OrderPosition } from "./parse";
+import { bestEngagementFor, type BestandDoc } from "./bestand";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 import { canonicalMime, extensionOf, extractDocumentText } from "@/modules/documents/extract";
 import { relativePathFor, storeFile } from "@/modules/documents/storage";
 import type { ParsedDoc } from "./parse";
@@ -140,6 +142,43 @@ async function knownPersons(workspaceId: string) {
 
 const normName = (n: string) => n.toLocaleLowerCase("de").replace(/\(.*?\)/g, " ").replace(/\b(gmbh|ag|eg|se|kg|mbh|co|e\.?v\.?|deutschland|germany)\b/g, " ").replace(/[^a-z0-9äöüß]+/g, " ").trim();
 
+/** e157: passender bestehender Einsatz zu einer Bestellung – Kandidaten sind alle nicht beendeten Einsätze. */
+async function suggestExistingEngagement(actor: Actor, doc: BestandDoc): Promise<{ id: string; label: string; reasons: string[]; person: { kind: "FREELANCER" | "INTERN"; id: string } | null } | null> {
+  const { groupRoot } = await import("@/modules/strands/service");
+  const accs = await db.query.accounts.findMany({ where: eq(schema.accounts.workspaceId, actor.workspaceId), columns: { id: true, name: true, parentAccountId: true } });
+  const par = new Map(accs.map((a) => [a.id, a.parentAccountId]));
+  const roots = new Set(doc.accountIds.map((id) => groupRoot(par, id)));
+  const accountIds = accs.filter((a) => roots.has(groupRoot(par, a.id))).map((a) => a.id);
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...RUNNING])) });
+  if (!engs.length) return null;
+  const ids = engs.map((e) => e.id);
+  const [fls, us, periods] = await Promise.all([
+    db.query.freelancers.findMany({ where: eq(schema.freelancers.workspaceId, actor.workspaceId), columns: { id: true, displayName: true } }),
+    db.query.users.findMany({ where: eq(schema.users.workspaceId, actor.workspaceId), columns: { id: true, displayName: true } }),
+    db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, ids), columns: { engagementId: true, validFrom: true, vk: true, rateUnit: true } }),
+  ]);
+  const nameOf = (e: (typeof engs)[number]) => (e.freelancerId ? fls.find((f) => f.id === e.freelancerId)?.displayName : us.find((u) => u.id === e.internalUserId)?.displayName) ?? null;
+  const vkOf = (id: string) => {
+    const p = periods.filter((x) => x.engagementId === id && x.vk != null && x.rateUnit === "TAG").sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0];
+    return p ? Number(p.vk) : null;
+  };
+  // Nur Bestand ohne Bestellung (von Hand angelegt, aus Moco übernommen) – oder dieselbe Bestellnummer. Hat der Einsatz
+  // schon eine andere Bestellung, ist eine weitere im selben Zeitraum ein eigener Auftrag (Rückfrage, e71).
+  const withOrder = new Set((await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, actor.workspaceId), inArray(schema.orderCases.engagementId, ids), eq(schema.orderCases.status, "BEAUFTRAGT")), columns: { engagementId: true } })).map((c) => c.engagementId));
+  const sameNo = (a: string | null, b: string | null) => !!a && !!b && a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
+  const open = engs.filter((e) => sameNo(e.orderReference, doc.orderNumber) || (!e.orderReference && !withOrder.has(e.id)));
+  const best = bestEngagementFor({ ...doc, accountIds }, open.map((e) => ({ id: e.id, accountId: e.accountId, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, orderReference: e.orderReference, freelancerId: e.freelancerId, internalUserId: e.internalUserId, personName: nameOf(e), title: e.title, vk: vkOf(e.id) })));
+  if (!best) return null;
+  const e = engs.find((x) => x.id === best.id)!;
+  const de = (d: string | null) => (d ? d.split("-").reverse().join(".") : "?");
+  return {
+    id: e.id,
+    label: `${nameOf(e) ?? e.title} · ${accs.find((a) => a.id === e.accountId)?.name ?? "?"} · ${de(e.actualStart ?? e.plannedStart)}–${de(e.actualEnd ?? e.plannedEnd)}`,
+    reasons: best.reasons,
+    person: e.freelancerId ? { kind: "FREELANCER", id: e.freelancerId } : e.internalUserId ? { kind: "INTERN", id: e.internalUserId } : null,
+  };
+}
+
 /** Kunde zu einem Namen: exakter Treffer nach Normalisierung, sonst ein eindeutiger Treffer über das erste Wort. */
 async function findAccountByName(actor: Actor, name: string) {
   const n = normName(name);
@@ -163,6 +202,8 @@ export type Suggestion = {
   matchCaseId: string | null;
   matchReason: string | null;
   renewalEngagementId: string | null;
+  /** e157: der Vorschlag ist ein bestehender Einsatz, zu dem die Bestellung nachgezogen wird (Bezeichnung und Gründe) */
+  bestand?: { label: string; reasons: string[] };
   sourceId: string | null;
   fileName: string | null;
   extractStatus: string | null;
@@ -329,7 +370,25 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
       if (!accIds.includes(fit.accountId)) sug.parallelNote = `${parsed.person?.value ?? "Die Person"} läuft schon in einem Einsatz bei einem anderen Kunden („${fit.title}“) – die Bestellung wird ihm als Verlängerung zugeordnet. Ist es wirklich ein zweiter, paralleler Einsatz, unten „– neuer Einsatz –“ wählen und das bestätigen.`;
     } else if (running.some((e) => accIds.includes(e.accountId))) {
       const n = running.filter((e) => accIds.includes(e.accountId)).length;
-      sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${n === 1 ? "einen laufenden Einsatz" : `${n} laufende Einsätze`} im selben Zeitraum. Soll ein laufender verlängert werden, unten „Folgt auf laufenden Einsatz“ wählen; ein weiterer, eigener Einsatz muss bestätigt werden.`;
+      sug.parallelNote = `${parsed.person?.value ?? "Die Person"} hat bei diesem Kunden bereits ${n === 1 ? "einen laufenden Einsatz" : `${n} laufende Einsätze`} im selben Zeitraum. Soll ein laufender verlängert werden, unten „Gehört zu bestehendem Einsatz“ wählen; ein weiterer, eigener Einsatz muss bestätigt werden.`;
+    }
+  }
+  // e157: Bestellung zu einem bestehenden Einsatz (von Hand angelegt oder aus Moco übernommen) – auch ohne erkannte
+  // Person und auch, wenn der Zeitraum derselbe ist. Nur ein eindeutiger Treffer wird vorgeschlagen.
+  if (parsed.kind?.value === "BESTELLUNG" && !sug.matchCaseId && !sug.renewalEngagementId) {
+    const hit = await suggestExistingEngagement(actor, {
+      start: parsed.start?.value ?? null, end: parsed.end?.value ?? null, rate: parsed.dailyRate?.value ?? null, orderNumber: parsed.orderNumber?.value ?? null,
+      personName: parsed.person?.value ?? null, freelancerId: fl?.id ?? null, internalUserId: us?.id ?? null,
+      accountIds: [partnerAccountId, endCustomer?.id ?? null].filter((x): x is string => !!x),
+    });
+    if (hit) {
+      sug.renewalEngagementId = hit.id;
+      sug.bestand = { label: hit.label, reasons: hit.reasons };
+      delete sug.parallelNote;
+      if (!sug.personId && hit.person) {
+        sug.personKind = hit.person.kind;
+        sug.personId = hit.person.id;
+      }
     }
   }
   // e74: Sammelbestellung – mehrere Positionen: je Position das passende Angebot vorschlagen; Einzelwerte bleiben leer,
@@ -1064,7 +1123,7 @@ async function confirmOrder(actor: Actor, draft: CaseRow, common: Common, i: Con
     });
     if (clash.length) {
       const names = await db.query.accounts.findMany({ where: inArray(schema.accounts.id, clash.map((c) => c.accountId)), columns: { id: true, name: true } });
-      throw new ValidationError(`Diese Person hat schon ${clash.length === 1 ? "einen Einsatz" : `${clash.length} Einsätze`} im selben Zeitraum: ${clash.map((c) => `„${c.title}“ bei ${names.find((n) => n.id === c.accountId)?.name ?? "?"} bis ${c.actualEnd ?? c.plannedEnd ?? "offen"}`).join("; ")}. Gehört die Bestellung dazu, bitte „Folgt auf laufenden Einsatz“ wählen; ist es wirklich ein zusätzlicher Einsatz, „weiterer paralleler Einsatz“ anhaken.`);
+      throw new ValidationError(`Diese Person hat schon ${clash.length === 1 ? "einen Einsatz" : `${clash.length} Einsätze`} im selben Zeitraum: ${clash.map((c) => `„${c.title}“ bei ${names.find((n) => n.id === c.accountId)?.name ?? "?"} bis ${c.actualEnd ?? c.plannedEnd ?? "offen"}`).join("; ")}. Gehört die Bestellung dazu, bitte „Gehört zu bestehendem Einsatz“ wählen; ist es wirklich ein zusätzlicher Einsatz, „weiterer paralleler Einsatz“ anhaken.`);
     }
   }
   if (!common.personName && !base?.personName) throw new ValidationError("Bitte die Person angeben (oder „Person offen“ als Name eintragen, wenn die Bestellung keine nennt).");
