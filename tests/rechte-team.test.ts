@@ -167,6 +167,12 @@ describe("e117 Geleisteter Umsatz je Berater", () => {
     calls.length = 0;
     await syncRevenue(a.s.workspaceId, client, [act(10, "2026-12-01", 5, 502, 150)], ["2026-10", "2026-11", "2026-12"], "2026-12-02");
     expect(calls).toEqual([]);
+    // e161: nach einer Woche kommen die früheren Monate erneut – nachgebuchte Stunden und spätere [Credit]-Projekte zählen
+    await syncRevenue(a.s.workspaceId, client, [act(10, "2026-12-01", 5, 502, 150)], ["2026-10", "2026-11", "2026-12"], "2026-12-08");
+    expect(calls).toEqual([]);
+    await syncRevenue(a.s.workspaceId, client, [act(10, "2026-12-01", 5, 502, 150)], ["2026-10", "2026-11", "2026-12"], "2026-12-09");
+    expect(calls.sort()).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]);
+    calls.length = 0;
     expect((await revenueFor(gf, [a.zora.userId], "2026-12-02")).get(a.zora.userId)).toMatchObject({ revenue: 1750, hours: 15, through: "2026-12" });
   });
 });

@@ -90,10 +90,15 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
     const k = `${year}-${String(m).padStart(2, "0")}`;
     if (k <= thisMonth) all.push(k);
   }
-  // e123: frühere Monate einmal neu laden, damit auch die [Credit]-Stunden darin stehen (Stand 2)
+  // e161: Frühere Monate ändern sich doch – Stunden werden nachgebucht, ein Projekt wird erst später zum [Credit]-Projekt,
+  // eine Person erst später mit Moco verknüpft. Deshalb werden sie nicht nur einmal geladen, sondern jede Woche neu
+  // (und einmal sofort nach diesem Stand, Stand 3). Bricht ein Lauf ab, setzt der nächste dort fort.
   const st = await loadTsSettings(workspaceId);
-  const done = new Set(st.revenueVersion === 2 ? st.revenueMonths ?? [] : []);
-  if (st.revenueVersion !== 2) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [], revenueVersion: 2 }));
+  const age = st.revenueFullAt ? (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${st.revenueFullAt}T00:00:00Z`)) / 86_400_000 : Infinity;
+  const fresh = st.revenueVersion === REVENUE_VERSION && (age < REVENUE_RELOAD_DAYS || !st.revenueFullAt);
+  const restart = st.revenueVersion !== REVENUE_VERSION || (!!st.revenueFullAt && age >= REVENUE_RELOAD_DAYS);
+  const done = new Set(fresh && !restart ? st.revenueMonths ?? [] : []);
+  if (restart) await saveTsSettings(workspaceId, (s) => { const { revenueFullAt: _alt, ...rest } = s; void _alt; return { ...rest, revenueMonths: [], revenueVersion: REVENUE_VERSION }; });
   await syncCreditBudgets(workspaceId, client).catch((e) => console.error("Credit-Budgets", (e as Error).message));
   const older = all.filter((m) => !recentMonths.includes(m) && !done.has(m));
   // zuerst die jüngsten Monate (liegen schon vor) – dann steht sofort etwas da; ältere Monate einzeln, Fortschritt je Monat
@@ -107,6 +112,8 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
     n++;
     await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter((x) => x.startsWith(year)).sort(), revenueSync: { at: new Date().toISOString(), ok: true, note: `lädt noch: ${n} von ${older.length} früheren Monaten` } }));
   }
+  // alle früheren Monate stehen – ab heute läuft die Wochenfrist
+  if (!(await loadTsSettings(workspaceId)).revenueFullAt) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueFullAt: today }));
   const personen = new Set((await db.query.userRevenueMonths.findMany({ where: and(eq(schema.userRevenueMonths.workspaceId, workspaceId), gte(schema.userRevenueMonths.month, `${year}-01`)), columns: { userId: true } })).map((x) => x.userId)).size;
   return { monate: n + recent.length, personen };
 }
@@ -160,6 +167,9 @@ export async function syncCreditBudgets(workspaceId: string, client: MocoTimeCli
   return rows.length;
 }
 
+/** e161: Stand des Nachladens und Frist, nach der frühere Monate erneut vollständig aus Moco kommen. */
+const REVENUE_VERSION = 3;
+const REVENUE_RELOAD_DAYS = 7;
 export const CREDIT_TARGET = 180;
 export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean };
 export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null };

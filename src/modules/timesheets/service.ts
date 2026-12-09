@@ -69,11 +69,13 @@ export type TsSettings = {
   revenueSync?: { at: string; ok: boolean; note: string | null };
   /** e123: Stand der nachgeladenen Monate (2 = mit [Credit]-Stunden) */
   revenueVersion?: number;
+  /** e161: Tag, an dem zuletzt alle früheren Monate des Jahres vollständig aus Moco geladen wurden (wöchentlich neu) */
+  revenueFullAt?: string;
 };
 export async function loadTsSettings(workspaceId: string): Promise<TsSettings> {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
   const t = ((ws?.settings ?? {}) as { timesheets?: Partial<TsSettings> }).timesheets ?? {};
-  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}), ...(t.revenueSync ? { revenueSync: t.revenueSync } : {}), ...(t.revenueVersion ? { revenueVersion: t.revenueVersion } : {}) };
+  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}), ...(t.revenueSync ? { revenueSync: t.revenueSync } : {}), ...(t.revenueVersion ? { revenueVersion: t.revenueVersion } : {}), ...(t.revenueFullAt ? { revenueFullAt: t.revenueFullAt } : {}) };
 }
 export async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId) });
