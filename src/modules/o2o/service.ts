@@ -10,7 +10,7 @@ import { canViewAccount } from "@/modules/identity/authz";
 import { todayIso } from "@/modules/work/calendar";
 import type { OrderPosition } from "./parse";
 import { bestEngagementFor, type BestandDoc } from "./bestand";
-import { BEAUFTRAGT, RUNNING } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 import { canonicalMime, extensionOf, extractDocumentText } from "@/modules/documents/extract";
 import { relativePathFor, storeFile } from "@/modules/documents/storage";
 import type { ParsedDoc } from "./parse";
@@ -362,7 +362,7 @@ export async function uploadForCase(actor: Actor, file: UploadedFile, opts: { fo
     const accIds = allAcc.filter((a) => roots.has(groupRoot(par, a.id))).map((a) => a.id);
     // e101: laufende Einsätze der Person bei allen Kunden – eine Bestellung kommt oft von der Konzernmutter oder über
     // einen Vermittler, während der Einsatz beim Tochterunternehmen läuft
-    const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...BEAUFTRAGT]), fl ? eq(schema.engagements.freelancerId, fl.id) : eq(schema.engagements.internalUserId, us!.id)) });
+    const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...RUNNING]), fl ? eq(schema.engagements.freelancerId, fl.id) : eq(schema.engagements.internalUserId, us!.id)) });
     const start = parsed.start?.value ?? null;
     const fit = followUpOf(running, start, accIds);
     if (fit && !sug.matchCaseId) {
@@ -1394,7 +1394,7 @@ export async function caseChoices(actor: Actor) {
     db.query.accounts.findMany({ where: and(eq(schema.accounts.workspaceId, actor.workspaceId), inArray(schema.accounts.status, ["ACTIVE", "DORMANT"])), columns: { id: true, name: true, accountKind: true }, orderBy: (a, { asc }) => [asc(a.name)] }),
     knownPersons(actor.workspaceId),
     db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, actor.workspaceId), eq(schema.orderCases.status, "ANGEBOT_VERSENDET")), orderBy: desc(schema.orderCases.updatedAt) }),
-    db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, title: true, accountId: true, plannedEnd: true } }),
+    db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...RUNNING])), columns: { id: true, title: true, accountId: true, plannedEnd: true } }),
   ]);
   const an = new Map(accounts.map((a) => [a.id, a.name]));
   const bdRoles = await db.query.roleAssignments.findMany({ where: and(eq(schema.roleAssignments.workspaceId, actor.workspaceId), inArray(schema.roleAssignments.role, ["BD", "PRINCIPAL"])), columns: { userId: true } });
@@ -1429,7 +1429,7 @@ export async function reconcile(actor: Actor) {
   const visible: CaseRow[] = [];
   for (const c of cases) if (all || (await canSeeCase(actor, c))) visible.push(c);
   const withCase = new Set(cases.map((c) => c.engagementId).filter((x): x is string => !!x));
-  const engs = all ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, title: true, accountId: true, mocoProjectId: true } }) : [];
+  const engs = all ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.status, [...RUNNING])), columns: { id: true, title: true, accountId: true, mocoProjectId: true } }) : [];
   const accs = engs.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(engs.map((e) => e.accountId))]), columns: { id: true, name: true } }) : [];
   const an = new Map(accs.map((a) => [a.id, a.name]));
   const dl = await (await import("@/modules/settings/deadlines")).loadDeadlines();

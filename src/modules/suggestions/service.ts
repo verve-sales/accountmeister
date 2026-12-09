@@ -17,7 +17,7 @@ import { requireReview } from "@/modules/reviews/service";
 import { captureObservation } from "@/modules/signals/service";
 import { createAction } from "@/modules/actions/service";
 import { addDecision } from "@/modules/reviews/service";
-import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * Vorschläge (Briefing 14): Verarbeitungskette
@@ -32,7 +32,7 @@ const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/[
 
 /** Laufende Einsätze eines Kunden als Kontext für die KI (Kürzel E1, E2 …) – nur Person, Rolle, Ende, Verlängerungsstand. */
 export async function engagementContext(accountId: string) {
-  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, accountId), inArray(schema.engagements.status, [...BEAUFTRAGT])), orderBy: [schema.engagements.plannedEnd] });
+  const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, accountId), inArray(schema.engagements.status, [...RUNNING])), orderBy: [schema.engagements.plannedEnd] });
   if (!engs.length) return [];
   const [fls, us, renewals] = await Promise.all([
     db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...engs.map((e) => e.freelancerId).filter((x): x is string => !!x), "-"]), columns: { id: true, displayName: true } }),

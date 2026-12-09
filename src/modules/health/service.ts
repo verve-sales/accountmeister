@@ -12,7 +12,7 @@ import { assertDecisionRight, canReassignResponsibility, canViewAccount, hasRole
 import { getAccount } from "@/modules/accounts/service";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { healthStufe } from "@/modules/kennzahlen/health";
-import { BEAUFTRAGT, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * Kunden-Health-Check (Etappe 23): „Wie sicher sitzen wir im Sattel?“
@@ -220,7 +220,7 @@ async function loadEngagements(accountIds: string[]): Promise<Map<string, Engage
   }
   // e62: Laufende Einsätze ohne bestätigten Auftrag zählen genauso (Datenwiderspruch „Im Einsatz (2)“ ↔ „0 Einsätze“ behoben)
   const counted = new Set(engs.map((e) => e.orderId).filter((x): x is string => !!x));
-  const running = await db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, accountIds), inArray(schema.engagements.status, [...BEAUFTRAGT])) });
+  const running = await db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, accountIds), inArray(schema.engagements.status, [...RUNNING])) });
   const extra = running.filter((e) => !(e.orderId && counted.has(e.orderId)) && !(e.status === "ENDET" && !!e.plannedEnd && e.plannedEnd < t));
   if (extra.length) {
     const [setups, users, fls] = await Promise.all([
@@ -552,7 +552,7 @@ export async function ensureOrdersEnded(workspaceId: string): Promise<number> {
   for (const o of running) {
     const mine = engs.filter((e) => e.orderId === o.id);
     const akteEnded = mine.length > 0 && mine.every((e) => ["ENDET", "ABGESCHLOSSEN", "ABGEBROCHEN"].includes(e.status));
-    const akteRunning = mine.some((e) => [...VOR_AUSLAUF].includes(e.status));
+    const akteRunning = mine.some((e) => [...RUNNING].includes(e.status));
     const endPassed = !!o.plannedEnd && o.plannedEnd < cutoff && !akteRunning;
     if (!akteEnded && !endPassed) continue;
     await db.update(schema.orders).set({ engagementStatus: "BEENDET", updatedAt: new Date() }).where(eq(schema.orders.id, o.id));

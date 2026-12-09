@@ -8,7 +8,7 @@ import { renewalStatusLabel } from "@/modules/engagements/care";
 import { buildRound } from "@/modules/rounds/service";
 import { computeHealthFor } from "@/modules/health/service";
 import { todayIso } from "@/modules/work/calendar";
-import { BEAUFTRAGT, regel } from "@/modules/kennzahlen/regeln";
+import { RUNNING, regel } from "@/modules/kennzahlen/regeln";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { chance } from "@/modules/kennzahlen/chancen";
 
@@ -122,7 +122,7 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
     oppIds.length ? db.query.staffingPositions.findMany({ where: and(inArray(schema.staffingPositions.opportunityId, oppIds), notInArray(schema.staffingPositions.status, ["ABGEBROCHEN"])) }) : Promise.resolve([]),
     oppIds.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.opportunityId, oppIds), inArray(schema.actions.status, [...OPEN_ACTION])), columns: { opportunityId: true, title: true, dueDate: true } }) : Promise.resolve([]),
   ]);
-  const runningOpp = new Set((oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
+  const runningOpp = new Set((oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, [...RUNNING])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
   const posIds = positions.map((p) => p.id);
   const cands = posIds.length ? await db.query.candidacies.findMany({ where: and(inArray(schema.candidacies.positionId, posIds), isNotNull(schema.candidacies.vkRate)), columns: { positionId: true, vkRate: true, rateUnit: true, status: true } }) : [];
   const an = new Map(accs.map((a) => [a.id, a.name]));

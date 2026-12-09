@@ -18,7 +18,7 @@ import { intakeItemSchema, intakeOutputSchema, type AssistantItem, type IntakeIt
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { parseRelativeDue, todayIso } from "@/modules/work/calendar";
 import { parseDueHint } from "@/modules/agenda/service";
-import { BEAUFTRAGT, IM_EINSATZ } from "@/modules/kennzahlen/regeln";
+import { IM_EINSATZ, RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * Eingangs-Auswertung (Etappe 36) – der „Gamechanger“: Mail, Notiz oder Protokoll rein, Karten raus.
@@ -70,7 +70,7 @@ export async function routeText(actor: Actor, text: string, participants: Partic
   const ids = accounts.map((a) => a.id);
   const [persons, engs, users] = await Promise.all([
     db.query.persons.findMany({ where: inArray(schema.persons.accountId, ids) }),
-    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...BEAUFTRAGT])) }),
+    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...RUNNING])) }),
     db.query.users.findMany({ where: eq(schema.users.workspaceId, actor.workspaceId), columns: { id: true, displayName: true, email: true } }),
   ]);
   const ownDomains = new Set(users.map((u) => u.email.split("@")[1]?.toLowerCase()).filter((d): d is string => !!d));
@@ -195,7 +195,7 @@ export async function buildLagebild(actor: Actor, route: Route): Promise<{ text:
   const setupIds = setups.map((s) => s.id);
   const [opps, engs, actions, questions, persons] = await Promise.all([
     db.query.opportunities.findMany({ where: eq(schema.opportunities.accountId, acc.id), orderBy: desc(schema.opportunities.updatedAt) }),
-    db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, acc.id), inArray(schema.engagements.status, [...BEAUFTRAGT])) }),
+    db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, acc.id), inArray(schema.engagements.status, [...RUNNING])) }),
     setupIds.length ? db.query.actions.findMany({ where: and(inArray(schema.actions.setupId, setupIds), inArray(schema.actions.status, ["VORGESCHLAGEN", "ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"])), orderBy: desc(schema.actions.createdAt), limit: 30 }) : Promise.resolve([]),
     setupIds.length ? db.query.openQuestions.findMany({ where: and(inArray(schema.openQuestions.setupId, setupIds), inArray(schema.openQuestions.status, ["OFFEN", "IN_KLAERUNG"])), orderBy: desc(schema.openQuestions.createdAt), limit: 20 }) : Promise.resolve([]),
     db.query.persons.findMany({ where: eq(schema.persons.accountId, acc.id) }),

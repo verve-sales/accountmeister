@@ -2,7 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { NEXT_CHANCE_STEP } from "@/lib/chanceStages";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
-import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * e84: Eine Quelle für „in Stufe seit“ und „nächster Schritt“ einer Chance – Board, Chancenliste, GF-Start und
@@ -29,7 +29,7 @@ export async function chanceFacts(opps: { id: string; status: string; createdAt:
   if (!ids.length) return out;
   const [events, running, actions] = await Promise.all([
     db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.objectType, "OPPORTUNITY"), inArray(schema.auditEvents.objectId, ids), eq(schema.auditEvents.action, "opportunity.status_changed")), orderBy: desc(schema.auditEvents.at), columns: { objectId: true, at: true } }),
-    db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, ids), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { opportunityId: true } }),
+    db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, ids), inArray(schema.engagements.status, [...RUNNING])), columns: { opportunityId: true } }),
     db.query.actions.findMany({ where: and(inArray(schema.actions.opportunityId, ids), inArray(schema.actions.status, ["VORGESCHLAGEN", "ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"])), columns: { opportunityId: true, title: true, dueDate: true } }),
   ]);
   const lastChange = new Map<string, Date>();

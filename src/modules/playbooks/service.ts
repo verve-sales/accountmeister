@@ -8,7 +8,7 @@ import { hasRole, isSalesOps, type Actor } from "@/modules/identity/actor";
 import { assertCanCarryResponsibility, canCreateSetup, canEditSetup, canReassignResponsibility, canViewSetup, loadSetupContext } from "@/modules/identity/authz";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { ALTKUNDEN_CODE, DEFAULT_PLAYBOOKS } from "./defaults";
-import { VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * Vorgehensmuster (Etappe 20): ein Standard-Vorgehen als Gerüst.
@@ -344,7 +344,7 @@ async function activateStep(tx: Tx, actor: Actor, run: RunRow, step: RunStepRow,
   // e44: Person(en) im Einsatz voranstellen, damit die Aufgabe in der Arbeitsliste sagt, um wen es geht
   let who = "";
   if (run.opportunityId) {
-    const engs = await tx.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, run.opportunityId), inArray(schema.engagements.status, [...VOR_AUSLAUF])), columns: { freelancerId: true, internalUserId: true }, limit: 3 });
+    const engs = await tx.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, run.opportunityId), inArray(schema.engagements.status, [...RUNNING])), columns: { freelancerId: true, internalUserId: true }, limit: 3 });
     const names: string[] = [];
     for (const e of engs) {
       const n = e.freelancerId ? (await tx.query.freelancers.findFirst({ where: eq(schema.freelancers.id, e.freelancerId), columns: { displayName: true } }))?.displayName : e.internalUserId ? (await tx.query.users.findFirst({ where: eq(schema.users.id, e.internalUserId), columns: { displayName: true } }))?.displayName : null;
@@ -574,7 +574,7 @@ export async function listRuns(actor: Actor, where: { accountId?: string; setupI
   const oppRows = oppIds.length ? await db.query.opportunities.findMany({ where: inArray(schema.opportunities.id, oppIds), columns: { id: true, title: true } }) : [];
   const oppTitles = new Map(oppRows.map((o) => [o.id, o.title]));
   // Wer ist bei der Chance im Einsatz? Der Name der Person macht ein Vorgehen in der Liste erkennbar (e43).
-  const engs = oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, [...VOR_AUSLAUF])), columns: { opportunityId: true, freelancerId: true, internalUserId: true, plannedEnd: true } }) : [];
+  const engs = oppIds.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, oppIds), inArray(schema.engagements.status, [...RUNNING])), columns: { opportunityId: true, freelancerId: true, internalUserId: true, plannedEnd: true } }) : [];
   const flIds = engs.map((e) => e.freelancerId).filter((x): x is string => !!x);
   const fls = flIds.length ? await db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, flIds), columns: { id: true, displayName: true } }) : [];
   const flNames = new Map(fls.map((f) => [f.id, f.displayName]));

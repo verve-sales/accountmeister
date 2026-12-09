@@ -7,7 +7,7 @@ import { levelsFor, type PersonLevel } from "@/modules/ratecard/service";
 import { creditsFor, revenueFor, type PersonCredits, type PersonRevenue } from "./revenue";
 import { monthBounds, previousMonth } from "@/modules/timesheets/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
-import { BEAUFTRAGT, GELEISTET } from "@/modules/kennzahlen/regeln";
+import { GELEISTET, RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * e94: Bereich für Teamleitungen (Linienführung). Teamleitungen tragen die disziplinarische Verantwortung für ihre
@@ -78,7 +78,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     levelsFor(actor, ids),
   ]);
   const [revenue, credits] = await Promise.all([revenueFor(actor, ids, today), creditsFor(actor, ids, today)]);
-  const runningIds = engs.filter((e) => BEAUFTRAGT.includes(e.status)).map((e) => e.id);
+  const runningIds = engs.filter((e) => RUNNING.includes(e.status)).map((e) => e.id);
   const periods = runningIds.length ? await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, runningIds) }) : [];
   // e122: Satz, der heute gilt (bzw. zum Start, wenn der Einsatz erst beginnt) – dazu die nächste abweichende Kondition
   const vkDay = (engId: string, start: string | null): number | null => {
@@ -97,7 +97,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
   const tss = prevEngs.length ? await db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, prevEngs.map((e) => e.id)), eq(schema.timesheets.month, month)), columns: { engagementId: true, status: true } }) : [];
   const rows: MemberFacts[] = users.map((u) => {
     const mine = engs.filter((e) => e.internalUserId === u.id);
-    const running = mine.filter((e) => BEAUFTRAGT.includes(e.status)).sort((a, b) => (a.plannedEnd ?? "9999").localeCompare(b.plannedEnd ?? "9999"));
+    const running = mine.filter((e) => RUNNING.includes(e.status)).sort((a, b) => (a.plannedEnd ?? "9999").localeCompare(b.plannedEnd ?? "9999"));
     const ended = mine.filter((e) => e.status === "ABGESCHLOSSEN").map((e) => e.actualEnd ?? e.plannedEnd).filter((x): x is string => !!x).sort();
     const pe = prevEngs.filter((e) => e.internalUserId === u.id);
     const ts = tss.filter((t) => pe.some((e) => e.id === t.engagementId));

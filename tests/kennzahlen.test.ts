@@ -113,6 +113,15 @@ describe("e153: eine Quelle je Kennzahl", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("K07: dieselbe Frage, dieselbe Liste – Kunde, Chance, Person und Zuordnung fragen nach „laufend und geplant“", () => {
+    // e159: diese Stellen beantworten „hat der Kunde / die Chance / die Person einen Einsatz?“ – alle mit RUNNING
+    const same = ["o2o/service", "portfolio/service", "health/service", "rounds/service", "suggestions/service", "eingang/service", "peek/service", "principals/service", "overview/gf", "opportunities/drilldown", "opportunities/facts", "playbooks/service", "teamlead/service", "freelancers/overview"];
+    const offenders = same.filter((m) => /(\[\.\.\.|, )(BEAUFTRAGT|VOR_AUSLAUF)(\]|\)|\.includes)|\b(BEAUFTRAGT|VOR_AUSLAUF)\.includes/.test(readFileSync(`src/modules/${m}.ts`, "utf8")));
+    expect(offenders).toEqual([]);
+    // „Nicht im Gleichlauf“ meldet auch auslaufende Einsätze ohne Moco-Projekt
+    expect(readFileSync("src/modules/gleichlauf/service.ts", "utf8")).toMatch(/\[\.\.\.BEAUFTRAGT\]\), isNull\(schema\.engagements\.mocoProjectId\)/);
+  });
+
   it("K04: Pipeline – Start der Geschäftsführung und Board zählen dieselben Chancen", async () => {
     const { chance, STUFEN_GEWICHT, OFFENE_STUFEN } = await import("@/modules/kennzahlen/chancen");
     const { boardData: boardCards } = await import("@/modules/opportunities/board");

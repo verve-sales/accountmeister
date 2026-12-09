@@ -9,7 +9,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import { todayIso } from "@/modules/work/calendar";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { chance, IN_ARBEIT_STUFEN } from "@/modules/kennzahlen/chancen";
-import { BEAUFTRAGT, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
+import { RUNNING } from "@/modules/kennzahlen/regeln";
 
 /**
  * „Meine BDs“ (Etappe 33, Use Case 5): Principal und CEO gehen durch die Kunden ihrer BDs – eine Zeile je Kunde mit Team,
@@ -82,7 +82,7 @@ export async function buildPortfolio(actor: Actor, opts: { own?: boolean } = {})
   const ids = cards.map((c) => c.accountId);
   const [accounts, engs, opps, decisions, health, team] = await Promise.all([
     db.query.accounts.findMany({ where: inArray(schema.accounts.id, ids), columns: { id: true, responsibleBdUserId: true } }),
-    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...VOR_AUSLAUF])), columns: { id: true, accountId: true, plannedEnd: true, freelancerId: true, internalUserId: true } }),
+    db.query.engagements.findMany({ where: and(inArray(schema.engagements.accountId, ids), inArray(schema.engagements.status, [...RUNNING])), columns: { id: true, accountId: true, plannedEnd: true, freelancerId: true, internalUserId: true } }),
     db.query.opportunities.findMany({ where: and(inArray(schema.opportunities.accountId, ids), inArray(schema.opportunities.status, [...IN_WORK, "ANTIZIPIERT"])), columns: { accountId: true, status: true } }),
     db.query.renewalDecisions.findMany({ where: and(eq(schema.renewalDecisions.workspaceId, actor.workspaceId), inArray(schema.renewalDecisions.status, ["ZU_KLAEREN", "MOEGLICH", "IN_ABSTIMMUNG", "ANGEBOTEN"])), columns: { engagementId: true } }),
     computeHealthFor(cards.map((c) => ({ id: c.accountId, name: c.accountName }))).catch(() => []),
@@ -146,7 +146,7 @@ export async function portfolioAccount(actor: Actor, accountId: string) {
   const d = await buildDashboard(actor, portfolioView(actor));
   const card = d?.accounts.find((c) => c.accountId === accountId) ?? null;
   const [engs, opps, lastHints] = await Promise.all([
-    db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, accountId), inArray(schema.engagements.status, [...VOR_AUSLAUF])) }),
+    db.query.engagements.findMany({ where: and(eq(schema.engagements.accountId, accountId), inArray(schema.engagements.status, [...RUNNING])) }),
     db.query.opportunities.findMany({ where: and(eq(schema.opportunities.accountId, accountId), inArray(schema.opportunities.status, [...IN_WORK, "ANTIZIPIERT"])), columns: { id: true, title: true, status: true, updatedAt: true, ownerUserId: true } }),
     db.query.workItems.findMany({ where: and(eq(schema.workItems.workspaceId, actor.workspaceId), eq(schema.workItems.subjectType, "KUNDE"), eq(schema.workItems.subjectId, accountId)), columns: { id: true, title: true, status: true, dueDate: true, assigneeUserId: true, requesterUserId: true, createdAt: true } }),
   ]);
@@ -224,7 +224,7 @@ export async function bdComparison(actor: Actor): Promise<BdComparison[]> {
   ]);
   const accOfSetup = new Map(setups.map((s) => [s.id, s.accountId]));
   const q = quarterOf(today);
-  const runningOppIds = new Set((opps.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, opps.map((o) => o.id)), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
+  const runningOppIds = new Set((opps.length ? await db.query.engagements.findMany({ where: and(inArray(schema.engagements.opportunityId, opps.map((o) => o.id)), inArray(schema.engagements.status, [...RUNNING])), columns: { opportunityId: true } }) : []).map((e) => e.opportunityId));
   const out: BdComparison[] = [];
   for (const g of byBd) {
     const ids = new Set(g.rows.map((r) => r.accountId));

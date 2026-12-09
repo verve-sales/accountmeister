@@ -9,7 +9,7 @@ import { hasRole, isSalesOpsOnly, type Actor } from "@/modules/identity/actor";
 import { assertCanCarryResponsibility, assertDecisionRight, canEditSetup, canReassignResponsibility, canViewSetup, canViewSource, loadSetupContext, type SetupContext } from "@/modules/identity/authz";
 import { listVisibleAccounts } from "@/modules/accounts/service";
 import { listRoles, matchRole } from "@/modules/roles/catalog";
-import { BEAUFTRAGT, IM_EINSATZ, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
+import { IM_EINSATZ, RUNNING, VOR_AUSLAUF } from "@/modules/kennzahlen/regeln";
 
 /**
  * Chancen, Buying Center, Angebote, Aufträge, Startvoraussetzungen (Briefing 8.3, 9.1–9.4, 15.2, Etappe 5).
@@ -823,7 +823,7 @@ export async function catchUpCommission(actor: Actor, opportunityId: string) {
   assertDecisionRight(actor, "Eine Beauftragung zu bestätigen");
   const { opp } = await requireEditableOpportunity(actor, opportunityId);
   if (["BEAUFTRAGT", "BEENDET", "ZURUECKGESTELLT"].includes(opp.status)) throw new TransitionError("Diese Chance ist nicht mehr offen.");
-  const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, opp.id), inArray(schema.engagements.status, [...BEAUFTRAGT])), columns: { id: true, title: true, orderReference: true, plannedStart: true, plannedEnd: true } });
+  const running = await db.query.engagements.findMany({ where: and(eq(schema.engagements.opportunityId, opp.id), inArray(schema.engagements.status, [...RUNNING])), columns: { id: true, title: true, orderReference: true, plannedStart: true, plannedEnd: true } });
   if (!running.length) throw new ValidationError("Zu dieser Chance läuft kein Einsatz – die Beauftragung bitte über Angebot & Bestellung erfassen.");
   const ref = running.find((e) => e.orderReference)?.orderReference ?? "";
   let order = (await db.query.orders.findMany({ where: and(eq(schema.orders.opportunityId, opp.id), inArray(schema.orders.status, ["IN_VORBEREITUNG", "NACHWEISE_UNVOLLSTAENDIG"])) }))[0];
