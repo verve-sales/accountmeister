@@ -206,6 +206,57 @@ export async function confirmPractice(actor: Actor, userId: string, entryId: str
   });
 }
 
+/**
+ * e165: Ein ganzes Profil zur Bestätigung vorlegen. Die Teamleitung sieht jeden Eintrag des Profils mit der Stufe, die es
+ * verlangt, und was schon bestätigt ist – sie wählt aus, was sie bezeugt. Nichts wird ungesehen gesetzt.
+ */
+export type ProfileConfirmView = { profile: { id: string; code: string; name: string }; assignedCurrent: boolean; rows: { entryId: string; code: string; name: string; scale: string; required: string; confirmed: string | null }[] };
+export async function profileForConfirmation(actor: Actor, userId: string, profileId: string): Promise<ProfileConfirmView | null> {
+  await requirePerson(actor, "person.confirm", userId);
+  const p = await db.query.skillProfiles.findFirst({ where: and(eq(schema.skillProfiles.id, profileId), eq(schema.skillProfiles.workspaceId, actor.workspaceId)) });
+  if (!p || p.status !== "VALID") return null;
+  const reqs = await db.query.skillProfileRequirements.findMany({ where: eq(schema.skillProfileRequirements.profileId, p.id) });
+  const [entries, confs, assigned] = await Promise.all([
+    reqs.length ? db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, actor.workspaceId), inArray(schema.skillEntries.id, reqs.map((r) => r.entryId))) }) : Promise.resolve([]),
+    db.query.personSkillConfirmations.findMany({ where: and(eq(schema.personSkillConfirmations.userId, userId), eq(schema.personSkillConfirmations.workspaceId, actor.workspaceId), isNull(schema.personSkillConfirmations.revokedAt)) }),
+    db.query.personSkillProfiles.findMany({ where: and(eq(schema.personSkillProfiles.userId, userId), eq(schema.personSkillProfiles.workspaceId, actor.workspaceId), eq(schema.personSkillProfiles.profileId, p.id)) }),
+  ]);
+  const rows = reqs.flatMap((r) => {
+    const e = entries.find((x) => x.id === r.entryId);
+    return e && e.status === "VALID" ? [{ entryId: e.id, code: e.code, name: e.name, scale: e.scale, required: r.level, confirmed: confs.find((c) => c.entryId === e.id)?.level ?? null }] : [];
+  }).sort((a, b) => a.code.localeCompare(b.code));
+  return { profile: { id: p.id, code: p.code, name: p.name }, assignedCurrent: assigned.some((a) => a.kind === "CURRENT"), rows };
+}
+
+/** e165: die ausgewählten Einträge eines Profils in einem Zug bestätigen; auf Wunsch wird es zugleich aktuelles Profil. */
+export async function confirmProfile(actor: Actor, userId: string, profileId: string, items: { entryId: string; level: string }[], note: string, assign: boolean): Promise<{ confirmed: number; assigned: boolean }> {
+  await requirePerson(actor, "person.confirm", userId);
+  const view = await profileForConfirmation(actor, userId, profileId);
+  if (!view) throw new NotFoundError("Profil");
+  const text = note.trim().replace(/\s+/g, " ");
+  if (text.length > 300) throw new ValidationError("Der Anlass darf höchstens 300 Zeichen lang sein.");
+  const chosen = items.flatMap((i) => { const r = view.rows.find((x) => x.entryId === i.entryId); return r ? [{ ...r, level: i.level }] : []; });
+  if (!chosen.length && !assign) throw new ValidationError("Bitte mindestens einen Eintrag auswählen.");
+  for (const c of chosen) if (!validLevel(c.scale, c.level)) throw new ValidationError(`Bitte für „${c.name}“ eine Stufe wählen, die zur Skala passt.`);
+  let assigned = false;
+  if (assign && !view.assignedCurrent) await requirePerson(actor, "person.assignProfile", userId);
+  await db.transaction(async (tx) => {
+    for (const c of chosen) {
+      await tx.update(schema.personSkillConfirmations).set({ revokedAt: new Date(), revokedBy: actor.userId }).where(and(eq(schema.personSkillConfirmations.userId, userId), eq(schema.personSkillConfirmations.entryId, c.entryId), eq(schema.personSkillConfirmations.workspaceId, actor.workspaceId), isNull(schema.personSkillConfirmations.revokedAt)));
+      await tx.insert(schema.personSkillConfirmations).values({ workspaceId: actor.workspaceId, userId, entryId: c.entryId, level: c.level, note: text, confirmedBy: actor.userId });
+    }
+    if (chosen.length) await markDirty(tx, actor.workspaceId, userId, "CONFIRMATIONS");
+    if (assign && !view.assignedCurrent) {
+      const done = await tx.insert(schema.personSkillProfiles).values({ workspaceId: actor.workspaceId, userId, profileId, kind: "CURRENT", assignedBy: actor.userId }).onConflictDoNothing().returning({ id: schema.personSkillProfiles.id });
+      assigned = done.length > 0;
+      if (assigned) await markDirty(tx, actor.workspaceId, userId, "TARGETS");
+    }
+    // Stufen stehen bewusst nicht im Audit – dort nur, dass und wofür bestätigt wurde
+    await recordAudit(tx, actor, "skills.profile_confirmed", "USER", userId, { profil: view.profile.code, eintraege: chosen.length, zugeordnet: assigned });
+  });
+  return { confirmed: chosen.length, assigned };
+}
+
 export async function revokeConfirmation(actor: Actor, confirmationId: string): Promise<string> {
   const c = await db.query.personSkillConfirmations.findFirst({ where: and(eq(schema.personSkillConfirmations.id, confirmationId), eq(schema.personSkillConfirmations.workspaceId, actor.workspaceId), isNull(schema.personSkillConfirmations.revokedAt)) });
   if (!c) throw new NotFoundError("Bestätigung");

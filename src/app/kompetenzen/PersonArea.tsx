@@ -4,8 +4,8 @@ import { PendingButton } from "@/components/PendingButton";
 import type { Actor } from "@/modules/identity/actor";
 import { academyEnabled, refreshPersonQuietly } from "@/modules/skills/academy";
 import { AREAS, AREA_LABEL, levelText, levelsOf, rank, type Area } from "@/modules/skills/levels";
-import { confirmableEntries, personView, type SkillRow } from "@/modules/skills/persons";
-import { skillsAssignProfileAction, skillsConfirmAction, skillsGoalsAction, skillsRevokeAction, skillsUnassignProfileAction } from "../actions";
+import { confirmableEntries, personView, profileForConfirmation, type SkillRow } from "@/modules/skills/persons";
+import { skillsAssignProfileAction, skillsConfirmAction, skillsConfirmProfileAction, skillsGoalsAction, skillsRevokeAction, skillsUnassignProfileAction } from "../actions";
 import { Level } from "./Level";
 
 const day = (d: Date | null) => (d ? d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" }) : "");
@@ -38,12 +38,16 @@ const FILTERS = { offen: ["open"], selbst: ["self"], teilweise: ["partial"], bel
 export type SkillFilter = keyof typeof FILTERS;
 export const asSkillFilter = (v: string | undefined): SkillFilter | null => (v && v in FILTERS ? (v as SkillFilter) : null);
 
-export async function PersonArea({ actor, userId, filter = null, base }: { actor: Actor; userId: string; filter?: SkillFilter | null; base: string }) {
+export async function PersonArea({ actor, userId, filter = null, base, confirmProfileId = null }: { actor: Actor; userId: string; filter?: SkillFilter | null; base: string; /** e165: Profil, das gerade zur Bestätigung vorgelegt wird */ confirmProfileId?: string | null }) {
   await refreshPersonQuietly(actor, userId);
   const v = await personView(actor, userId);
   const self = v.relation === "SELF";
   const entries = v.caps["person.confirm"] ? await confirmableEntries(actor, userId) : [];
   const leads = [...new Set(v.teams.flatMap((t) => t.lead))].filter((n) => n !== v.name);
+  // e165: ganzes Profil zur Bestätigung – und die Liste dessen, was schon bestätigt ist
+  const toConfirm = confirmProfileId && v.caps["person.confirm"] && /^[A-Za-z0-9_-]{1,64}$/.test(confirmProfileId) ? await profileForConfirmation(actor, userId, confirmProfileId).catch(() => null) : null;
+  const confirmedRows = v.rows.filter((r) => r.practice);
+  const confirmChoices = v.assignable.length ? v.assignable : v.profiles.filter((p) => p.status === "VALID").map((p) => ({ id: p.profileId, code: p.code, name: p.name }));
   const states = new Map(v.rows.map((r) => [r.entryId, stateOf(r)]));
   const withTarget = v.rows.filter((r) => r.target);
   const n = (...s: State[]) => withTarget.filter((r) => s.includes(states.get(r.entryId)!)).length;
@@ -93,6 +97,7 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
 
         <section>
           <div className="eyebrow">Skillprofile</div>
+          <p className="muted text-xs" style={{ marginBottom: ".3rem" }}>Ein Profil ist die Anforderung (heutige Rolle oder Ziel), keine Bestätigung.</p>
           {v.profiles.length === 0 ? <p className="muted text-sm">Noch kein Profil zugeordnet.{v.caps["person.assignProfile"] ? "" : " Das macht die Teamleitung oder die Geschäftsführung."}</p> : (
             <div className="profile-path">{current.map(profileLine)}{target.map(profileLine)}</div>
           )}
@@ -102,11 +107,20 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
               <form action={skillsAssignProfileAction}>
                 <input type="hidden" name="userId" value={v.userId} />
                 <select name="profileId" className="input" aria-label="Profil" required>{v.assignable.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}</select>
-                <select name="kind" className="input" aria-label="Art der Zuordnung"><option value="CURRENT">als aktuelles Profil</option><option value="TARGET">als Zielprofil</option></select>
+                <select name="kind" className="input" aria-label="Art der Zuordnung"><option value="CURRENT">als aktuelles Profil (Rolle heute)</option><option value="TARGET">als Zielprofil (Entwicklung)</option></select>
                 <div><PendingButton className="btn btn-small" busy="Ordne zu …">Zuordnen</PendingButton></div>
               </form>
             </details>
           ))}
+          {v.caps["person.confirm"] && confirmChoices.length > 0 && (
+            <details data-inline className="row-action" style={{ marginTop: ".4rem" }} open={!!toConfirm}>
+              <summary>✓ Ganzes Profil bestätigen</summary>
+              <form method="get" action={`${base}#profil-bestaetigen`}>
+                <select name="bestaetigen" className="input" aria-label="Profil zur Bestätigung" defaultValue={toConfirm?.profile.id ?? current[0]?.profileId ?? confirmChoices[0]!.id} required>{confirmChoices.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}</select>
+                <div><button className="btn btn-small" type="submit">Skills zur Bestätigung anzeigen</button></div>
+              </form>
+            </details>
+          )}
         </section>
 
         <section>
@@ -135,6 +149,54 @@ export async function PersonArea({ actor, userId, filter = null, base }: { actor
           )}
         </div>
       </div>
+
+      {toConfirm && (
+        <section className="card" id="profil-bestaetigen" style={{ borderLeft: "4px solid var(--accent)" }}>
+          <h2 className="font-semibold">Profil bestätigen: {toConfirm.profile.name} <span className="muted text-xs">{toConfirm.profile.code}</span></h2>
+          <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Du bezeugst, dass du diese Fähigkeiten bei {v.name} in der Praxis erlebt hast. Vorausgewählt ist die Stufe, die das Profil verlangt. Nimm den Haken heraus, wo du es nicht bezeugen kannst, oder wähle eine andere Stufe. Eine neue Bestätigung ersetzt die bisherige zum selben Eintrag.</p>
+          {toConfirm.rows.length === 0 ? <p className="empty">Dieses Profil hat noch keine gültigen Einträge.</p> : (
+            <form action={skillsConfirmProfileAction} className="space-y-3 mt-2">
+              <input type="hidden" name="userId" value={v.userId} /><input type="hidden" name="profileId" value={toConfirm.profile.id} />
+              <div className="table-wrap"><table className="list text-sm">
+                <thead><tr><th style={{ width: "2.5rem" }}>✓</th><th>Skill</th><th>Verlangt</th><th>Schon bestätigt</th><th>Du bestätigst</th></tr></thead>
+                <tbody>{toConfirm.rows.map((r) => {
+                  const done = r.confirmed != null && rank(r.confirmed) >= rank(r.required);
+                  return (
+                    <tr key={r.entryId}>
+                      <td><input type="checkbox" name={`e_${r.entryId}`} defaultChecked={!done} aria-label={`${r.name} bestätigen`} /></td>
+                      <td><strong>{r.name}</strong> <span className="muted text-xs">{r.code}</span></td>
+                      <td><Level level={r.required} tone="target" /></td>
+                      <td>{r.confirmed ? <Level level={r.confirmed} tone="ok" /> : <span className="muted">–</span>}</td>
+                      <td><select name={`l_${r.entryId}`} className="input" style={{ width: "auto" }} defaultValue={r.required} aria-label={`Stufe für ${r.name}`}>{levelsOf(r.scale).map((l) => <option key={l} value={l}>{levelText(l)}</option>)}</select></td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table></div>
+              <input name="note" className="input" maxLength={300} placeholder="Anlass für alle, z. B. Jahresgespräch oder Projektabschluss (freiwillig, ohne Kundennamen)" aria-label="Anlass (freiwillig)" style={{ maxWidth: "46rem" }} />
+              {!toConfirm.assignedCurrent && v.caps["person.assignProfile"] && <label className="flex items-center gap-2"><input type="checkbox" name="assign" defaultChecked /> zugleich als aktuelles Profil zuordnen</label>}
+              <div className="flex gap-2 items-center"><PendingButton className="btn" busy="Trage ein …">Ausgewählte bestätigen</PendingButton><Link href={base} className="btn btn-secondary">Abbrechen</Link></div>
+            </form>
+          )}
+        </section>
+      )}
+
+      <section className="card" id="bestaetigt">
+        <h2 className="font-semibold">Bestätigte Skills ({confirmedRows.length})</h2>
+        <p className="muted text-xs">Von der Teamleitung in der Praxis bezeugt – unabhängig von Profil und Selbsteinschätzung.</p>
+        {confirmedRows.length === 0 ? <p className="empty">Noch nichts bestätigt.{v.caps["person.confirm"] ? " Über „Ganzes Profil bestätigen“ oder einzeln in der Liste darunter." : ""}</p> : (
+          <div className="table-wrap mt-2"><table className="list text-sm">
+            <thead><tr><th>Skill</th><th>Bestätigte Stufe</th><th>Bestätigt</th><th>Anlass</th></tr></thead>
+            <tbody>{confirmedRows.map((r) => (
+              <tr key={r.entryId}>
+                <td><strong>{r.name}</strong> <span className="muted text-xs">{r.code}</span></td>
+                <td><Level level={r.practice!.level} tone="ok" /></td>
+                <td>{day(r.practice!.at)} · {r.practice!.by}</td>
+                <td className="muted">{r.practice!.note || "–"}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
 
       <section className="card" id="kompetenzen">
         <div className="flex items-start justify-between gap-3 flex-wrap">

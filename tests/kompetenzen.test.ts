@@ -10,7 +10,7 @@ import { applyCatalog, catalogSchema, createEntry, exportCatalog, fillSuggestedA
 import { SPECIFIC_ANCHOR_CODES, suggestedAnchors } from "@/modules/skills/standard-anchors";
 import { STANDARD_CATALOG } from "@/modules/skills/standard-catalog";
 import { normalizeLevel, rank, validLevel } from "@/modules/skills/levels";
-import { assignProfile, confirmPractice, personView, revokeConfirmation, roster, saveGoals, unassignProfile } from "@/modules/skills/persons";
+import { assignProfile, confirmPractice, confirmProfile, personView, profileForConfirmation, revokeConfirmation, roster, saveGoals, unassignProfile } from "@/modules/skills/persons";
 import { AREA_CAPS, PERSON_CAPS, catalogEditable, canArea, canPerson, relationAllows, relationTo, visibleUserIds, type AreaCap, type PersonCap, type Relation } from "@/modules/skills/policy";
 import { getProfile, listProfiles, parseRequirementLines, releaseAllDrafts, saveProfile, seedStandardProfiles, setProfileStatus } from "@/modules/skills/profiles";
 import { STANDARD_PROFILES, juniorLevels } from "@/modules/skills/standard-profiles";
@@ -166,6 +166,26 @@ describe("e129 Kompetenzen – Bereich je Person", () => {
     expect(after.accessLog!.some((l) => l.name === w.la.displayName)).toBe(true);
     // der eigene Zugriff wird nicht protokolliert
     expect((await db.query.skillAccessLog.findMany({ where: eq(schema.skillAccessLog.actorUserId, w.m1.userId) })).length).toBe(0);
+  });
+
+  it("e165: ganzes Profil bestätigen – vorgelegt wird jeder Eintrag, bestätigt nur die Auswahl; die Person selbst darf es nicht", async () => {
+    const w = await world();
+    const pick = await validProfile(w, { [w.e("VK-0027")]: "2", [w.e("VK-0001")]: "3", [w.e("VK-0119")]: "B2" });
+    await expect(profileForConfirmation(w.m2, w.m2.userId, pick!.id)).rejects.toBeInstanceOf(ForbiddenError);
+    const view = (await profileForConfirmation(w.la, w.m2.userId, pick!.id))!;
+    expect(view.rows.length).toBeGreaterThanOrEqual(3);
+    const [a, b, c] = view.rows;
+    await expect(confirmProfile(w.la, w.m2.userId, pick!.id, [{ entryId: a!.entryId, level: "Z9" }], "", false)).rejects.toBeInstanceOf(ValidationError);
+    await expect(confirmProfile(w.la, w.m2.userId, pick!.id, [], "", false)).rejects.toBeInstanceOf(ValidationError);
+    const r = await confirmProfile(w.la, w.m2.userId, pick!.id, [{ entryId: a!.entryId, level: a!.required }, { entryId: b!.entryId, level: b!.required }, { entryId: "nicht-im-profil", level: "3" }], "Jahresgespräch (fiktiv)", true);
+    expect(r.confirmed).toBe(2);
+    const v = await personView(w.m2, w.m2.userId);
+    expect(v.rows.filter((x) => x.practice).map((x) => x.entryId).sort()).toEqual(expect.arrayContaining([a!.entryId, b!.entryId]));
+    expect(v.rows.find((x) => x.entryId === c!.entryId)?.practice ?? null).toBeNull();
+    expect(v.profiles.some((x) => x.profileId === pick!.id && x.kind === "CURRENT")).toBe(true);
+    const again = (await profileForConfirmation(w.la, w.m2.userId, pick!.id))!;
+    expect(again.assignedCurrent).toBe(true);
+    expect(again.rows.find((x) => x.entryId === a!.entryId)!.confirmed).toBe(a!.required);
   });
 
   it("Praxisbestätigung: nur Teamleitung der Person oder Geschäftsführung, nie die Person selbst", async () => {
@@ -650,7 +670,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(25);
+    expect(checked).toBe(27);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

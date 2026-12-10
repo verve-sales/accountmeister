@@ -3102,6 +3102,19 @@ export async function skillsConfirmAction(fd: FormData) {
   }, "Praxisbestätigung eingetragen.");
 }
 
+/** e165: ausgewählte Einträge eines Profils in einem Zug bestätigen. */
+export async function skillsConfirmProfileAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? `${skillsPersonPath(actor0, userId)}#bestaetigt` : "/kompetenzen", async (actor) => {
+    const { confirmProfile } = await import("@/modules/skills/persons");
+    const items = [...fd.keys()].filter((k) => k.startsWith("e_") && fd.get(k) === "on").map((k) => k.slice(2)).filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)).map((id) => ({ entryId: id, level: fdText(fd, `l_${id}`, 2) }));
+    const r = await confirmProfile(actor, userId, fdId(fd, "profileId"), items, fdText(fd, "note", 400), fd.get("assign") === "on");
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, userId); });
+    throw new PendingInfo(`${r.confirmed} ${r.confirmed === 1 ? "Skill" : "Skills"} bestätigt${r.assigned ? " und das Profil als aktuelles Profil zugeordnet" : ""}.`);
+  }, "");
+}
+
 export async function skillsRevokeAction(fd: FormData) {
   const actor0 = await getCurrentActor();
   const userId = fdId(fd, "userId");
