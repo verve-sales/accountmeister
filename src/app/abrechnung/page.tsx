@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { isBackoffice } from "@/modules/conversion/profile";
 import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
@@ -31,6 +32,8 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   if (!(await canUseBoard(actor))) notFound();
+  // e164: Sales Operations lädt hoch, bestätigt und verschiebt; Abrechnen, Klären und Regeln bleiben beim Backoffice
+  const bo = await isBackoffice(actor);
   const month = typeof q.monat === "string" && /^\d{4}-\d{2}$/.test(q.monat) ? q.monat : previousMonth();
   const filter = typeof q.filter === "string" ? q.filter : "alle";
   const b = await board(actor, month);
@@ -64,7 +67,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
       </div>
       <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), abgerechnet wird bis zum 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Spalte „Moco“: Stunden laut Moco-Zeiterfassung (Tagesabgleich) – im Pilot bucht die Anwendung selbst. <Link href="/abrechnung/pilot" className="link">Pilot &amp; Rückmeldungen</Link></p>
       <Feedback params={sp} />
-      {mocoEnabled() && (
+      {bo && mocoEnabled() && (
         <form action={mocoBillingCheckAction} className="flex flex-wrap items-center gap-2 text-xs" data-inline>
           <input type="hidden" name="back" value={back} />
           <span className="muted">Abgerechnet wird täglich aus Moco übernommen (Rechnung zum Projekt bzw. abgerechnete Zeiteinträge){invCheck ? `, zuletzt ${new Date(invCheck.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })}` : ""}.</span>
@@ -117,10 +120,10 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
           </div>
         </section>
       )}
-      {openRow && <Detail r={openRow} back={back} month={month} targets={targets} strays={strays} />}
+      {openRow && <Detail r={openRow} back={back} month={month} targets={targets} strays={strays} bo={bo} />}
 
       <section className="card">
-        {withFile.length > 0 && (
+        {bo && withFile.length > 0 && (
           <div className="flex items-center gap-2 mb-2 text-sm">
             <a href={zipHref()} className="btn btn-secondary btn-small" download>⬇ {withFile.length === 1 ? "Timesheet" : `${withFile.length} Timesheets`} herunterladen (ZIP)</a>
             <span className="muted text-xs">{filter === "alle" ? `alle Originale aus ${monthLabel(month)}` : "Originale in dieser Auswahl"}, Ordner je Kunde</span>
@@ -129,7 +132,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         {rows.length === 0 ? <p className="empty">{b.rows.length ? "Nichts in diesem Filter." : `Im ${monthLabel(month)} lief kein Einsatz.`}</p> : (
           <div className="table-wrap"><table className="list text-sm">
             <thead><tr><th>Person</th><th>Kunde · Einsatz</th><th>Stand</th><th style={{ textAlign: "right" }}>Stunden</th><th style={{ textAlign: "right" }}>Moco</th><th>Weg</th><th></th></tr></thead>
-            <tbody>{rows.map((r) => <Row key={r.engagementId} r={r} back={back} month={month} />)}</tbody>
+            <tbody>{rows.map((r) => <Row key={r.engagementId} r={r} back={back} month={month} bo={bo} />)}</tbody>
           </table></div>
         )}
       </section>
@@ -143,7 +146,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
         <p className="muted text-xs mt-2">Umsatz = bestätigte (sonst gelesene) Stunden × VK des Monats; bei Tagessätzen Stunden ÷ 8. Feiertage NRW im Monat: {b.holidays.length ? b.holidays.map((d) => fmtDate(d)).join(", ") : "keine"}.</p>
       </section>
 
-      <details className="card">
+      {bo && <details className="card">
         <summary className="font-semibold cursor-pointer">Freigabe-Regel je Kunde</summary>
         <p className="muted text-sm mt-1">Was „vom Kunden freigegeben“ heißt: Unterschrift auf dem Blatt (Standard), jede Zeile „Approved“ (z. B. Portal-Exporte ohne Unterschrift) oder keine Freigabe.</p>
         <div className="table-wrap mt-2"><table className="list text-sm"><tbody>
@@ -159,14 +162,14 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
             </td></tr>
           ))}
         </tbody></table></div>
-      </details>
+      </details>}
     </div>
   );
 }
 
 const short = (name: string) => name.replace(/ \(.*\)$/, "");
 
-function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
+function Row({ r, back, bo }: { r: BoardRow; back: string; month: string; bo: boolean }) {
   const ts = r.ts;
   const open = `${back}${back.includes("?") ? "&" : "?"}offen=${r.engagementId}#detail`;
   const moco = ts?.mocoState === "GEBUCHT" || ts?.mocoState === "VORHANDEN" ? Number(ts.mocoHours) : r.mocoMonth;
@@ -192,7 +195,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
       <td className="text-xs" style={{ whiteSpace: "nowrap" }}>{r.route === "HAYS" ? "Hays-Portal" : "Rechnung"}</td>
       <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
         <div className="flex items-center justify-end gap-2">
-        {ts && r.status === "BESTAETIGT" && !r.billed ? <Mark id={ts.id} what="BILLED" done={false} back={back} label={r.route === "HAYS" ? "Im Portal hochgeladen" : "Rechnung geschrieben"} /> : null}
+        {bo && ts && r.status === "BESTAETIGT" && !r.billed ? <Mark id={ts.id} what="BILLED" done={false} back={back} label={r.route === "HAYS" ? "Im Portal hochgeladen" : "Rechnung geschrieben"} /> : null}
         <Link href={open} className="btn btn-secondary btn-small">{r.status === "ERWARTET" ? (r.kind === "FREELANCER" ? "Hochladen" : "Öffnen") : r.status === "BESTAETIGT" ? "Öffnen" : "Prüfen"}</Link>
         </div>
       </td>
@@ -201,7 +204,7 @@ function Row({ r, back }: { r: BoardRow; back: string; month: string }) {
 }
 
 /** e95: Alles zum Bearbeiten eines Einsatzes im Monat an einer Stelle – statt in der Tabellenzeile. */
-function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string; month: string; targets: { id: string; label: string }[]; strays: Awaited<ReturnType<typeof strayTimesheets>> }) {
+function Detail({ r, back, month, targets, strays, bo }: { r: BoardRow; back: string; month: string; bo: boolean; targets: { id: string; label: string }[]; strays: Awaited<ReturnType<typeof strayTimesheets>> }) {
   const ts = r.ts;
   const warns = ts?.checks.filter((c) => c.level === "warn") ?? [];
   const infos = ts?.checks.filter((c) => c.level === "info") ?? [];
@@ -234,14 +237,14 @@ function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string
               <PendingButton className="btn btn-primary btn-small" busy="…">Bestätigen</PendingButton>
             </form>
           )}
-          {ts && r.status === "HOCHGELADEN" && (
+          {bo && ts && r.status === "HOCHGELADEN" && (
             <form action={clarifyTimesheetAction} className="flex flex-wrap items-center gap-2">
               <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} />
               <input name="note" className="input" style={{ flex: 1, minWidth: 180 }} placeholder="Was ist zu klären?" required />
               <button className="btn btn-secondary btn-small" type="submit">In Klärung nehmen</button>
             </form>
           )}
-          {ts && r.status === "BESTAETIGT" && (
+          {bo && ts && r.status === "BESTAETIGT" && (
             <div className="flex flex-wrap items-center gap-2">
               <Mark id={ts.id} what="BILLED" done={!!ts.billedAt} back={here} label={r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"} />
               {r.kind === "FREELANCER" && <Mark id={ts.id} what="PAYOUT" done={!!ts.payoutAt} back={here} label="Zahlung angewiesen" />}
@@ -293,12 +296,12 @@ function Detail({ r, back, month, targets, strays }: { r: BoardRow; back: string
               ))}
             </div></div>
           )}
-          <form action={timesheetSettingAction} className="flex items-center gap-2" data-inline>
+          {bo && <form action={timesheetSettingAction} className="flex items-center gap-2" data-inline>
             <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={here} />
             <label className="muted">Abrechnungsweg</label>
             <select name="route" defaultValue={r.route} className="select" style={{ width: "auto" }} aria-label="Abrechnungsweg">{Object.entries(routeLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             <button className="btn btn-secondary btn-small" type="submit">Speichern</button>
-          </form>
+          </form>}
           <div><div className="muted mb-1">Moco</div><MocoCell r={r} back={here} /></div>
         </div>
       </div>

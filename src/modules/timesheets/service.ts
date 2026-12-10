@@ -110,8 +110,16 @@ async function routesFor(workspaceId: string, engs: { id: string; accountId: str
 }
 
 // ── Rechte ─────────────────────────────────────────────────────────────
+/**
+ * e164: Timesheets für alle hochladen, lesen lassen, bestätigen, verschieben und zurückziehen – Backoffice (Team) und
+ * Sales Operations (Rolle). Abrechnen, Klären, Freigabe-Regeln und Abrechnungsweg bleiben beim Backoffice.
+ */
+export async function canUploadForAll(actor: Actor): Promise<boolean> {
+  return actor.roles.has("SALES_OPS") || (await isBackoffice(actor));
+}
+/** Monatstafel öffnen: wer für alle hochladen darf. Was dort nur das Backoffice darf, prüft die jeweilige Funktion. */
 export async function canUseBoard(actor: Actor): Promise<boolean> {
-  return isBackoffice(actor);
+  return canUploadForAll(actor);
 }
 async function requireBackoffice(actor: Actor) {
   if (!(await isBackoffice(actor))) throw new ForbiddenError("Das macht das Backoffice.");
@@ -131,7 +139,7 @@ async function requireEngagementForUpload(actor: Actor, engagementId: string) {
   const e = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, engagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
   if (!e) throw new NotFoundError("Einsatz");
   const backoffice = await isBackoffice(actor);
-  if (e.internalUserId !== actor.userId && !backoffice) throw new ForbiddenError(e.freelancerId ? "Timesheets von Freelancern lädt das Backoffice hoch." : "Das ist nicht dein Einsatz.");
+  if (e.internalUserId !== actor.userId && !backoffice && !actor.roles.has("SALES_OPS")) throw new ForbiddenError(e.freelancerId ? "Timesheets von Freelancern laden Sales Operations oder das Backoffice hoch." : "Das ist nicht dein Einsatz.");
   return { e, backoffice };
 }
 
@@ -289,7 +297,7 @@ async function requireTimesheet(actor: Actor, id: string) {
   const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
   const backoffice = await isBackoffice(actor);
   const own = e.internalUserId === actor.userId;
-  if (!own && !backoffice) throw new ForbiddenError("Dieses Timesheet bearbeitet der Berater oder das Backoffice.");
+  if (!own && !backoffice && !actor.roles.has("SALES_OPS")) throw new ForbiddenError("Dieses Timesheet bearbeiten der Berater, Sales Operations oder das Backoffice.");
   return { ts, e, backoffice, own };
 }
 
@@ -465,7 +473,7 @@ export async function timesheetZip(actor: Actor, month: string, opts: { filter?:
 
 /** Monatstafel des Backoffice: jeder Einsatz, der im Monat lief, mit Stand, Menge, Abrechnungsweg und Abrechnung. */
 export async function board(actor: Actor, month = previousMonth()) {
-  await requireBackoffice(actor);
+  if (!(await canUploadForAll(actor))) throw new ForbiddenError("Die Monatstafel sehen Sales Operations und das Backoffice.");
   const today = todayIso();
   const withTs = new Set((await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, actor.workspaceId), eq(schema.timesheets.month, month)), columns: { engagementId: true } })).map((t) => t.engagementId));
   const engs = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((e) => activeIn(e, month) || withTs.has(e.id));
@@ -547,7 +555,7 @@ async function teamLeadsOf(workspaceId: string, userIds: string[]): Promise<Map<
  * Einsatzes (er hat den Kontakt). Höchstens einmal am Tag je Einsatz; keine Sätze, keine Stunden in der Meldung.
  */
 export async function remindMissingTimesheets(actor: Actor, month = previousMonth()): Promise<{ erinnert: number; einsaetze: number }> {
-  await requireBackoffice(actor);
+  if (!(await canUploadForAll(actor))) throw new ForbiddenError("Erinnern können Sales Operations und das Backoffice.");
   const b = await board(actor, month);
   const missing = b.rows.filter((r) => r.status === "ERWARTET");
   if (!missing.length) return { erinnert: 0, einsaetze: 0 };

@@ -7,7 +7,8 @@ import { ensureBackofficeTeam } from "@/modules/conversion/profile";
 import { createOpportunity } from "@/modules/opportunities/service";
 import { addCandidacy, changeCandidacyStatus, changePositionStatus, createPosition, selectCandidacy } from "@/modules/staffing/service";
 import { parseTimesheetText, lastFirst } from "@/modules/timesheets/parse";
-import { board, confirmTimesheet, isConsultantOnly, markTimesheet, myTimesheets, setApprovalRule, uploadTimesheet, workdayAfter } from "@/modules/timesheets/service";
+import { board, clarifyTimesheet, confirmTimesheet, isConsultantOnly, markTimesheet, myTimesheets, setApprovalRule, uploadTimesheet, withdrawTimesheet, workdayAfter } from "@/modules/timesheets/service";
+import { assignRole } from "@/modules/governance/service";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten – Formate nachgebildet, keine echten Timesheets.
@@ -95,6 +96,24 @@ describe("e92 Timesheets hochladen, bestätigen, Monatstafel", () => {
     await expect(uploadTimesheet(await actorFor("david"), { engagementId: e.id }, file("x.txt", template("David"))) ).rejects.toBeInstanceOf(ForbiddenError);
     const other = await make();
     await expect(uploadTimesheet(other.backoffice, { engagementId: other.e.id }, file("oktober.txt", template(ctx!.name)))).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("e164: Sales Operations lädt für alle hoch, bestätigt und zieht zurück – Abrechnen und Klären bleiben beim Backoffice", async () => {
+    const other = await make();
+    const s0 = await ensureSeed();
+    const [u] = await db.insert(schema.users).values({ workspaceId: s0.workspaceId, email: `ops-ts-${Date.now().toString(36)}@verve.example`, displayName: "Tessa Ops (Sales Operations, fiktiv)" }).returning();
+    await assignRole(await actorFor("admin"), { userId: u!.id, role: "SALES_OPS" });
+    const ops = (await loadActor(u!.id))!;
+    const r = await uploadTimesheet(ops, { engagementId: other.e.id }, file("ops.txt", template(other.name)));
+    expect(r.ts.uploadedBy).toBe(ops.userId);
+    expect((await board(ops, r.ts.month)).rows.some((x) => x.engagementId === other.e.id)).toBe(true);
+    const c = await confirmTimesheet(ops, { id: r.ts.id, hours: "", customerApproved: "on" });
+    expect(c.status).toBe("BESTAETIGT");
+    await expect(markTimesheet(ops, { id: r.ts.id, what: "BILLED" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(clarifyTimesheet(ops, { id: r.ts.id, note: "x" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setApprovalRule(ops, other.e.accountId, "KEINE")).rejects.toBeInstanceOf(ForbiddenError);
+    await withdrawTimesheet(ops, r.ts.id);
+    expect(await db.query.timesheets.findFirst({ where: eq(schema.timesheets.id, r.ts.id) })).toBeUndefined();
   });
 
   it("Hinweise: falsche Person, Wochenende/Feiertag", async () => {

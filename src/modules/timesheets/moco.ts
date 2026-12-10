@@ -95,7 +95,7 @@ export async function bookTimesheet(actor: Actor, id: string, opts: { accept?: b
   if (!ts) throw new NotFoundError("Timesheet");
   const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
   const backoffice = await isBackoffice(actor);
-  if (e.internalUserId !== actor.userId && !backoffice) throw new ForbiddenError("Das macht der Berater oder das Backoffice.");
+  if (e.internalUserId !== actor.userId && !backoffice && !actor.roles.has("SALES_OPS")) throw new ForbiddenError("Das machen der Berater, Sales Operations oder das Backoffice.");
   if (opts.accept && !backoffice) throw new ForbiddenError("Den Moco-Stand übernimmt das Backoffice.");
   if (ts.status !== "BESTAETIGT") throw new ValidationError("Gebucht wird erst nach dem Bestätigen.");
   if (!deps.client && !mocoWriteOn()) return setState(ts.id, { mocoState: "FEHLER", mocoError: "Das Schreiben nach Moco ist nicht eingeschaltet." });
@@ -357,7 +357,7 @@ export async function unbookTimesheet(actor: Actor, id: string, deps: Deps = {})
   const ts = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.id, id), eq(schema.timesheets.workspaceId, actor.workspaceId)) });
   if (!ts) throw new NotFoundError("Timesheet");
   const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
-  if (e.internalUserId !== actor.userId && !(await isBackoffice(actor))) throw new ForbiddenError("Das macht der Berater oder das Backoffice.");
+  if (e.internalUserId !== actor.userId && !actor.roles.has("SALES_OPS") && !(await isBackoffice(actor))) throw new ForbiddenError("Das machen der Berater, Sales Operations oder das Backoffice.");
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – bitte zuerst die Abrechnung zurücknehmen.");
   if (!ts.mocoActivities.length) return setState(ts.id, { mocoState: null, mocoError: null, mocoHours: null });
   const guard = await mayActAs(actor, e);
