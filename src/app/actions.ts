@@ -960,7 +960,7 @@ export async function runOrderSyncAction() {
 
 export async function hideOrderSyncItemAction(fd: FormData) {
   const data = formToObject(fd);
-  return run("/angebot-bestellung#abgleich", async (actor) => {
+  return run(data.back === "/gleichlauf" ? "/gleichlauf" : "/angebot-bestellung#abgleich", async (actor) => {
     const { hideSyncItem } = await import("@/modules/o2o/sync");
     await hideSyncItem(actor, data.key ?? "");
   }, "Hinweis ausgeblendet.");

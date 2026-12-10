@@ -45,7 +45,44 @@ export async function lastSync(workspaceId: string): Promise<SyncResult | null> 
   const s = await settingsOf(workspaceId);
   if (!s.o2oSync) return null;
   const hidden = new Set(s.o2oSyncHidden ?? []);
-  return { ...s.o2oSync, items: s.o2oSync.items.filter((i) => !hidden.has(i.key)) };
+  return { ...s.o2oSync, items: await recheckProjectItems(workspaceId, s.o2oSync.items.filter((i) => !hidden.has(i.key))) };
+}
+
+const iso = (d: string) => d.split(".").reverse().join("-");
+const TAIL = ". Moco wird nicht überschrieben – bitte prüfen, wo es stimmt.";
+
+/**
+ * e167: Das Ergebnis des Abgleichs ist eine Momentaufnahme vom letzten Lauf. Wird danach im Accountmeister die Laufzeit
+ * oder die Bestellnummer richtiggestellt, stand die Abweichung bis zum nächsten Lauf weiter in der Liste. Deshalb wird
+ * beim Anzeigen gegen den heutigen Stand im Accountmeister geprüft: Stimmt er jetzt mit dem überein, was Moco beim
+ * letzten Lauf hatte, verschwindet der Punkt; sonst zeigt er den heutigen Wert. „öffnen“ führt zur Korrektur am Einsatz.
+ */
+export async function recheckProjectItems(workspaceId: string, items: SyncItem[]): Promise<SyncItem[]> {
+  const ids = [...new Set(items.filter((i) => i.kind === "MOCO_PROJEKT" && i.caseId).map((i) => i.caseId!))];
+  if (!ids.length) return items;
+  const cases = await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, workspaceId), inArray(schema.orderCases.id, ids)), columns: { id: true, startDate: true, endDate: true, orderNumber: true, engagementId: true } });
+  const engIds = cases.map((c) => c.engagementId).filter((x): x is string => !!x);
+  const engs = engIds.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.id, engIds)), columns: { id: true, plannedEnd: true, orderReference: true } }) : [];
+  const out: SyncItem[] = [];
+  for (const i of items) {
+    const c = i.kind === "MOCO_PROJEKT" && i.caseId ? cases.find((x) => x.id === i.caseId) : null;
+    if (!c || !i.detail.endsWith(TAIL)) { out.push(i); continue; }
+    const e = c.engagementId ? engs.find((x) => x.id === c.engagementId) ?? null : null;
+    const wantEnd = e?.plannedEnd ?? c.endDate;
+    const wantPo = e?.orderReference ?? c.orderNumber;
+    const parts = i.detail.slice(0, -TAIL.length).split(" · ").flatMap((part) => {
+      const end = /^Ende in Moco (\d{2}\.\d{2}\.\d{4}), hier /.exec(part);
+      if (end) return wantEnd && iso(end[1]!) === wantEnd ? [] : [`Ende in Moco ${end[1]}, hier ${de(wantEnd)}`];
+      const start = /^Start in Moco (\d{2}\.\d{2}\.\d{4}), hier /.exec(part);
+      if (start) return c.startDate && iso(start[1]!) === c.startDate ? [] : [`Start in Moco ${start[1]}, hier ${de(c.startDate)}`];
+      const po = /^Bestellnummer in Moco „(.*?)“, hier /.exec(part);
+      if (po) return wantPo && po[1]!.trim() === wantPo.trim() ? [] : [`Bestellnummer in Moco „${po[1]}“, hier „${wantPo ?? ""}“`];
+      return [part];
+    });
+    if (!parts.length) continue;
+    out.push({ ...i, detail: `${parts.join(" · ")}${TAIL}`, href: e ? `/einsaetze/${e.id}?korrektur=1#korrektur` : i.href });
+  }
+  return out;
 }
 
 /** Einen Hinweis dauerhaft ausblenden (z. B. internes Moco-Projekt, das nie einen Vorgang bekommt). */

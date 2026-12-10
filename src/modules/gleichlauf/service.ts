@@ -225,7 +225,7 @@ export async function runDriftDaily(deps: DriftDeps = {}): Promise<Record<string
   return out;
 }
 
-export type DriftRow = { id: string; hint: { id: string; kind: HintKind } | null; /** e144: darf die angemeldete Person den Hinweis hier selbst entscheiden? Sonst steht, wer es darf. */ canDecide: boolean; source: DriftSource; sourceLabel: string; kind: string; title: string; detail: string; href: string; external: string | null; ownerName: string | null; since: Date; workdays: number; stage: "NEU" | "SALES_OPS" | "GF" };
+export type DriftRow = { id: string; hint: { id: string; kind: HintKind } | null; /** e144: darf die angemeldete Person den Hinweis hier selbst entscheiden? Sonst steht, wer es darf. */ canDecide: boolean; source: DriftSource; sourceLabel: string; kind: string; title: string; detail: string; href: string; external: string | null; /** e167: Beschriftung des Links nach draußen (Moco oder SharePoint) */ externalLabel: string; /** e167: Schlüssel zum Ausblenden – nur für Funde ohne Vorgang, die bewusst keinen bekommen */ hideKey: string | null; ownerName: string | null; since: Date; workdays: number; stage: "NEU" | "SALES_OPS" | "GF" };
 
 function stageOf(workdays: number): DriftRow["stage"] {
   return workdays >= CEO_AFTER_WORKDAYS ? "GF" : workdays >= OPS_AFTER_WORKDAYS ? "SALES_OPS" : "NEU";
@@ -251,7 +251,7 @@ export async function listDrift(actor: Actor, deps: DriftDeps = {}): Promise<{ r
   const rows = open.map((r) => {
     const workdays = workdaysSince(todayIso(r.firstSeenAt), today);
     const hid = r.key.startsWith("hinweis:") ? r.key.slice(8) : null;
-    return { id: r.id, hint: hid && hintKinds.has(hid) ? { id: hid, kind: hintKinds.get(hid)! } : null, canDecide: !hid || importer || hintAtEngagement.has(hid), source: r.source as DriftSource, sourceLabel: sourceLabel[r.source as DriftSource] ?? r.source, kind: r.kind, title: r.title, detail: r.detail, href: r.href, external: r.external, ownerName: r.ownerUserId ? nameOf.get(r.ownerUserId) ?? null : null, since: r.firstSeenAt, workdays, stage: stageOf(workdays) };
+    return { id: r.id, hint: hid && hintKinds.has(hid) ? { id: hid, kind: hintKinds.get(hid)! } : null, canDecide: !hid || importer || hintAtEngagement.has(hid), source: r.source as DriftSource, sourceLabel: sourceLabel[r.source as DriftSource] ?? r.source, kind: r.kind, title: r.title, detail: r.detail, externalLabel: /sharepoint/i.test(r.kind) || /sharepoint/i.test(r.external ?? "") ? "in SharePoint" : "in Moco", hideKey: r.key.startsWith("abgleich:") && /ohne Vorgang/.test(r.kind) ? r.key.slice(9) : null, href: r.href, external: r.external, ownerName: r.ownerUserId ? nameOf.get(r.ownerUserId) ?? null : null, since: r.firstSeenAt, workdays, stage: stageOf(workdays) };
   });
   return { rows, lastCheckAt: sync?.at ?? null, lastCheckError: sync?.error ?? null };
 }

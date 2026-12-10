@@ -184,6 +184,26 @@ describe("e67 Auftragseingang: Ablauf", () => {
     expect(mine.length).toBe(1);
   });
 
+  it("e167: Abweichung zur Laufzeit verschwindet, sobald der Accountmeister richtiggestellt ist – nicht erst beim nächsten Lauf", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const d0 = await uploadForCase(ops, file("glz.txt", `Bestellung GLZ ${uniq()}`));
+    const c = await confirmCase(ops, d0.id, { kind: "BESTELLUNG", channel: "DIREKT", partnerAccountId: s.accountId, personKind: "FREELANCER", personNewName: `Gila Gleich${uniq().replace(/\d/g, "")} (fiktiv)`, role: "Analystin", dailyRate: "900", startDate: "2027-03-01", endDate: "2027-07-01", orderNumber: `GLZ-${uniq()}` });
+    const { recheckProjectItems } = await import("@/modules/o2o/sync");
+    const tail = ". Moco wird nicht überschrieben – bitte prüfen, wo es stimmt.";
+    const item = { key: "k1", kind: "MOCO_PROJEKT" as const, caseId: c.id, number: c.number, label: "x", detail: `Ende in Moco 30.06.2027, hier 01.07.2027${tail}`, href: `/angebot-bestellung/${c.id}#moco`, external: null };
+    const before = await recheckProjectItems(s.workspaceId, [item]);
+    expect(before).toHaveLength(1);
+    expect(before[0]!.href).toBe(`/einsaetze/${c.engagementId}?korrektur=1#korrektur`);
+    await db.update(schema.engagements).set({ plannedEnd: "2027-06-15" }).where(eq(schema.engagements.id, c.engagementId!));
+    expect((await recheckProjectItems(s.workspaceId, [item]))[0]!.detail).toContain("hier 15.06.2027");
+    await db.update(schema.engagements).set({ plannedEnd: "2027-06-30" }).where(eq(schema.engagements.id, c.engagementId!));
+    expect(await recheckProjectItems(s.workspaceId, [item])).toEqual([]);
+    // was sich hier nicht prüfen lässt, bleibt stehen
+    const two = { ...item, detail: `Ende in Moco 30.06.2027, hier 01.07.2027 · Projekt ist in Moco archiviert, der Einsatz läuft hier noch${tail}` };
+    expect((await recheckProjectItems(s.workspaceId, [two]))[0]!.detail).toBe(`Projekt ist in Moco archiviert, der Einsatz läuft hier noch${tail}`);
+  });
+
   it("Absage setzt Angebot abgelehnt und Chance zurückgestellt; Entwurf verwerfen löscht ihn", async () => {
     const s = await ensureSeed();
     const ops = await makeSalesOps();

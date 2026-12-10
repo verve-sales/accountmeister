@@ -9,7 +9,7 @@ import { fmtDate } from "@/lib/labels";
 import { getCurrentActor } from "@/modules/identity/session";
 import { getConfig } from "@/lib/config";
 import { canSeeDrift, CEO_AFTER_WORKDAYS, listDrift, OPS_AFTER_WORKDAYS, type DriftRow } from "@/modules/gleichlauf/service";
-import { driftCheckNowAction } from "@/app/actions";
+import { driftCheckNowAction, hideOrderSyncItemAction } from "@/app/actions";
 import { HintButtons } from "@/components/MocoHints";
 
 export const metadata = { title: "Nicht im Gleichlauf" };
@@ -56,7 +56,7 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
                   <td>{r.title}<div className="muted text-xs" style={{ maxWidth: "36rem" }}>{r.detail}</div></td>
                   <td>{r.ownerName ?? <span className="muted">{r.hint && !r.canDecide ? "Geschäftsführung, Principal oder Sales Operations" : "Sales Operations"}</span>}</td>
                   <td><span className={STAGE[r.stage].cls}>{STAGE[r.stage].label}</span></td>
-                  <td style={{ whiteSpace: "nowrap" }}>{r.hint && r.canDecide && <div className="mb-1"><HintButtons id={r.hint.id} kind={r.hint.kind} back="/gleichlauf" /></div>}{r.hint && !r.canDecide && <div className="muted text-xs mb-1" style={{ whiteSpace: "normal", maxWidth: "14rem" }}>Entscheiden Geschäftsführung, Principal oder Sales Operations.</div>}<Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">in Moco</a></> : null}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{r.hint && r.canDecide && <div className="mb-1"><HintButtons id={r.hint.id} kind={r.hint.kind} back="/gleichlauf" /></div>}{r.hint && !r.canDecide && <div className="muted text-xs mb-1" style={{ whiteSpace: "normal", maxWidth: "14rem" }}>Entscheiden Geschäftsführung, Principal oder Sales Operations.</div>}<Link href={r.href} className="btn btn-secondary btn-small">öffnen</Link>{r.external ? <> · <a href={r.external} target="_blank" rel="noreferrer">{r.externalLabel}</a></> : null}{r.hideKey && <form action={hideOrderSyncItemAction} className="mt-1"><input type="hidden" name="key" value={r.hideKey} /><input type="hidden" name="back" value="/gleichlauf" /><button className="btn btn-secondary btn-small" type="submit" title="Für Dateien und Projekte, die bewusst keinen Vorgang bekommen (z. B. alte Verträge, interne Projekte). Der Punkt erscheint dann nicht mehr.">Ausblenden – braucht keinen Vorgang</button></form>}</td>
                 </tr>
               ))}
             </tbody>
