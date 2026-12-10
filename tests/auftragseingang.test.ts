@@ -354,6 +354,10 @@ describe("e70 Auftragseingang: nach Moco schreiben", () => {
     expect((project.custom_properties as Record<string, string>).Bestellnummer).toBe("60M2099000001");
     expect(w("task")[0]).toMatchObject({ hourly_rate: 123.13, billable: true });
     expect(r.steps.find((s) => s.key === "person")!.state).toBe("OFFEN");
+    // e163: Moco trägt die Projektleitung von selbst ins Team ein – bestellt ist nur die eingesetzte Person, die Leitung kommt wieder heraus
+    expect(w("contract.remove").length).toBe(1);
+    expect(w("contract.remove")[0]).toMatchObject({ projectId: r.ids.projectId });
+    expect(r.steps.find((s) => s.key === "project")!.detail).toContain("Projektleitung aus dem Team");
     const before = FixtureMocoClient.written.length;
     const again = await writeOrderToMoco(client, { ...input, personMocoUserId: 2 }, r.ids);
     expect(FixtureMocoClient.written.slice(before).map((x) => x.what)).toEqual(["deal.update", "contract"]);

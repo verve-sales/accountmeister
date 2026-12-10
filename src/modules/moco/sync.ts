@@ -224,7 +224,12 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "GRUPPE_GEWECHSELT", title: `${await engagementLabel(db, e)}: Projekt liegt in Moco jetzt in „${p.project_group.name}“ (AM-Projekt: ${setup.name})`, payload: { mocoProjectId: p.id, groupId: p.project_group.id, groupName: p.project_group.name }, dedupeKey: `group-moved:${p.id}:${p.project_group.id}`, notifyUserIds: who, link });
       }
       // Neue aktive Zuweisung an bekanntem Projekt ohne Einsatz
-      for (const c of p.contracts.filter((x) => x.active && !engagements.some((y) => y.mocoContractId === x.id))) {
+      // e163: Die Projektleitung steht in Moco oft von selbst im Team (Moco trägt sie beim Anlegen ein) – sie ist nicht
+      // bestellt und kein eigener Einsatz. Dafür gibt es keinen Hinweis; schon gemeldete werden zurückgenommen.
+      for (const c of p.contracts.filter((x) => x.user_id === p.leader?.id && !engagements.some((y) => y.mocoContractId === x.id))) {
+        await db.update(schema.mocoHints).set({ status: "VERWORFEN", resolvedAt: new Date() }).where(and(eq(schema.mocoHints.workspaceId, ws), eq(schema.mocoHints.status, "OFFEN"), eq(schema.mocoHints.dedupeKey, `new-contract:${c.id}`)));
+      }
+      for (const c of p.contracts.filter((x) => x.active && x.user_id !== p.leader?.id && !engagements.some((y) => y.mocoContractId === x.id))) {
         counts.hinweise += await upsertHint(ws, { subjectType: "PROJECT", subjectId: String(p.id), kind: "NEUER_CONTRACT", title: `„${p.name}“: ${c.firstname} ${c.lastname} ist in Moco zugewiesen, hier ohne eigenen Einsatz`, payload: { mocoProjectId: p.id, mocoContractId: c.id, person: `${c.firstname} ${c.lastname}` }, dedupeKey: `new-contract:${c.id}`, notifyUserIds: who, link: "/moco" });
       }
     }

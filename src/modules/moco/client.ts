@@ -159,6 +159,11 @@ export interface MocoWriteClient {
   createProject(p: MocoProjectCreate): Promise<MocoProject>;
   createProjectTask(projectId: number, p: { name: string; billable: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number; name: string }>;
   createProjectContract(projectId: number, p: { user_id: number; billable: boolean; active: boolean; hourly_rate?: number; budget?: number }): Promise<{ id: number }>;
+  /**
+   * e163: Zuweisung aus dem Projektteam nehmen – nur in einem Projekt, das der Accountmeister gerade selbst angelegt hat
+   * (Moco trägt die Projektleitung dabei von sich aus ins Team ein). Löschen; geht das nicht, inaktiv setzen.
+   */
+  removeProjectContract(projectId: number, contractId: number): Promise<void>;
 }
 /**
  * e93: Zeiterfassung (Timesheets Stufe 2). Gebucht wird stellvertretend für die Person (Kopfzeile
@@ -425,6 +430,12 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     const r = await this.write(`projects/${projectId}/contracts`, p, "Person eintragen");
     return { id: Number(r.id) };
   }
+  async removeProjectContract(projectId: number, contractId: number) {
+    const del = await this.post(`projects/${projectId}/contracts/${contractId}`, {}, "DELETE");
+    if (del.ok || del.status === 404) return;
+    const off = await this.post(`projects/${projectId}/contracts/${contractId}`, { active: false }, "PUT");
+    if (!off.ok) throw new Error(`Moco Zuweisung entfernen ${contractId}: HTTP ${del.status}/${off.status} ${await HttpMocoClient.detail(off)}`.trim());
+  }
   async invoices(p: { from: string; to: string }) {
     return (await this.getAll("invoices", { date_from: p.from, date_to: p.to })).map(pickInvoice);
   }
@@ -571,7 +582,7 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
     FixtureMocoClient.createdDeals = FixtureMocoClient.createdDeals.filter((x) => x.id !== id);
   }
   async createProject(p: MocoProjectCreate) {
-    const pr: MocoProject = { id: ++FixtureMocoClient.seq, identifier: `P${FixtureMocoClient.seq}`, name: p.name, active: true, billable: true, start_date: p.start_date, finish_date: p.finish_date, hourly_rate: p.hourly_rate ?? null, currency: p.currency, customer: { id: p.customer_id, name: "" }, leader: null, project_group: null, deal: p.deal_id ? { id: p.deal_id, name: "" } : null, tags: p.tags ?? [], contracts: [], custom_properties: p.custom_properties };
+    const pr: MocoProject = { id: ++FixtureMocoClient.seq, identifier: `P${FixtureMocoClient.seq}`, name: p.name, active: true, billable: true, start_date: p.start_date, finish_date: p.finish_date, hourly_rate: p.hourly_rate ?? null, currency: p.currency, customer: { id: p.customer_id, name: "" }, leader: { id: p.leader_id, firstname: "", lastname: "" }, project_group: null, deal: p.deal_id ? { id: p.deal_id, name: "" } : null, tags: p.tags ?? [], contracts: [{ id: ++FixtureMocoClient.seq, user_id: p.leader_id, firstname: "Projekt", lastname: "Leitung", billable: true, active: true, budget: null, hourly_rate: null }], custom_properties: p.custom_properties };
     FixtureMocoClient.createdProjects.push(pr);
     FixtureMocoClient.written.push({ what: "project", payload: p });
     return pr;
@@ -583,6 +594,11 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
   async createProjectContract(projectId: number, p: { user_id: number; billable: boolean; active: boolean; hourly_rate?: number; budget?: number }) {
     FixtureMocoClient.written.push({ what: "contract", payload: { projectId, ...p } });
     return { id: ++FixtureMocoClient.seq };
+  }
+  async removeProjectContract(projectId: number, contractId: number) {
+    FixtureMocoClient.written.push({ what: "contract.remove", payload: { projectId, contractId } });
+    const pr = FixtureMocoClient.createdProjects.find((x) => x.id === projectId);
+    if (pr) pr.contracts = pr.contracts.filter((c) => c.id !== contractId);
   }
   // e93: Zeiterfassung im Speicher; Tests legen „fremde“ Einträge mit addActivity an
   static activityRows: (MocoActivity & { userId: number })[] = [];

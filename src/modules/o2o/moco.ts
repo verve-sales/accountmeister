@@ -173,11 +173,13 @@ export async function writeOrderToMoco(client: MocoFullClient, input: MocoInput,
       { payload: base, note: " – Zusatzfelder und Rechnungsempfänger bitte in Moco nachtragen" },
     ];
     let last: unknown = null;
+    let teamNote = "";
     for (const a of attempts) {
       try {
         const p = await client.createProject(a.payload);
         ids.projectId = p.id;
-        return `angelegt${p.identifier ? ` (${p.identifier})` : ""}: ${input.startDate} bis ${input.endDate}${input.orderNumber ? `, Bestellnummer ${input.orderNumber}` : ""}${ids.contactId ? ", Rechnungsempfänger Buchhaltung des Vermittlers" : ""}${a.note}`;
+        teamNote = await removeLeaderFromTeam(client, p, input.leaderMocoUserId!, input.personMocoUserId ?? null);
+        return `angelegt${p.identifier ? ` (${p.identifier})` : ""}: ${input.startDate} bis ${input.endDate}${input.orderNumber ? `, Bestellnummer ${input.orderNumber}` : ""}${ids.contactId ? ", Rechnungsempfänger Buchhaltung des Vermittlers" : ""}${a.note}${teamNote}`;
       } catch (e) {
         last = e;
         if ((e as { status?: number }).status !== 422) throw e;
@@ -252,6 +254,24 @@ type MocoState = { mode: string; steps?: unknown[]; ids?: MocoIds; results?: Ste
  * Angebot: nur Firma verknüpfen und Lead in der Angebotsphase anlegen (e71). Beim Vermittler liegt der Lead am Vermittler,
  * solange der Endkunde offen ist – mit der Bestellung zieht er zum Endkunden um.
  */
+/**
+ * e163: Moco trägt die Projektleitung beim Anlegen von sich aus ins Projektteam ein – sie könnte dann Zeiten buchen.
+ * Bestellt ist aber nur die eingesetzte Person. Deshalb nimmt der Accountmeister die Projektleitung direkt nach dem
+ * Anlegen wieder aus dem Team (Leitung des Projekts bleibt sie). Ist die Leitung selbst die eingesetzte Person, bleibt sie.
+ */
+async function removeLeaderFromTeam(client: MocoFullClient, created: { id: number; contracts: { id: number; user_id: number }[] }, leaderMocoUserId: number, personMocoUserId: number | null): Promise<string> {
+  if (leaderMocoUserId === personMocoUserId) return "";
+  try {
+    let contracts = created.contracts;
+    if (!contracts.length) contracts = (await client.project(created.id))?.contracts ?? [];
+    const mine = contracts.filter((c) => c.user_id === leaderMocoUserId);
+    for (const c of mine) await client.removeProjectContract(created.id, c.id);
+    return mine.length ? "; Projektleitung aus dem Team für die Zeiterfassung genommen" : "";
+  } catch {
+    return "; Projektleitung bitte in Moco aus dem Projektteam nehmen (Zeiterfassung nur für die eingesetzte Person)";
+  }
+}
+
 export async function writeOfferLeadToMoco(client: MocoFullClient, input: { companyName: string; knownCompanyId?: number; allowCreate: boolean; leadName: string; money: number; leaderMocoUserId: number | null; note: string; tags: string[] }, dealId?: number): Promise<{ ids: MocoIds; steps: StepResult[]; done: boolean }> {
   const steps: StepResult[] = [];
   const ids: MocoIds = { dealId };
