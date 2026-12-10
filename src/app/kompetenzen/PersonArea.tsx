@@ -138,7 +138,6 @@ export async function PersonArea({ actor, userId, filter = null, base, confirmPr
 
         <div className="person-head-foot">
           <span style={{ display: "inline-flex", gap: ".45rem", alignItems: "flex-start" }}><Icon name="info" size={14} className="mt-0.5" /><span>Diesen Bereich sehen nur {self ? "du" : v.name}{leads.length ? `, die Teamleitung (${leads.join(", ")})` : ""} und die Geschäftsführung. Jeder Zugriff von Teamleitung oder Geschäftsführung wird festgehalten.</span></span>
-          {!v.linked && <span>Noch keine Entra-Kennung – Angaben aus der Academy erscheinen nach der ersten Anmeldung mit dem Firmenkonto.</span>}
           {v.accessLog && (
             <details data-inline className="row-action" style={{ margin: 0 }}>
               <summary>Wer hat diesen Bereich geöffnet ({v.accessLog.length})</summary>
@@ -222,7 +221,7 @@ export async function PersonArea({ actor, userId, filter = null, base, confirmPr
           </div>
         )}
 
-        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben: Aus der Academy ist für diese Person nichts angekommen, und es ist kein Profil zugeordnet. Mit einem Profil stehen hier die Anforderungen mit ihrem Stand.</p> : shown.length === 0 ? <p className="empty">Kein Eintrag mit diesem Stand. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Alle zeigen</Link></p> : (
+        {v.rows.length === 0 ? <p className="empty">Noch keine Angaben: Aus der Academy ist für diese Person nichts angekommen{v.linked ? "" : ` (das geht erst, wenn ${self ? "du dich" : "sie sich"} einmal im Accountmeister angemeldet ${self ? "hast" : "hat"})`}, und es ist kein Profil zugeordnet. Mit einem Profil stehen hier die Anforderungen mit ihrem Stand.</p> : shown.length === 0 ? <p className="empty">Kein Eintrag mit diesem Stand. <Link href={`${base}#kompetenzen`} scroll={false} className="link">Alle zeigen</Link></p> : (
           <>
             <div className="legend" style={{ marginBottom: ".4rem" }}>
               <span><span className="origin" data-kind="CURRENT">A</span> Zielstufe aus dem aktuellen Profil</span>

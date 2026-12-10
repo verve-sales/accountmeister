@@ -31,7 +31,7 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
           <tr><td>Katalog</td><td>{s.catalogVersion ? `Stand ${s.catalogVersion}, übernommen ${when(s.catalogSyncedAt)}` : "noch nicht übernommen"}</td></tr>
           <tr><td>Selbsteinschätzungen und Kursbelege</td><td>zuletzt abgeholt: {when(s.assessmentsSyncedAt)}</td></tr>
           <tr><td>Ausstehende Sendungen</td><td>{s.pending}{s.failed ? ` (davon ${s.failed} nach einem Fehler)` : ""}</td></tr>
-          <tr><td>Personen ohne Entra-Kennung</td><td>{s.withoutId} von {s.persons}<span className="muted"> – sie bekommen die Kennung bei der ersten Anmeldung mit dem Firmenkonto</span></td></tr>
+          <tr><td>Noch nie angemeldet</td><td>{s.withoutId} von {s.persons}<span className="muted"> – für sie ist der Austausch erst nach der ersten Anmeldung im Accountmeister möglich</span></td></tr>
           {s.lastError && <tr><td>Letzter Fehler</td><td>{s.lastError} <span className="muted">({when(s.lastErrorAt)})</span></td></tr>}
         </tbody></table>
       </section>

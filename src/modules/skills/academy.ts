@@ -313,14 +313,14 @@ export async function buildConfirmations(workspaceId: string, userId: string): P
   return { confirmations };
 }
 
-export type PushResult = { gesendet: number; fehler: number; ohneKennung: number };
+export type PushResult = { gesendet: number; fehler: number; ohneKennung: number; /** e166: Gründe der fehlgeschlagenen Sendungen (ohne Namen) */ gruende: string[] };
 
 /**
  * Ausstehende Ziel-Skills und Bestätigungen senden. Jede Sendung ist die vollständige Liste der Person – ein
  * wiederholter Versuch ändert in der Academy nichts. Nach einem Fehler bleibt die Sendung vorgemerkt.
  */
 export async function pushPending(workspaceId: string, opts: { userId?: string; client?: AcademyClient } = {}): Promise<PushResult> {
-  const out: PushResult = { gesendet: 0, fehler: 0, ohneKennung: 0 };
+  const out: PushResult = { gesendet: 0, fehler: 0, ohneKennung: 0, gruende: [] };
   if (!opts.client && !academyEnabled()) return out;
   const client = opts.client ?? academyClient();
   const pending = await db.query.skillOutbox.findMany({
@@ -344,6 +344,8 @@ export async function pushPending(workspaceId: string, opts: { userId?: string; 
       out.gesendet++;
     } catch (e) {
       out.fehler++;
+      const grund = e instanceof AcademyError ? e.message : "Unerwarteter Fehler";
+      if (!out.gruende.includes(grund)) out.gruende.push(grund);
       await db.update(schema.skillOutbox).set({ attempts: sql`${schema.skillOutbox.attempts} + 1`, lastError: e instanceof AcademyError ? e.message : "Unerwarteter Fehler" }).where(where);
       await noteError(workspaceId, e);
     }
@@ -404,10 +406,21 @@ export async function runExchange(actor: Actor, what: "catalog" | "assessments" 
       msg = `Katalog ${r.version}: ${r.neu} neu, ${r.geaendert} geändert, ${r.unveraendert} unverändert.${r.fehlen.length ? ` Nicht mehr enthalten: ${r.fehlen.slice(0, 8).join(", ")}${r.fehlen.length > 8 ? " …" : ""}.` : ""}`;
     } else if (what === "assessments") {
       const r = await pullAssessments(actor.workspaceId);
-      msg = `Angaben abgeholt: ${r.angaben} für ${r.personen} ${r.personen === 1 ? "Person" : "Personen"}.${r.unbekanntePersonen ? ` ${r.unbekanntePersonen} Kennungen sind im Accountmeister unbekannt.` : ""}${r.uebersprungen ? ` ${r.uebersprungen} Angaben übersprungen (unbekannte Nummer oder Stufe).` : ""}`;
+      msg = `Angaben abgeholt: ${r.angaben} für ${r.personen} ${r.personen === 1 ? "Person" : "Personen"}.${r.unbekanntePersonen ? ` Für ${r.unbekanntePersonen} ${r.unbekanntePersonen === 1 ? "Person" : "Personen"} ließ sich nichts zuordnen – sie haben sich im Accountmeister noch nie angemeldet.` : ""}${r.uebersprungen ? ` ${r.uebersprungen} Angaben übersprungen (unbekannte Nummer oder Stufe).` : ""}`;
     } else {
       const r = await pushPending(actor.workspaceId);
-      msg = `Gesendet: ${r.gesendet}.${r.fehler ? ` Fehlgeschlagen: ${r.fehler}.` : ""}${r.ohneKennung ? ` Ohne Entra-Kennung: ${r.ohneKennung}.` : ""}`;
+      msg = `Gesendet: ${r.gesendet}.`;
+      // e166: Nur ein vollständiger Versand ist ein Erfolg. Sonst steht da, was nicht ging und warum – als Fehlermeldung.
+      if (r.fehler || r.ohneKennung) {
+        await recordAudit(db, actor, "skills.exchange_run", "WORKSPACE", actor.workspaceId, { was: what, gesendet: r.gesendet, fehler: r.fehler, wartet: r.ohneKennung });
+        const pl = (n: number) => `${n} ${n === 1 ? "Sendung" : "Sendungen"}`;
+        throw new ValidationError([
+          `Nicht alles ist bei der Academy angekommen: ${r.gesendet} gesendet.`,
+          r.fehler ? `${pl(r.fehler)} fehlgeschlagen${r.gruende.length ? ` – ${r.gruende.slice(0, 2).join("; ")}` : ""}.` : "",
+          r.ohneKennung ? `${pl(r.ohneKennung)} ${r.ohneKennung === 1 ? "wartet" : "warten"}, bis sich die Person einmal im Accountmeister angemeldet hat.` : "",
+          "Im Accountmeister ist alles gespeichert; der Versand wird beim nächsten Lauf wiederholt.",
+        ].filter(Boolean).join(" "));
+      }
     }
     await recordAudit(db, actor, "skills.exchange_run", "WORKSPACE", actor.workspaceId, { was: what });
     return msg;

@@ -1,3 +1,4 @@
+import { WEITER_COOKIE, safeReturn } from "@/lib/weiter";
 import { publicUrl } from "@/lib/public-url";
 import { NextResponse, type NextRequest } from "next/server";
 import { getConfig } from "@/lib/config";
@@ -16,7 +17,8 @@ export async function GET(req: NextRequest) {
   if (!rl.allowed) return NextResponse.redirect(publicUrl(`/anmelden?fehler=${encodeURIComponent(`Zu viele Anmeldeversuche. Bitte in ${rl.retryAfterSeconds} Sekunden erneut versuchen.`)}`, req));
   try {
     const doc = await discover(cfg.OIDC_ISSUER!);
-    const pending = createPendingLogin(req.nextUrl.searchParams.get("weiter") ?? "/meine-arbeit");
+    // e166: zurück auf die zuletzt geöffnete Seite (Cookie aus src/proxy.ts), sonst wie bisher
+    const pending = createPendingLogin(safeReturn(req.nextUrl.searchParams.get("weiter")) ?? safeReturn(req.cookies.get(WEITER_COOKIE)?.value) ?? "/meine-arbeit");
     const session = await getSession();
     session.pendingLogin = pending;
     await session.save();

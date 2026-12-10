@@ -1,3 +1,4 @@
+import { WEITER_COOKIE } from "@/lib/weiter";
 import { publicUrl } from "@/lib/public-url";
 import { NextResponse, type NextRequest } from "next/server";
 import { getConfig } from "@/lib/config";
@@ -17,10 +18,13 @@ export async function GET(req: NextRequest) {
     try {
       const doc = await discover(cfg.OIDC_ISSUER);
       const url = buildLogoutUrl(doc, back);
-      if (url) return NextResponse.redirect(url);
+      if (url) { const r = NextResponse.redirect(url); r.cookies.delete(WEITER_COOKIE); return r; }
     } catch {
       // Lokale Abmeldung genügt, wenn der Anbieter nicht erreichbar ist
     }
   }
-  return NextResponse.redirect(back);
+  // e166: wer sich selbst abmeldet, beginnt beim nächsten Mal wieder vorn
+  const res = NextResponse.redirect(back);
+  res.cookies.delete(WEITER_COOKIE);
+  return res;
 }

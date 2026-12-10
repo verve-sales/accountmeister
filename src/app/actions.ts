@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { DomainError, ValidationError } from "@/lib/errors";
+import { WEITER_COOKIE, safeReturn } from "@/lib/weiter";
 import { getCurrentActor, getSession, touchSession } from "@/modules/identity/session";
 import { headers } from "next/headers";
 import { checkRateLimit, LIMITS } from "@/lib/ratelimit";
@@ -124,13 +125,15 @@ export async function devLoginAction(fd: FormData) {
   session.issuedAt = Date.now();
   session.lastSeenAt = Date.now();
   await session.save();
-  redirect("/start");
+  // e166: zurück auf die zuletzt geöffnete Seite
+  redirect(safeReturn((await cookies()).get(WEITER_COOKIE)?.value) ?? "/start");
 }
 
 export async function logoutAction() {
   const session = await getSession();
   if (session.mode === "oidc") redirect("/api/auth/logout");
   session.destroy();
+  (await cookies()).delete(WEITER_COOKIE);
   redirect("/anmelden");
 }
 
