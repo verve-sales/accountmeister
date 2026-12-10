@@ -317,7 +317,12 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
 
   private async getAll(pathname: string, params: Record<string, string | undefined> = {}): Promise<Record<string, unknown>[]> {
     const out: Record<string, unknown>[] = [];
-    for (let page = 1; page <= 50; page++) {
+    // e162: früher war bei 50 Seiten (5.000 Zeilen) stillschweigend Schluss – bei den Zeiteinträgen eines Monats fehlten
+    // dann genau die zuletzt angelegten, also nachgebuchte Stunden. Jetzt bis zum Ende; reicht selbst das nicht, wird
+    // der Abruf als Fehler gemeldet statt unvollständig weiterzurechnen.
+    const MAX_PAGES = 1000;
+    for (let page = 1; page <= MAX_PAGES + 1; page++) {
+      if (page > MAX_PAGES) throw new Error(`Moco ${pathname}: mehr als ${MAX_PAGES * 100} Zeilen – Abruf unvollständig`);
       const url = new URL(`https://${this.subdomain}.mocoapp.com/api/v1/${pathname}`);
       for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") url.searchParams.set(k, v);
       url.searchParams.set("page", String(page));

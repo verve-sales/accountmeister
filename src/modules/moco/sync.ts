@@ -148,6 +148,19 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
   const projects = await client.projects({ includeArchived: true, updatedFrom: since });
   const engagements = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), inArray(schema.engagements.status, [...RUNNING])) });
   const linkedProjectIds = new Set(engagements.map((e) => e.mocoProjectId).filter((x): x is number => x != null));
+  // e162: Moco-Benutzer und Namen der Personen an den Einsätzen – um eine neu vergebene Zuweisung derselben Person zu erkennen
+  const [flRows, usRows] = await Promise.all([
+    db.query.freelancers.findMany({ where: eq(schema.freelancers.workspaceId, ws), columns: { id: true, displayName: true, mocoUserId: true } }),
+    db.query.users.findMany({ where: eq(schema.users.workspaceId, ws), columns: { id: true, displayName: true, mocoUserId: true } }),
+  ]);
+  const personOfEngagement = (e: { freelancerId: string | null; internalUserId: string | null }) => (e.freelancerId ? flRows.find((f) => f.id === e.freelancerId) : usRows.find((u) => u.id === e.internalUserId)) ?? null;
+  const nameKey = (n: string) => n.toLocaleLowerCase("de").replace(/\(.*?\)/g, " ").replace(/[^a-zäöüß]+/g, " ").trim().split(" ").sort().join(" ");
+  // e162: Hinweise „neue Zuweisung“ schließen sich selbst, sobald ein Einsatz diese Zuweisung trägt
+  const allContractIds = new Set((await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, ws), isNotNull(schema.engagements.mocoContractId)), columns: { mocoContractId: true } })).map((x) => x.mocoContractId));
+  for (const h of await db.query.mocoHints.findMany({ where: and(eq(schema.mocoHints.workspaceId, ws), eq(schema.mocoHints.kind, "NEUER_CONTRACT"), eq(schema.mocoHints.status, "OFFEN")) })) {
+    const cid = (h.payload as { mocoContractId?: number } | null)?.mocoContractId;
+    if (cid != null && allContractIds.has(cid)) await db.update(schema.mocoHints).set({ status: "UEBERNOMMEN", resolvedAt: new Date() }).where(eq(schema.mocoHints.id, h.id));
+  }
   const ignoredKeys = new Set((await db.query.mocoIgnores.findMany({ where: eq(schema.mocoIgnores.workspaceId, ws), columns: { itemKey: true } })).map((x) => x.itemKey));
   // bereits gemeldete interne Projekte aufräumen
   for (const h of await db.query.mocoHints.findMany({ where: and(eq(schema.mocoHints.workspaceId, ws), eq(schema.mocoHints.kind, "NEUES_PROJEKT"), eq(schema.mocoHints.status, "OFFEN")) })) {
@@ -170,7 +183,23 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "PROJEKT_BEENDET", title: `${await engagementLabel(db, e)}: Projekt in Moco beendet – Einsatz beenden?`, payload: { mocoProjectId: p.id, finishDate: p.finish_date }, dedupeKey: `project-ended:${p.id}:${e.id}`, notifyUserIds: who, link });
         continue;
       }
-      const contract = p.contracts.find((c) => c.id === e.mocoContractId);
+      let contract = p.contracts.find((c) => c.id === e.mocoContractId);
+      // e162: Die Zuweisung wurde in Moco neu vergeben (Person ausgetauscht und wieder eingetragen, Namenswechsel,
+      // Dublette bereinigt): alte Zuweisung weg oder inaktiv, dieselbe Person hat im selben Projekt eine neue aktive.
+      // Dann gehört der Einsatz zur neuen Zuweisung – umhängen statt „Einsatz beenden?“ und „neue Zuweisung“ zu melden.
+      if (e.mocoContractId && (!contract || !contract.active)) {
+        const person = personOfEngagement(e);
+        const taken = new Set(engagements.filter((x) => x.id !== e.id).map((x) => x.mocoContractId));
+        const cand = person ? p.contracts.filter((c) => c.active && c.id !== e.mocoContractId && !taken.has(c.id) && (person.mocoUserId != null ? c.user_id === person.mocoUserId : nameKey(`${c.firstname} ${c.lastname}`) === nameKey(person.displayName))) : [];
+        if (cand.length === 1) {
+          const neu = cand[0]!;
+          await db.update(schema.engagements).set({ mocoContractId: neu.id, updatedAt: new Date() }).where(eq(schema.engagements.id, e.id));
+          await db.update(schema.mocoHints).set({ status: "UEBERNOMMEN", resolvedAt: new Date() }).where(and(eq(schema.mocoHints.workspaceId, ws), eq(schema.mocoHints.status, "OFFEN"), inArray(schema.mocoHints.dedupeKey, [`contract-removed:${e.mocoContractId}`, `contract-inactive:${e.mocoContractId}`, `new-contract:${neu.id}`])));
+          await db.insert(schema.auditEvents).values({ workspaceId: ws, actorUserId: null, action: "engagement.updated", objectType: "ENGAGEMENT", objectId: e.id, changes: { mocoZuweisung: neu.id, vorher: e.mocoContractId, quelle: "Moco-Abgleich: Zuweisung derselben Person neu vergeben" } });
+          e.mocoContractId = neu.id;
+          contract = neu;
+        }
+      }
       // e95c: Zuweisung in Moco ganz entfernt (z. B. Fehler bei der Anlage) – wie „inaktiv“ melden
       if (!contract && e.mocoContractId && p.contracts.length && [...VOR_AUSLAUF].includes(e.status)) {
         counts.hinweise += await upsertHint(ws, { subjectType: "ENGAGEMENT", subjectId: e.id, kind: "CONTRACT_INAKTIV", title: `${await engagementLabel(db, e)}: Person ist in Moco nicht mehr im Projekt – Einsatz beenden?`, payload: { mocoProjectId: p.id, mocoContractId: e.mocoContractId, finishDate: p.finish_date }, dedupeKey: `contract-removed:${e.mocoContractId}`, notifyUserIds: who, link });
@@ -196,7 +225,7 @@ export async function runMocoSync(opts: { since?: string; full?: boolean; client
       }
       // Neue aktive Zuweisung an bekanntem Projekt ohne Einsatz
       for (const c of p.contracts.filter((x) => x.active && !engagements.some((y) => y.mocoContractId === x.id))) {
-        counts.hinweise += await upsertHint(ws, { subjectType: "PROJECT", subjectId: String(p.id), kind: "NEUER_CONTRACT", title: `„${p.name}“: ${c.firstname} ${c.lastname} ist in Moco neu zugewiesen – per Import übernehmen`, payload: { mocoProjectId: p.id, mocoContractId: c.id, person: `${c.firstname} ${c.lastname}` }, dedupeKey: `new-contract:${c.id}`, notifyUserIds: who, link: "/moco" });
+        counts.hinweise += await upsertHint(ws, { subjectType: "PROJECT", subjectId: String(p.id), kind: "NEUER_CONTRACT", title: `„${p.name}“: ${c.firstname} ${c.lastname} ist in Moco zugewiesen, hier ohne eigenen Einsatz`, payload: { mocoProjectId: p.id, mocoContractId: c.id, person: `${c.firstname} ${c.lastname}` }, dedupeKey: `new-contract:${c.id}`, notifyUserIds: who, link: "/moco" });
       }
     }
   }

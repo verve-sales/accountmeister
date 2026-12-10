@@ -194,7 +194,7 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
   // e113: drei Monate – auch der Vor-Vormonat wird oft erst später abgerechnet
   const months = [previousMonth(previousMonth(today)), previousMonth(today), today.slice(0, 7)];
   const from = monthBounds(months[0]!).from;
-  const to = monthBounds(months[1]!).to;
+  const to = monthBounds(months[2]!).to; // e162: bis Ende des laufenden Monats (vorher endete der Abruf mit dem Vormonat)
   const engs = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), isNotNull(schema.engagements.mocoProjectId)) })).filter((e) => {
     const start = e.actualStart ?? e.plannedStart;
     const end = e.actualEnd ?? e.plannedEnd;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { resetConfigCacheForTests } from "@/lib/config";
 import { ForbiddenError } from "@/lib/errors";
@@ -167,6 +167,25 @@ describe("Etappe 31: Moco-Anbindung", () => {
     const tiles = await buildTeamActivity(annaActor);
     expect(tiles[0]?.teamName).toBe("Team Nord");
     expect(tiles[0]?.members.map((m) => m.name)).toContain("David Demo (BD)");
+  });
+
+  it("e162: Zuweisung derselben Person in Moco neu vergeben – der Einsatz wird umgehängt, kein „Einsatz beenden?“", async () => {
+    setMocoEnv();
+    const petra = await actorFor("petra");
+    const client = new MemoryMocoClient();
+    const base = await client.projects({ includeArchived: true });
+    const engs = await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, petra.workspaceId), inArray(schema.engagements.status, ["AKTIV", "GEPLANT"])) });
+    const e = engs.find((x) => x.mocoContractId != null && base.some((p) => p.active && p.id === x.mocoProjectId && p.contracts.some((c) => c.id === x.mocoContractId && c.active)))!;
+    expect(e).toBeTruthy();
+    const proj = base.find((p) => p.id === e.mocoProjectId)!;
+    const old = proj.contracts.find((c) => c.id === e.mocoContractId)!;
+    client.projectsOverride = [{ ...proj, contracts: [...proj.contracts.map((c) => (c.id === old.id ? { ...c, active: false } : c)), { ...old, id: 97771, active: true }] }, ...base.filter((p) => p.id !== proj.id)];
+    await runMocoSync({ client, workspaceId: petra.workspaceId });
+    expect((await db.query.engagements.findFirst({ where: eq(schema.engagements.id, e.id) }))!.mocoContractId).toBe(97771);
+    const open = await db.query.mocoHints.findMany({ where: and(eq(schema.mocoHints.workspaceId, petra.workspaceId), eq(schema.mocoHints.status, "OFFEN")) });
+    expect(open.filter((h) => [`contract-inactive:${old.id}`, "new-contract:97771"].includes(h.dedupeKey ?? "")).length).toBe(0);
+    // zurückstellen, damit die folgenden Tests den Ausgangsstand sehen
+    await db.update(schema.engagements).set({ mocoContractId: old.id }).where(eq(schema.engagements.id, e.id));
   });
 
   it("M03: Sync – Ende geändert, Zuweisung inaktiv, neues Projekt, neuer Nutzer; Hinweise mit 1-Klick", async () => {

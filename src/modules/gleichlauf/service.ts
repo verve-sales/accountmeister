@@ -113,8 +113,16 @@ async function collect(workspaceId: string, mocoOn: boolean): Promise<Found[]> {
   const bdOf = new Map(hintEngs.map((e) => [e.id, e.bdUserId]));
   const creatorOf = new Map(cases.map((c) => [c.id, c.createdBy]));
 
+  // e162: neue Zuweisung an einem bekannten Projekt – „öffnen“ führt zum Einsatz auf diesem Moco-Projekt
+  const hintProjectIds = [...new Set(hints.filter((h) => h.kind === "NEUER_CONTRACT").map((h) => (h.payload as { mocoProjectId?: number } | null)?.mocoProjectId).filter((x): x is number => x != null))];
+  const projectEngs = hintProjectIds.length ? await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, workspaceId), inArray(schema.engagements.mocoProjectId, hintProjectIds)), columns: { id: true, mocoProjectId: true, bdUserId: true } }) : [];
   for (const h of hints) {
-    const eng = h.subjectType === "ENGAGEMENT" ? h.subjectId : null;
+    const onProject = h.kind === "NEUER_CONTRACT" ? projectEngs.filter((e) => e.mocoProjectId === (h.payload as { mocoProjectId?: number } | null)?.mocoProjectId) : [];
+    const eng = h.subjectType === "ENGAGEMENT" ? h.subjectId : onProject.length === 1 ? onProject[0]!.id : null;
+    if (h.kind === "NEUER_CONTRACT") {
+      out.push({ key: `hinweis:${h.id}`, source: "MOCO_HINWEIS", kind: hintKindLabel.NEUER_CONTRACT, title: h.title.replace("ist in Moco neu zugewiesen – per Import übernehmen", "ist in Moco zugewiesen, hier ohne eigenen Einsatz"), detail: "In Moco ist die Person diesem Projekt zugewiesen, im Accountmeister hat sie dort keinen eigenen Einsatz. Bucht sie nur mit (z. B. Projektleitung oder Vertretung): „Kein eigener Einsatz – ausblenden“. Arbeitet sie dort als eigener Einsatz: über den Import übernehmen – der Hinweis schließt sich dann von selbst. „öffnen“ zeigt den Einsatz auf diesem Projekt.", href: eng ? `/einsaetze/${eng}` : "/moco", external: null, ownerUserId: null, since: h.createdAt });
+      continue;
+    }
     out.push({ key: `hinweis:${h.id}`, source: "MOCO_HINWEIS", kind: hintKindLabel[h.kind as HintKind] ?? h.kind, title: h.title, detail: "Übernehmen oder verwerfen – erst dann stimmen beide Seiten wieder.", href: eng ? `/einsaetze/${eng}` : "/moco", external: null, ownerUserId: eng ? bdOf.get(eng) ?? null : null, since: h.createdAt });
   }
   for (const i of sync?.items ?? []) {

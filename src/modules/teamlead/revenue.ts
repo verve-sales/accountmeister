@@ -168,7 +168,7 @@ export async function syncCreditBudgets(workspaceId: string, client: MocoTimeCli
 }
 
 /** e161: Stand des Nachladens und Frist, nach der frühere Monate erneut vollständig aus Moco kommen. */
-const REVENUE_VERSION = 3;
+const REVENUE_VERSION = 4; // 4: nach e162 (vollständiger Abruf) alles noch einmal laden
 const REVENUE_RELOAD_DAYS = 7;
 export const CREDIT_TARGET = 180;
 export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean };
