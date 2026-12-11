@@ -91,6 +91,37 @@ describe("e114 Ratecard", () => {
     await expect(listRateCard(x.zora)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it("e170: Übersicht der internen Berater mit Level – GF und Sales Operations, sonst niemand; ohne Gehaltsangaben", async () => {
+    const { importRateCard, setUserLevel, levelOverview } = await import("@/modules/ratecard/service");
+    const a = await team();
+    const gf = await actorFor("clemens");
+    await db.delete(schema.userRateLevels).where(eq(schema.userRateLevels.workspaceId, a.s.workspaceId));
+    await importRateCard(gf, TABLE);
+    await setUserLevel(gf, a.zora.userId, "2");
+    await setUserLevel(gf, a.lead.userId, "2b");
+    const [ou] = await db.insert(schema.users).values({ workspaceId: a.s.workspaceId, email: `ops-lv-${u()}@verve.example`, displayName: "Rita Rate (Sales Operations, fiktiv)" }).returning();
+    await (await import("@/modules/governance/service")).assignRole(await actorFor("admin"), { userId: ou!.id, role: "SALES_OPS" });
+    const ops = (await loadActor(ou!.id))!;
+    for (const who of [gf, ops]) {
+      const o = await levelOverview(who);
+      const zora = o.rows.find((r) => r.userId === a.zora.userId)!;
+      expect(zora).toEqual({ userId: a.zora.userId, name: a.zora.displayName, teams: [a.t.name], lead: false, level: { code: "2", title: "Stufe Zwei (fiktiv)", dayRate: 222 } });
+      expect(o.rows.find((r) => r.userId === a.lead.userId)).toMatchObject({ lead: true, level: { code: "2b" } });
+      expect(o.rows.find((r) => r.userId === a.anton.userId)?.level).toBeNull();
+      expect(o.byLevel.find((l) => l.code === "2")?.count).toBe(1);
+      expect(o.withoutLevel).toBe(o.rows.filter((r) => !r.level).length);
+      // nach Level sortiert, ohne Level zuletzt
+      expect(o.rows.findIndex((r) => r.userId === a.zora.userId)).toBeLessThan(o.rows.findIndex((r) => r.userId === a.anton.userId));
+      // keine Gehaltsangaben in der Antwort
+      expect(JSON.stringify(o)).not.toMatch(/maxSalary|baseHourly|hourlyRate|22222|11111/);
+    }
+    // Teamleitung und Teammitglied sehen die Gesamtübersicht nicht
+    await expect(levelOverview(a.lead)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(levelOverview(a.zora)).rejects.toBeInstanceOf(ForbiddenError);
+    // Rechteseite nennt die neue Sicht
+    expect((await rightsOf(gf, ops.userId)).capabilities.find((c) => c.area === "Ratecard-Level aller internen Berater")?.level).toBe("alle");
+  });
+
   it("Level je Person: Teamleitung nur eigenes Team, nie sich selbst, nie andere Teamleitungen; GF alle außer sich", async () => {
     const { importRateCard, levelsFor, setUserLevel, levelRoster } = await import("@/modules/ratecard/service");
     const a = await team();

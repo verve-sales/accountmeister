@@ -314,7 +314,57 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {backoffice && <BackofficeArea actor={actor} />}
       {roleAreas.length > 0 && <h2 className="start-section">Lage</h2>}
       {roleAreas}
+      <LevelOverviewCard actor={actor} />
     </div>
+  );
+}
+
+/** e170: Interne Berater und ihre Ratecard-Einordnung – für Geschäftsführung und Sales Operations (ohne Satz/h und Zielgehalt). */
+async function LevelOverviewCard({ actor }: { actor: Actor }) {
+  const { canSeeLevelOverview, levelOverview } = await import("@/modules/ratecard/service");
+  if (!canSeeLevelOverview(actor)) return null;
+  const o = await levelOverview(actor).catch(() => null);
+  if (!o) return null;
+  const eur = (n: number | null) => (n == null ? "–" : `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`);
+  const ceo = hasRole(actor, "CEO");
+  return (
+    <section className="card" id="ratecard-level" aria-label="Interne Berater und Ratecard-Level">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="font-semibold">Interne Berater · Ratecard-Level</h2>
+        <span className="muted text-sm">{o.rows.length} {o.rows.length === 1 ? "Person" : "Personen"}{o.withoutLevel ? ` · ${o.withoutLevel} ohne Level` : ""}</span>
+        <Link href="/ratecard" className="ml-auto text-sm">{ceo ? "Ratecard und Level pflegen" : "Ratecard öffnen"}</Link>
+      </div>
+      {o.rows.length === 0 ? (
+        <p className="muted mt-2 text-sm">Noch keine internen Berater in einem Team und noch kein Level vergeben.</p>
+      ) : (
+        <>
+          <p className="mt-2 flex flex-wrap gap-2 text-sm">
+            {o.byLevel.filter((l) => l.count > 0).map((l) => <span key={l.code} className="chip"><strong>{l.count}</strong> Level {l.code} · {l.title}</span>)}
+            {o.withoutLevel > 0 && <span className="chip" data-tone="warn"><strong>{o.withoutLevel}</strong> ohne Level</span>}
+          </p>
+          <details className="mt-3" open={o.rows.length <= 12}>
+            <summary className="cursor-pointer text-sm">Alle Personen mit Level, Stufe und Ratecard-Tagessatz</summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="list text-sm">
+                <thead><tr><th>Person</th><th>Team</th><th>Level</th><th>Stufe</th><th style={{ textAlign: "right" }}>Ratecard / Tag</th></tr></thead>
+                <tbody>
+                  {o.rows.map((r) => (
+                    <tr key={r.userId}>
+                      <td>{r.name}{r.lead && <span className="muted"> · Teamleitung</span>}</td>
+                      <td>{r.teams.join(", ") || "–"}</td>
+                      <td>{r.level ? <strong>{r.level.code}</strong> : <span className="muted">ohne Level</span>}</td>
+                      <td>{r.level?.title ?? "–"}</td>
+                      <td style={{ textAlign: "right" }}>{r.level ? eur(r.level.dayRate) : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <p className="muted mt-2 text-xs">Das Level vergibt die Teamleitung für ihr Team bzw. die Geschäftsführung. Hier steht nur die Einordnung – kein Satz/h und kein Zielgehalt.</p>
+        </>
+      )}
+    </section>
   );
 }
 

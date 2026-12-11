@@ -3,7 +3,7 @@ import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
-import { isBackoffice } from "@/modules/conversion/profile";
+import { BACKOFFICE_TEAM_KEY, isBackoffice } from "@/modules/conversion/profile";
 import { INTERNAL_ROLES, type InternalRole } from "@/modules/provision/model";
 
 /**
@@ -13,6 +13,9 @@ import { INTERNAL_ROLES, type InternalRole } from "@/modules/provision/model";
  *  - Tabelle pflegen: Geschäftsführung.
  *  - Level einer Person sehen und pflegen: Teamleitung für die Mitglieder ihrer Teams (nicht für andere Teamleitungen),
  *    Geschäftsführung für alle internen Personen – auch für sich selbst. Sonst sieht oder pflegt niemand das eigene Level.
+ *  - e170: Die Übersicht „Interne Berater und Ratecard-Level“ (Startseite) sehen Geschäftsführung und Sales Operations –
+ *    nur lesend, mit Level, Stufe und Ratecard-Tagessatz; „Satz/h“ und „max. Zielgehalt“ sind nicht enthalten.
+ *    Pflegen bleibt bei Teamleitung und Geschäftsführung.
  *  - e115: Die Tabelle ist die eine Quelle – auch der Provisionsrechner liest Stufen und Tagessätze von hier.
  */
 
@@ -145,6 +148,51 @@ export async function setUserLevel(actor: Actor, userId: string, code: string | 
     await db.insert(schema.userRateLevels).values({ userId, workspaceId: actor.workspaceId, levelCode: level.code, setBy: actor.userId, setAt: new Date() }).onConflictDoUpdate({ target: schema.userRateLevels.userId, set: { levelCode: level.code, setBy: actor.userId, setAt: new Date() } });
   }
   await recordAudit(db, actor, "ratecard.level_set", "USER", userId, { level: code ?? null, vorher: prev?.levelCode ?? null });
+}
+
+export type LevelOverviewRow = { userId: string; name: string; teams: string[]; lead: boolean; level: PersonLevel | null };
+export type LevelOverview = { rows: LevelOverviewRow[]; byLevel: { code: string | null; title: string; dayRate: number | null; count: number }[]; withoutLevel: number };
+
+export function canSeeLevelOverview(actor: Actor): boolean {
+  return isCeo(actor) || actor.roles.has("SALES_OPS");
+}
+
+/**
+ * e170: Übersicht der internen Berater mit ihrer Ratecard-Einordnung – für Geschäftsführung und Sales Operations.
+ * „Interne Berater“: aktive Personen, die in einem Team außer Sales Operations/Backoffice sind oder ein Level tragen.
+ * Enthält bewusst weder „Satz/h“ noch „max. Zielgehalt“ (die sehen nur Geschäftsführung und Teamleitungen).
+ */
+export async function levelOverview(actor: Actor): Promise<LevelOverview> {
+  if (!canSeeLevelOverview(actor)) throw new ForbiddenError("Die Übersicht der Ratecard-Level sehen Geschäftsführung und Sales Operations.");
+  const [users, teams, assigned, levels] = await Promise.all([
+    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true } }),
+    db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true)), columns: { id: true, key: true, name: true } }),
+    db.query.userRateLevels.findMany({ where: eq(schema.userRateLevels.workspaceId, actor.workspaceId) }),
+    db.query.rateCardLevels.findMany({ where: eq(schema.rateCardLevels.workspaceId, actor.workspaceId) }),
+  ]);
+  const lines = teams.filter((t) => t.key !== "SALES_OPS" && t.key !== BACKOFFICE_TEAM_KEY);
+  const members = lines.length ? await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, lines.map((t) => t.id)), columns: { teamId: true, userId: true, role: true } }) : [];
+  const teamName = new Map(lines.map((t) => [t.id, t.name]));
+  const sorted = [...levels].sort((a, b) => a.sortOrder - b.sortOrder);
+  const rank = new Map(sorted.map((l, i) => [l.code, i]));
+  const rows: LevelOverviewRow[] = [];
+  for (const u of users) {
+    const mine = members.filter((m) => m.userId === u.id);
+    const a = assigned.find((x) => x.userId === u.id);
+    if (!mine.length && !a) continue;
+    const l = a ? levels.find((x) => x.code === a.levelCode) : null;
+    rows.push({
+      userId: u.id,
+      name: u.displayName,
+      teams: mine.map((m) => teamName.get(m.teamId)!).sort((x, y) => x.localeCompare(y, "de")),
+      lead: mine.some((m) => m.role === "LEITUNG"),
+      level: a ? { code: a.levelCode, title: l?.title ?? "?", dayRate: l?.dayRate ?? null } : null,
+    });
+  }
+  const pos = (r: LevelOverviewRow) => (r.level ? rank.get(r.level.code) ?? sorted.length : sorted.length + 1);
+  rows.sort((x, y) => pos(x) - pos(y) || x.name.localeCompare(y.name, "de"));
+  const byLevel = sorted.map((l) => ({ code: l.code as string | null, title: l.title, dayRate: l.dayRate, count: rows.filter((r) => r.level?.code === l.code).length }));
+  return { rows, byLevel, withoutLevel: rows.filter((r) => !r.level).length };
 }
 
 /**
