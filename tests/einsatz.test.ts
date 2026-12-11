@@ -132,6 +132,30 @@ describe("Etappe 29 (E2): Einsatz aus Auswahl, Status, Perioden, Vertragslage", 
 });
 
 describe("Etappe 29 (E2): Betreuung, Check-ins, Verlängerung, Sales-Signal", () => {
+  it("e171: Betreuung mit einem Klick übernehmen – angefragt oder schon zugewiesen; fremde Person nicht", async () => {
+    const { takeOverCare } = await import("@/modules/engagements/care");
+    const david = await actorFor("david");
+    const ops = await makeSalesOps("Kira Klick (Sales Operations, fiktiv)");
+    const other = await makeSalesOps("Fred Fremd (Sales Operations, fiktiv)");
+    // angefragt: ein Klick nimmt an, trägt ein und erledigt
+    const { engagement: e } = await selectedEngagement(david, "Einsatz Ein-Klick (fiktiv)");
+    const w = await requestCareHandover(david, e.id, { target: ops.userId, reason: "Übergabe an Sales Ops (fiktiv)" });
+    await expect(takeOverCare(other, w.id)).rejects.toThrow();
+    const done = await takeOverCare(ops, w.id);
+    expect(done.status).toBe("ERLEDIGT");
+    expect(done.result).toBe("Betreuung übernommen.");
+    const d = await getEngagementDetail(ops, e.id);
+    expect(d.cares.filter((c) => !c.toDate).map((c) => c.userId)).toEqual([ops.userId]);
+    await expect(takeOverCare(ops, w.id)).rejects.toThrow(/abgeschlossen/);
+    // schon angenommen (Status offen): der Klick schließt nur noch ab, die Zuordnung bleibt einmalig
+    const { engagement: e2 } = await selectedEngagement(david, "Einsatz Ein-Klick zwei (fiktiv)");
+    const w2 = await requestCareHandover(david, e2.id, { target: ops.userId, reason: "Übergabe an Sales Ops (fiktiv)" });
+    await actOnWorkItem(ops, w2.id, { version: w2.version, action: "ANNEHMEN" });
+    await expect(takeOverCare(other, w2.id)).rejects.toThrow(/anderen Person/);
+    expect((await takeOverCare(ops, w2.id)).status).toBe("ERLEDIGT");
+    expect((await getEngagementDetail(ops, e2.id)).cares.filter((c) => !c.toDate && c.userId === ops.userId)).toHaveLength(1);
+  });
+
   it("A06/A07: Übergabe an Sales Ops aktiviert die Betreuung; Abschluss des Vorgangs beendet sie nicht; Wechsel entzieht die alte Zuordnung", async () => {
     const david = await actorFor("david");
     const ops = await makeSalesOps();

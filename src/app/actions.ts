@@ -1453,6 +1453,14 @@ export async function workItemAction(fd: FormData) {
   }, labels[data.action ?? ""] ?? "Gespeichert.");
 }
 
+/** e171: Betreuungsübergabe mit einem Klick annehmen – Zuordnung am Einsatz und Aufgabe erledigt. */
+export async function takeOverCareAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {
+    await (await import("@/modules/engagements/care")).takeOverCare(actor, data.workItemId ?? "");
+  }, "Betreuung übernommen – du bist am Einsatz eingetragen, die Aufgabe ist erledigt.");
+}
+
 export async function reassignWorkItemAction(fd: FormData) {
   const data = formToObject(fd);
   return run(backOf(data, `/aufgaben/${data.workItemId ?? ""}`), async (actor) => {

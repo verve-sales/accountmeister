@@ -9,7 +9,7 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { Comments, SlaBadge, WorkList } from "@/components/Work";
 import { WorkCreateForm } from "@/components/WorkCreateForm";
 import { fmtDate, fmtDateTime } from "@/lib/labels";
-import { reassignWorkItemAction, toggleChecklistAction, updateWorkItemAction, watchWorkItemAction, workItemAction } from "../../actions";
+import { reassignWorkItemAction, takeOverCareAction, toggleChecklistAction, updateWorkItemAction, watchWorkItemAction, workItemAction } from "../../actions";
 
 const ACTION_TEXT: Record<string, string> = {
   "work.created": "angelegt",
@@ -56,6 +56,8 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
   const back = `/aufgaben/${w.id}`;
   const final = w.status === "ERLEDIGT" || w.status === "VERWORFEN";
   const worker = r.assignee || (!w.assigneeUserId && r.teamMember);
+  // e171: Betreuungsübergabe – ein Klick statt Annehmen/Beginnen/Abschließen
+  const careTake = w.kind === "BETREUUNG" && !final && ((w.status === "ANGEFRAGT" && (r.assignee || (!w.assigneeUserId && (r.teamMember || r.teamLead)))) || (["OFFEN", "IN_ARBEIT", "BLOCKIERT"].includes(w.status) && r.assignee));
   const targets = await workTargets(actor);
   // e147: die Aufgabe führt zur Arbeit – laufende Einsätze des Kunden und die passenden Arbeitsorte, soweit ich sie sehen darf
   const related = !final && w.accountId ? await (async () => {
@@ -139,14 +141,24 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
       {!final && (
         <section className="card space-y-3">
           <h2 className="font-semibold">Nächster Schritt</h2>
+          {careTake && (
+            <div className="space-y-2">
+              <p className="text-sm">Mit einem Klick bist du als Betreuung an diesem Einsatz eingetragen, {w.requesterName} wird informiert und die Aufgabe ist erledigt. Mehr ist hier nicht zu tun.</p>
+              <form action={takeOverCareAction}>
+                <input type="hidden" name="workItemId" value={w.id} />
+                <input type="hidden" name="back" value={back} />
+                <button className="btn" type="submit">Betreuung übernehmen</button>
+              </form>
+            </div>
+          )}
           {w.status === "ANGEFRAGT" && (r.assignee || (!w.assigneeUserId && (r.teamMember || r.teamLead))) && (
             <div className="flex flex-wrap gap-3 items-end">
-              <Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ANNEHMEN" label={w.assigneeUserId ? "Annehmen" : "Übernehmen"} />
+              {!careTake && <Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ANNEHMEN" label={w.assigneeUserId ? "Annehmen" : "Übernehmen"} />}
               <details className="inline-details"><summary className="btn btn-secondary btn-small" style={{ listStyle: "none", cursor: "pointer" }}>Ablehnen …</summary><div className="mt-2"><Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="ABLEHNEN" label="Ablehnung senden" secondary note noteLabel="Warum nicht? (Pflicht)" /></div></details>
             </div>
           )}
           {w.status === "ANGEFRAGT" && !(r.assignee || (!w.assigneeUserId && (r.teamMember || r.teamLead))) && <p className="text-sm muted">Wartet auf Annahme durch {w.assigneeName ?? w.teamName}.</p>}
-          {["OFFEN", "IN_ARBEIT", "BLOCKIERT"].includes(w.status) && worker && (
+          {["OFFEN", "IN_ARBEIT", "BLOCKIERT"].includes(w.status) && worker && !careTake && (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-3 items-end">
                 {w.status === "OFFEN" && <Btn id={w.id} version={w.version} back={back} resultPlaceholder={resultPlaceholder} action="STARTEN" label="Beginnen" secondary />}
@@ -190,7 +202,7 @@ export default async function VorgangPage({ params, searchParams }: { params: Pr
 
       {checklist.length > 0 && (
         <section className="card">
-          <h2 className="font-semibold mb-2">Checkliste ({checklist.filter((c) => c.done).length}/{checklist.length})</h2>
+          <h2 className="font-semibold mb-2">Checkliste {w.kind === "BETREUUNG" ? "– freiwillig, für die Zeit nach der Übernahme " : ""}({checklist.filter((c) => c.done).length}/{checklist.length})</h2>
           <ul className="space-y-1">
             {checklist.map((c, i) => (
               <li key={i} className="text-sm">

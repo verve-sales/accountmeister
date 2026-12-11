@@ -8,7 +8,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { notify, resolveNotifications } from "@/modules/notifications/service";
 import { engagementLabel } from "./label";
-import { createWorkItem, FINAL as WORK_FINAL } from "@/modules/work/service";
+import { actOnWorkItem, createWorkItem, FINAL as WORK_FINAL } from "@/modules/work/service";
 import { ensureDefaultTeams } from "@/modules/work/teams";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { captureObservation } from "@/modules/signals/service";
@@ -94,6 +94,22 @@ export async function activateCareFromWorkItem(tx: Tx, actor: Actor, item: typeo
   await tx.update(schema.checkins).set({ ownerUserId: assigneeUserId, updatedAt: new Date() }).where(and(eq(schema.checkins.engagementId, e.id), eq(schema.checkins.side, role === "CUSTOMER_CARE" ? "KUNDE" : "FREELANCER"), inArray(schema.checkins.status, ["FAELLIG", "ANGEFRAGT", "GEPLANT"])));
   await recordAudit(tx, actor, "care.activated", "ENGAGEMENT", e.id, { rolle: role, person: assigneeUserId, vorher: current.map((c) => c.userId) });
   await notify(tx, { workspaceId: e.workspaceId, userIds: [e.bdUserId, item.requesterUserId], kind: "ANGENOMMEN", title: `${careRoleLabel[role]} übernommen: ${await engagementLabel(db, e)}`, link: `/einsaetze/${e.id}`, actorUserId: actor.userId });
+}
+
+/**
+ * e171: Betreuung mit einem Klick übernehmen. Nimmt die Übergabe an (falls noch angefragt), trägt die Person als Betreuung
+ * am Einsatz ein (auch wenn die Aufgabe ihr nur zugewiesen wurde, ohne dass sie „annehmen“ konnte) und schließt die Aufgabe ab.
+ * Die Betreuung bleibt nach dem Abschluss bestehen. Rechte prüft actOnWorkItem (angefragte Person bzw. Mitglied des Teams).
+ */
+export async function takeOverCare(actor: Actor, workItemId: string) {
+  let item = await db.query.workItems.findFirst({ where: and(eq(schema.workItems.id, workItemId), eq(schema.workItems.workspaceId, actor.workspaceId)) });
+  if (!item || item.kind !== "BETREUUNG") throw new NotFoundError("Betreuungsübergabe");
+  if ((WORK_FINAL as readonly string[]).includes(item.status)) throw new TransitionError("Diese Übergabe ist bereits abgeschlossen.");
+  if (item.status === "ANGEFRAGT") item = await actOnWorkItem(actor, item.id, { version: item.version, action: "ANNEHMEN" });
+  else if (item.assigneeUserId !== actor.userId) throw new ForbiddenError("Die Übergabe liegt bei einer anderen Person.");
+  const accepted = item;
+  await db.transaction((tx) => activateCareFromWorkItem(tx, actor, accepted, actor.userId));
+  return actOnWorkItem(actor, accepted.id, { version: accepted.version, action: "ABSCHLIESSEN", result: "Betreuung übernommen." });
 }
 
 /** Betreuung direkt vergeben/beenden (BD-Kontext) – ohne Übergabevorgang, z. B. Vertretung oder Korrektur. */
