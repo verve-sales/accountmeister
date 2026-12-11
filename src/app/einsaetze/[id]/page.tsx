@@ -266,6 +266,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
                 {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-small" type="submit">Kunde will verlängern</button></form>}
                 {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
                 {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
+                {p.kind === "NACHHALTEN" && <Link href="/angebot-bestellung" className="btn btn-small">Bestellung hochladen</Link>}
                 {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
                 {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
                 {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
@@ -287,14 +288,14 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
         <section className="card" id="strang" aria-label="Strang">
           <div className="flex flex-wrap items-baseline gap-2 mb-2">
             <h2 className="font-semibold">Strang: {strand.person} bei {strand.groupName}</h2>
-            <span className="muted text-xs">alle Abschnitte in zeitlicher Folge – ein Klick öffnet den Abschnitt</span>
+            <span className="muted text-xs">alle Abschnitte in zeitlicher Folge – ein Klick öffnet den Abschnitt; umrandet ist der, den du gerade siehst</span>
           </div>
           <ol className="flex flex-wrap items-stretch gap-2 list-none p-0 m-0">
             {strand.sections.map((x, i) => (
               <li key={x.id} className="flex items-center gap-2">
                 {i > 0 && <span aria-hidden="true" className="muted">→</span>}
                 <Link href={x.href} className="no-underline" aria-current={x.current ? "page" : undefined} style={{ display: "block", padding: ".35rem .6rem", borderRadius: 8, border: x.current ? "2px solid var(--accent, #2b59c3)" : "1px solid var(--border)", background: x.current ? "var(--surface-2)" : undefined, minWidth: "9rem" }}>
-                  <span className="text-xs muted">{sectionLabel[x.kind]} · {x.status}</span>
+                  <span className="text-xs muted">{sectionLabel[x.kind]} · {x.status}{x.current ? " · diese Seite" : ""}</span>
                   <span className="block text-sm" style={{ fontWeight: x.current ? 600 : 400 }}>{x.label.length > 42 ? `${x.label.slice(0, 40)}…` : x.label}</span>
                   <span className="block text-xs muted">{x.start ? fmtDate(x.start) : "?"} – {x.end ? fmtDate(x.end) : "offen"}</span>
                 </Link>

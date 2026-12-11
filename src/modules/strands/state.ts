@@ -67,7 +67,7 @@ export async function strandStates(workspaceId: string, today = todayIso()): Pro
       if (cEnd && toEnd !== null && toEnd < 0 && current.status !== "ABGESCHLOSSEN" && (!st.successor || st.successor.kind === "ANGEBOT")) {
         st.points.push({ key: `ende:${href}`, kind: "ENDE", engagementId: current.id, title: "Ende überschritten – abschließen oder verlängern", detail: `Ende war ${de(cEnd)}`, due: cEnd, overdue: true, actions: ["ABSCHLIESSEN"] });
       } else if (st.successor?.kind === "ANGEBOT" && current.status !== "ENDET") {
-        st.points.push({ key: `ren:${href}`, kind: "NACHHALTEN", engagementId: current.id, title: `Folgeangebot nachhalten (${st.successor.label})`, detail: `bis ${de(st.successor.end)} angeboten · endet in ${toEnd ?? "?"} Tagen`, due: cEnd, overdue: toEnd !== null && toEnd <= EXPIRY_URGENT_DAYS, actions: ["ENDET"] });
+        st.points.push({ key: `ren:${href}`, kind: "NACHHALTEN", engagementId: current.id, title: `Folgeangebot ist verschickt – wartet auf die Bestellung des Kunden (${st.successor.label})`, detail: `angeboten bis ${de(st.successor.end)} · dieser Einsatz endet in ${toEnd ?? "?"} Tagen · erledigt sich, sobald die Bestellung hochgeladen ist`, due: cEnd, overdue: toEnd !== null && toEnd <= EXPIRY_URGENT_DAYS, actions: ["ENDET"] });
       } else if (!st.successor && current.status !== "ENDET" && !said && toEnd !== null && (toEnd <= EXPIRY_WINDOW_DAYS || !!agreed) && STARTED.includes(current.status)) {
         st.points.push(agreed
           ? { key: `ren:${href}`, kind: "FOLGE", engagementId: current.id, title: `Verlängerung bis ${de(dec!.proposedTo)} umsetzen (Angebot, Bestellung, Vertrag)`, detail: `endet in ${toEnd} Tagen`, due: cEnd, overdue: toEnd <= EXPIRY_URGENT_DAYS, actions: ["ENDET"] }
