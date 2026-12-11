@@ -204,6 +204,26 @@ describe("e67 Auftragseingang: Ablauf", () => {
     expect((await recheckProjectItems(s.workspaceId, [two]))[0]!.detail).toBe(`Projekt ist in Moco archiviert, der Einsatz läuft hier noch${tail}`);
   });
 
+  it("e168: am bestätigten Angebot lässt sich die fehlende Person nachtragen; nach der Beauftragung nicht mehr hier", async () => {
+    const s = await ensureSeed();
+    const ops = await makeSalesOps();
+    const { amendOfferCase } = await import("@/modules/o2o/service");
+    const no = `NT-${uniq()}`;
+    const c = await createOfferWithoutDocument(ops, { channel: "DIREKT", partnerAccountId: s.accountId, role: "Programm-Managerin", offerNumber: no, startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "809,76" });
+    expect((await getCase(ops, c.id)).open).toContain("Person offen");
+    const name = `Nele Nachtrag${uniq().replace(/\d/g, "")} (fiktiv)`;
+    const r = await amendOfferCase(ops, c.id, { personKind: "FREELANCER", personNewName: name, startDate: "2027-01-01", endDate: "2027-06-30", dailyRate: "809,76", days: "100", offerNumber: no });
+    expect(r.personName).toBe(name);
+    expect(Number(r.dailyRate)).toBe(809.76);
+    expect(r.days).toBe(100);
+    expect((await getCase(ops, c.id)).open).not.toContain("Person offen");
+    expect((await db.query.offers.findFirst({ where: eq(schema.offers.id, c.offerId!) }))!.title).toContain(name);
+    await expect(amendOfferCase(ops, c.id, { startDate: "2027-06-30", endDate: "2027-01-01" })).rejects.toThrow(/Ende liegt vor dem Start/);
+    await db.update(schema.orderCases).set({ status: "BEAUFTRAGT" }).where(eq(schema.orderCases.id, c.id));
+    await expect(amendOfferCase(ops, c.id, { personNewName: "x y" })).rejects.toThrow(/am Einsatz/);
+    await db.update(schema.orderCases).set({ status: "ANGEBOT_VERSENDET" }).where(eq(schema.orderCases.id, c.id));
+  });
+
   it("Absage setzt Angebot abgelehnt und Chance zurückgestellt; Entwurf verwerfen löscht ihn", async () => {
     const s = await ensureSeed();
     const ops = await makeSalesOps();

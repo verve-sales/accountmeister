@@ -10,7 +10,7 @@ import { canUseOrderIntake, caseChoices, caseStatusLabel, channelLabel, deviatio
 import type { PlanStep } from "@/modules/o2o/plan";
 import { NotFoundError } from "@/lib/errors";
 import { isoDe } from "@/lib/labels";
-import { renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, linkOfferToOrderAction, addOrderPositionAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
+import { amendOfferCaseAction, renameCaseRoleAction, confirmCollectionAction, refileCaseAction, cancelOrderCaseAction, confirmOrderCaseAction, writeCaseToMocoAction, splitRenewalCaseAction, linkOfferToOrderAction, addOrderPositionAction, setCaseTravelBudgetAction, setEndCustomerAction, uploadOrderCaseAction } from "../../actions";
 import { PendingButton } from "@/components/PendingButton";
 import { systemStates } from "../SystemDots";
 
@@ -29,7 +29,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const sug = (c.parsed ?? {}) as Partial<Suggestion> & { manual?: boolean };
   const p = sug.parsed;
   const draft = c.status === "ENTWURF";
-  const choices = draft || c.channel === "VERMITTLER" ? await caseChoices(actor) : null;
+  const choices = draft || c.channel === "VERMITTLER" || c.status === "ANGEBOT_VERSENDET" ? await caseChoices(actor) : null;
   const draftFile = draft && sug.sourceId ? await db.query.documents.findFirst({ where: eq(schema.documents.sourceId, sug.sourceId), columns: { id: true, fileName: true } }) : null;
   const base = draft && sug.matchCaseId ? await getCase(actor, sug.matchCaseId).catch(() => null) : null;
   const dev = base && p?.kind?.value === "BESTELLUNG" ? deviations(base, c) : [];
@@ -356,6 +356,33 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <div><dt className="muted text-xs">Im Accountmeister</dt><dd className="text-sm">{opp ? <Link href={`/chancen/${opp.id}`}>Chance</Link> : "–"}{eng ? <> · <Link href={`/einsaetze/${eng.id}`}>Einsatz</Link></> : null}</dd></div>
             </dl>
             {c.open.length > 0 && <div className="callout mt-3" data-tone="warn" role="note"><Icon name="alert" size={18} /><div><strong>Fehlt noch:</strong> {c.open.join(", ")}.</div></div>}
+            {/* e168: was fehlt, lässt sich hier auch eintragen – am Angebot direkt, nach der Beauftragung am Einsatz */}
+            {c.status === "ANGEBOT_VERSENDET" && choices && (
+              <details className="mt-3 text-sm" open={c.open.length > 0} id="angaben">
+                <summary className="font-semibold cursor-pointer">{c.open.length > 0 ? "Fehlende Angaben eintragen" : "Angaben ändern (Person, Zeitraum, Satz)"}</summary>
+                <form action={amendOfferCaseAction} className="grid sm:grid-cols-3 gap-x-4 gap-y-3 mt-3">
+                  <input type="hidden" name="caseId" value={c.id} />
+                  <div>
+                    <label className="label" htmlFor="am-pk">Person</label>
+                    <select id="am-pk" name="personKind" className="input" defaultValue={c.internalUserId ? "INTERN" : "FREELANCER"}><option value="FREELANCER">Freelancer</option><option value="INTERN">intern</option></select>
+                    <select name="freelancerId" className="input mt-1" defaultValue={c.freelancerId ?? ""} aria-label="Freelancer"><option value="">– Freelancer wählen –</option>{choices.freelancers.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+                    <select name="internalUserId" className="input mt-1" defaultValue={c.internalUserId ?? ""} aria-label="Interne Person"><option value="">– interne Person wählen –</option>{choices.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+                    <input name="personNewName" className="input mt-1" defaultValue={!c.freelancerId && !c.internalUserId ? c.personName ?? "" : ""} placeholder="oder Name (noch nicht angelegt)" aria-label="Name der Person" />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="am-start">Start</label><input id="am-start" type="date" name="startDate" className="input" defaultValue={c.startDate ?? ""} />
+                    <label className="label mt-2" htmlFor="am-end">Ende</label><input id="am-end" type="date" name="endDate" className="input" defaultValue={c.endDate ?? ""} />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="am-rate">Tagessatz (€, Verkauf)</label><input id="am-rate" name="dailyRate" className="input" inputMode="decimal" defaultValue={c.dailyRate != null ? String(c.dailyRate).replace(".", ",") : ""} />
+                    <label className="label mt-2" htmlFor="am-days">Tage</label><input id="am-days" name="days" className="input" inputMode="numeric" defaultValue={c.days ?? ""} />
+                    <label className="label mt-2" htmlFor="am-no">Angebotsnummer (Moco)</label><input id="am-no" name="offerNumber" className="input" maxLength={60} defaultValue={c.offerNumber ?? ""} />
+                  </div>
+                  <div className="sm:col-span-3"><button className="btn btn-secondary" type="submit">Speichern</button></div>
+                </form>
+              </details>
+            )}
+            {c.status === "BEAUFTRAGT" && c.open.length > 0 && c.engagementId && <p className="mt-2 text-sm"><Link href={`/einsaetze/${c.engagementId}?korrektur=1#korrektur`} className="link">Am Einsatz eintragen →</Link> <span className="muted">Nach der Beauftragung führt der Einsatz Person, Laufzeit, Satz und Bestellnummer.</span></p>}
             {c.statusReason && <p className="muted text-sm mt-2">Notiz: {c.statusReason}</p>}
           </section>
 

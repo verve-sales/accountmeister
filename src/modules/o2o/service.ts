@@ -1304,6 +1304,44 @@ export async function renameCaseRole(actor: Actor, caseId: string, roleRaw: stri
   return refreshSystems(row!);
 }
 
+/**
+ * e168: Angaben an einem bestätigten Angebot nachtragen oder ändern – Person, Zeitraum, Tagessatz, Tage, Angebotsnummer.
+ * Bisher nannte der Vorgang nur, was fehlt („Person offen“), ohne dass es sich eintragen ließ. Nach der Beauftragung
+ * führt der Einsatz diese Angaben; dann wird dort geändert.
+ */
+export async function amendOfferCase(actor: Actor, caseId: string, raw: Record<string, string | undefined>): Promise<CaseRow> {
+  await requireIntake(actor);
+  const c = await requireCase(actor, caseId);
+  if (c.status !== "ANGEBOT_VERSENDET") throw new TransitionError(c.status === "ENTWURF" ? "Im Entwurf die Angaben bitte direkt im Formular eintragen." : "Nach der Beauftragung werden Person, Laufzeit und Satz am Einsatz geändert.");
+  const t = (k: string) => (raw[k] ?? "").trim();
+  const date = (k: string) => { const v = t(k); if (!v) return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ValidationError("Bitte ein gültiges Datum angeben."); return v; };
+  const person = t("freelancerId") || t("internalUserId") || t("personNewName")
+    ? await resolvePersonFields(actor, { personKind: t("internalUserId") && !t("freelancerId") ? "INTERN" : t("freelancerId") && !t("internalUserId") ? "FREELANCER" : t("personKind") === "INTERN" ? "INTERN" : "FREELANCER", freelancerId: t("freelancerId"), internalUserId: t("internalUserId"), personNewName: t("personNewName").replace(/\s+/g, " ").slice(0, 200) } as ConfirmInput)
+    : { personName: c.personName, freelancerId: c.freelancerId, internalUserId: c.internalUserId };
+  const startDate = date("startDate");
+  const endDate = date("endDate");
+  plausibility({ startDate: startDate ?? "", endDate: endDate ?? "" });
+  const rate = t("dailyRate") ? parseEuro(t("dailyRate")) : null;
+  if (t("dailyRate") && (rate == null || rate <= 0)) throw new ValidationError("Bitte den Tagessatz als Zahl angeben.");
+  const days = t("days") ? Number(t("days").replace(",", ".")) : null;
+  if (days != null && (!Number.isFinite(days) || days <= 0 || days > 2000)) throw new ValidationError("Bitte die Tage als Zahl angeben.");
+  const offerNumber = t("offerNumber").slice(0, 60) || null;
+  const next = { personName: person.personName, freelancerId: person.freelancerId, internalUserId: person.internalUserId, startDate, endDate, dailyRate: rate != null ? String(rate) : null, days: days != null ? Math.round(days) : null, offerNumber };
+  const [row] = await db.update(schema.orderCases).set({ ...next, version: c.version + 1, updatedAt: new Date() }).where(eq(schema.orderCases.id, c.id)).returning();
+  // dieselben Angaben stehen am Angebot der Chance – dort mitziehen, damit es keine zwei Stände gibt
+  if (c.offerId) {
+    await db.update(schema.offers).set({
+      title: `Angebot ${next.offerNumber ?? c.number}${next.personName ? ` – ${next.personName}` : ""}`,
+      summary: [next.dailyRate ? `${next.dailyRate} €/Tag` : null, next.days ? `${next.days} Tage` : null, next.startDate && next.endDate ? `${next.startDate} bis ${next.endDate}` : null].filter(Boolean).join(" · ") || null,
+      updatedAt: new Date(),
+    }).where(eq(schema.offers.id, c.offerId));
+  }
+  if (c.opportunityId && (next.freelancerId || next.internalUserId)) await db.update(schema.opportunities).set({ kind: next.internalUserId ? "VERVE_EXPERTE" : "FREELANCER_EXPERTE", updatedAt: new Date() }).where(eq(schema.opportunities.id, c.opportunityId));
+  const changed = (["personName", "startDate", "endDate", "dailyRate", "days", "offerNumber"] as const).filter((k) => String(c[k] ?? "") !== String(next[k] ?? ""));
+  await recordAudit(db, actor, "order_case.offer_amended", "ORDER_CASE", c.id, { geaendert: changed });
+  return refreshSystems(row!);
+}
+
 /** Absage oder Rückzug (A12): Vorgang „abgesagt“ mit Grund, Chance zurückgestellt, Angebot abgelehnt, Datei bleibt. */
 export async function cancelCase(actor: Actor, caseId: string, reason: string): Promise<CaseRow> {
   await requireIntake(actor);

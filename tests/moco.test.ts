@@ -195,7 +195,10 @@ describe("Etappe 31: Moco-Anbindung", () => {
     const base = await client.projects({ includeArchived: true });
     const p1001 = base.find((p) => p.id === 1001)!;
     const p1003 = base.find((p) => p.id === 1003)!;
-    const soonEnd = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+    // ein Tag vor dem Ende im Accountmeister: früher als dort → Hinweis zur Prüfung. (Bisher „heute + 20 Tage“ – das traf
+    // am 11.12.2026 genau das Ende im Accountmeister, und es gab keinen Unterschied mehr.)
+    const amEnd = (await db.query.engagements.findFirst({ where: and(eq(schema.engagements.workspaceId, petra.workspaceId), eq(schema.engagements.mocoProjectId, 1001)) }))!.plannedEnd!;
+    const soonEnd = new Date(Date.parse(`${amEnd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
     client.projectsOverride = [
       { ...p1001, finish_date: soonEnd }, // früher als im AM → Hinweis zur Prüfung (relativ zu heute, damit der Test nicht altert)
       { ...p1003, contracts: p1003.contracts.map((c) => (c.id === 9004 ? { ...c, active: false } : c)) },

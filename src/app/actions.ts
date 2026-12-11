@@ -2639,6 +2639,15 @@ export async function renameCaseRoleAction(fd: FormData) {
   }, "Rolle geändert. Offene Moco-Schritte verwenden den neuen Namen.");
 }
 
+/** e168: Angaben am bestätigten Angebot nachtragen (Person, Zeitraum, Satz, Tage, Angebotsnummer). */
+export async function amendOfferCaseAction(fd: FormData) {
+  const id = String(fd.get("caseId") ?? "");
+  return run(`/angebot-bestellung/${id}`, async (actor) => {
+    const { amendOfferCase } = await import("@/modules/o2o/service");
+    await amendOfferCase(actor, id, formToObject(fd));
+  }, "Angaben gespeichert.");
+}
+
 export async function cancelOrderCaseAction(fd: FormData) {
   const id = String(fd.get("caseId") ?? "");
   return run(`/angebot-bestellung/${id}`, async (actor) => {
