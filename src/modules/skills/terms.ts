@@ -6,7 +6,6 @@ import type { Actor } from "@/modules/identity/actor";
 import { matchTerm, normalizeTerm, cleanLabel, type CvSource, type EntryLite, type MapRow } from "./cv";
 import { rederiveSuggestions } from "./cvimport";
 import { requireArea } from "./policy";
-import { STANDARD_TERM_MAP } from "./standard-terms";
 
 /**
  * e172 Begriffe ohne Katalogeintrag. Nicht jeder CV-Begriff wird ein Katalogeintrag: Die Geschäftsführung sortiert jeden
@@ -120,30 +119,4 @@ export async function wishList(actor: Actor): Promise<{ label: string; persons: 
     .map((r) => ({ label: r.label, n: c.all.get(r.term)?.persons ?? 0 }))
     .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, "de"))
     .map((r) => ({ label: r.label, persons: r.n >= TERM_MIN_PERSONS ? String(r.n) : `unter ${TERM_MIN_PERSONS}` }));
-}
-
-/** Startbestand der Zuordnungstabelle laden – nur Zeilen, die es noch nicht gibt und deren Einträge gültig sind. */
-export async function seedStandardTerms(actor: Actor): Promise<{ angelegt: number; vorhanden: number; ohneEintrag: number; betroffene: string[] }> {
-  await requireArea(actor, "terms.manage");
-  const ws = actor.workspaceId;
-  const [entries, rows] = await Promise.all([
-    db.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, ws), columns: { code: true, status: true } }),
-    db.query.skillTermMap.findMany({ where: eq(schema.skillTermMap.workspaceId, ws), columns: { term: true, kind: true } }),
-  ]);
-  const valid = new Set(entries.filter((e) => e.status === "VALID").map((e) => e.code));
-  const have = new Set(rows.filter((r) => r.kind !== "PROPOSED").map((r) => r.term));
-  const out = { angelegt: 0, vorhanden: 0, ohneEintrag: 0 };
-  for (const s of STANDARD_TERM_MAP) {
-    if (have.has(s.term)) out.vorhanden++;
-    else if (!s.entryCodes.every((c) => valid.has(c))) out.ohneEintrag++;
-    else {
-      await db
-        .insert(schema.skillTermMap)
-        .values({ workspaceId: ws, term: s.term, label: s.term, kind: "MAP", entryCodes: s.entryCodes, decidedBy: actor.userId })
-        .onConflictDoUpdate({ target: [schema.skillTermMap.workspaceId, schema.skillTermMap.term], set: { kind: "MAP", entryCodes: s.entryCodes, decidedBy: actor.userId, decidedAt: new Date() } });
-      out.angelegt++;
-    }
-  }
-  await recordAudit(db, actor, "skills.terms_seeded", "WORKSPACE", ws, out);
-  return { ...out, betroffene: out.angelegt ? await rederiveSuggestions(ws) : [] };
 }

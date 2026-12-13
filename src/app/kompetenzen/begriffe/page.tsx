@@ -4,7 +4,7 @@ import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
 import { canArea } from "@/modules/skills/policy";
 import { TERM_KIND_LABEL, TERM_MIN_PERSONS, termBacklog, wishList } from "@/modules/skills/terms";
-import { skillsTermDecideAction, skillsTermSeedAction, skillsTermUndecideAction } from "../../actions";
+import { skillsTermDecideAction, skillsTermUndecideAction } from "../../actions";
 import { SkillTabs } from "../Tabs";
 
 export const metadata = { title: "Kompetenzen – CV-Begriffe" };
@@ -67,7 +67,7 @@ export default async function TermsPage({ searchParams }: { searchParams: Search
           <button className="btn btn-secondary btn-small" name="kind" value="WISH">Katalogwunsch</button>
           <button className="btn btn-secondary btn-small" name="kind" value="KEYWORD">Bleibt Stichwort</button>
         </form>
-        <form action={skillsTermSeedAction}><PendingButton className="btn btn-secondary btn-small" busy="Lade …">Startbestand üblicher Schreibweisen laden</PendingButton> <span className="muted text-xs">Für den Katalogstand 2027.1; vorhandene Entscheidungen bleiben.</span></form>
+        <p className="muted text-xs">Übliche Schreibweisen gelten von selbst – etwa „Microsoft Excel“, „PRINCE2 Foundation“, „PSM I“ oder „Requirements Engineering“. Was du hier zu einem Begriff entscheidest, geht dem immer vor.</p>
       </section>
 
       <section className="card space-y-3">

@@ -11,7 +11,7 @@ import { SkillTabs } from "../../Tabs";
 
 export const metadata = { title: "Kompetenzen – CV-Vorschau" };
 
-const VIA: Record<string, string> = { DIRECT: "direkter Treffer", MAP: "Zuordnungstabelle", CHOICE: "von Hand zugeordnet", WISH: "Katalogwunsch – noch kein Eintrag", KEYWORD: "bleibt Stichwort", NONE: "ohne Katalogeintrag" };
+const VIA: Record<string, string> = { DIRECT: "direkter Treffer", MAP: "Zuordnungstabelle", STANDARD: "übliche Schreibweise", CHOICE: "von Hand zugeordnet", WISH: "Katalogwunsch – noch kein Eintrag", KEYWORD: "bleibt Stichwort", NONE: "ohne Katalogeintrag" };
 
 /** e172: Vorschau eines hochgeladenen CV – Zuordnung prüfen, dann übernehmen oder verwerfen. Stufen rechnet nur das Programm. */
 export default async function CvPreviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fehler?: string; ok?: string; erledigt?: string }> }) {
@@ -37,6 +37,7 @@ export default async function CvPreviewPage({ params, searchParams }: { params: 
       <p className="flex flex-wrap gap-2 text-sm">
         <span className="chip"><strong>{p.counts.direkt}</strong> direkte Treffer</span>
         <span className="chip"><strong>{p.counts.tabelle}</strong> über die Zuordnungstabelle</span>
+        {p.counts.ki > 0 && <span className="chip"><strong>{p.counts.ki}</strong> vom KI-Dienst zugeordnet</span>}
         <span className="chip"><strong>{p.counts.hand}</strong> von Hand</span>
         {p.counts.abgeleitet > 0 && <span className="chip"><strong>{p.counts.abgeleitet}</strong> vom KI-Dienst abgeleitet</span>}
         <span className="chip"><strong>{p.counts.ohne}</strong> ohne Katalogeintrag</span>
@@ -77,7 +78,7 @@ export default async function CvPreviewPage({ params, searchParams }: { params: 
           <thead><tr><th>Begriff</th><th>Art</th><th>Katalogeintrag</th><th>Weg</th>{preview && <th>Ändern</th>}</tr></thead>
           <tbody>{matched.map((r) => (
             <tr key={r.termId}>
-              <td>{r.label}{r.derivedLevel && <span className="muted text-xs"> · Stufe {r.derivedLevel} · {r.evidence}</span>}</td><td>{CV_SOURCE_LABEL[r.source]}</td><td>{r.entries.map((e) => e.name).join(" · ")}</td><td>{r.derivedLevel ? "aus der Erfahrung abgeleitet" : VIA[r.via]}</td>
+              <td>{r.label}{r.derivedLevel && <span className="muted text-xs"> · Stufe {r.derivedLevel} · {r.evidence}</span>}</td><td>{CV_SOURCE_LABEL[r.source]}</td><td>{r.entries.map((e) => e.name).join(" · ")}</td><td>{r.derivedLevel ? "aus der Erfahrung abgeleitet" : r.byAi ? "vom KI-Dienst zugeordnet" : VIA[r.via]}</td>
               {preview && <td><ChoiceForm uploadId={p.upload.id} termId={r.termId} choice={r.choice} options={p.options[r.source]} /></td>}
             </tr>
           ))}</tbody>

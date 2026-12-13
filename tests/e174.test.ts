@@ -261,15 +261,15 @@ describe("e174 CV annehmen: die Regel liest, der KI-Dienst liest mit und leitet 
     const p = await w.member();
     const { provider, seen } = spy();
     const r = await uploadCvFile(w.lead.actor, p.row.id, "export.json", unknownFile(p.row.displayName, { hinweis: "KI-ERFINDET" }), { provider });
-    // verworfen: ein erfundener Begriff, eine Ableitung mit erfundenem Beleg, eine mit unbekannter Katalognummer
-    expect(r).toMatchObject({ viaAi: true, dropped: 3, derived: 2 });
+    // verworfen: ein erfundener Begriff, eine Ableitung mit erfundenem Beleg, eine mit unbekannter Katalognummer, eine Zuordnung zu einem Begriff, der nicht in der Datei steht
+    expect(r).toMatchObject({ viaAi: true, dropped: 4, derived: 2 });
     for (const s of ["tara.privat@mail.example", "+49 151 0000000", "Musterweg 1", "1990-02-03", "950 Euro"]) expect(seen[0]!.text).not.toContain(s);
     const v = await cvPreview(w.lead.actor, r.uploadId);
     expect(v.upload.viaAi).toBe(true);
     expect(v.rows.map((x) => x.label)).not.toContain("Frei erfundene Fähigkeit");
     expect(levels(v)).toEqual({ "VK-0081": "2", "VK-0082": "2", "VK-0111": "1", "VK-0119": "C1" });
     for (const s of [...SECRETS, "Entwicklung von Oberflächen"]) expect(await stored(r.uploadId)).not.toContain(s);
-    expect((await aiJobs(w.ws)).at(-1)).toMatchObject({ status: "ERFOLGREICH", rejectedCount: 3 });
+    expect((await aiJobs(w.ws)).at(-1)).toMatchObject({ status: "ERFOLGREICH", rejectedCount: 4 });
   });
 
   it("unbekannte Form ohne eigene Kennung: gebunden wird an die Person selbst – der nächste Upload geht durch", async () => {

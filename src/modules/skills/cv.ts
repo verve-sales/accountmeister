@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ValidationError } from "@/lib/errors";
 import { rank, validLevel } from "./levels";
+import { STANDARD_TERM_MAP } from "./standard-terms";
 
 /**
  * e172 CV-Datei (JSON, Version 1.0): prüfen, Begriffe bereinigen, Belege zählen, dem Katalog zuordnen – reine
@@ -82,7 +83,7 @@ export function redactForAi(raw: string): string {
   return JSON.stringify(strip(JSON.parse(raw)));
 }
 
-export type AiCv = { name: string; id?: string | null; positionen: string[]; kompetenzen: string[]; zertifikate: string[]; sprachen: { sprache: string; niveau?: string | null }[]; branchen: string[]; projekte: { von?: string | null; bis?: string | null; kompetenzen: string[] }[]; abgeleitet?: { eintrag: string; stufe: number; projekte?: number[]; beleg: string }[] };
+export type AiCv = { name: string; id?: string | null; positionen: string[]; kompetenzen: string[]; zertifikate: string[]; sprachen: { sprache: string; niveau?: string | null }[]; branchen: string[]; projekte: { von?: string | null; bis?: string | null; kompetenzen: string[] }[]; abgeleitet?: { eintrag: string; stufe: number; projekte?: number[]; beleg: string }[]; zuordnung?: { begriff: string; eintrag: string }[] };
 /** Vom KI-Dienst aus der Erfahrung abgeleiteter Katalogeintrag – nach der Prüfung: gültige Nummer, wörtlicher Beleg, Stufe 1 oder 2 */
 export type DerivedSkill = { code: string; level: "1" | "2"; projects: number; months: number; lastYear: number | null };
 export const NO_CV_ID = "ohne-kennung";
@@ -92,7 +93,7 @@ export const NO_CV_ID = "ohne-kennung";
  * den die Datei nicht enthält, wird verworfen und gezählt; steht nicht einmal der Name in der Datei, gilt die ganze
  * Antwort nicht. Ergebnis ist die Form „CV Version 1.0“ – danach gelten dieselben Regeln wie für jede andere Datei.
  */
-export function groundCv(ai: AiCv, raw: string, catalogCodes: ReadonlySet<string> = new Set(), today: string = new Date().toISOString().slice(0, 10)): { cv: unknown; dropped: number; derived: DerivedSkill[]; derivedDropped: number } {
+export function groundCv(ai: AiCv, raw: string, catalogCodes: ReadonlySet<string> = new Set(), today: string = new Date().toISOString().slice(0, 10)): { cv: unknown; dropped: number; derived: DerivedSkill[]; derivedDropped: number; mappings: { term: string; code: string }[] } {
   const flat = raw.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
   const inFile = (v: string) => {
     const t = v.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
@@ -131,7 +132,15 @@ export function groundCv(ai: AiCv, raw: string, catalogCodes: ReadonlySet<string
     const prev = best.get(d.eintrag);
     if (!prev || Number(level) > Number(prev.level) || span.months > prev.months) best.set(d.eintrag, { code: d.eintrag, level: prev && Number(prev.level) > Number(level) ? prev.level : level, projects: Math.max(idx.length, prev?.projects ?? 0), months: Math.max(span.months, prev?.months ?? 0), lastYear: span.lastYear ?? prev?.lastYear ?? null });
   }
-  return { cv, dropped, derived: [...best.values()].sort((a, b) => a.code.localeCompare(b.code)), derivedDropped };
+  // Zuordnung eines Begriffs der Datei zu einem Katalogeintrag: nur für Begriffe, die wörtlich dastehen, nur auf Nummern
+  // des Katalogs, je Begriff ein Eintrag. Die Stufe kommt wie immer aus dem Beleg des Begriffs, nicht vom KI-Dienst.
+  const mappings = new Map<string, string>();
+  for (const z of ai.zuordnung ?? []) {
+    const term = normalizeTerm(z.begriff);
+    if (term && inFile(z.begriff) && catalogCodes.has(z.eintrag) && !mappings.has(term)) mappings.set(term, z.eintrag);
+    else derivedDropped++;
+  }
+  return { cv, dropped, derived: [...best.values()].sort((a, b) => a.code.localeCompare(b.code)), derivedDropped, mappings: [...mappings].map(([term, code]) => ({ term, code })) };
 }
 
 // ── e174: zweite Form „Master-JSON“ (für eine Ausschreibung aufbereiteter CV) ─────────────────────────────────────────
@@ -299,7 +308,7 @@ export function areaFits(source: CvSource, area: string): boolean {
   return area !== "LANGUAGE" && area !== "INDUSTRY";
 }
 
-export type Via = "CHOICE" | "DIRECT" | "MAP" | "WISH" | "KEYWORD" | "NONE";
+export type Via = "CHOICE" | "DIRECT" | "MAP" | "STANDARD" | "WISH" | "KEYWORD" | "NONE";
 export type Match = { via: Via; entries: EntryLite[] };
 
 /**
@@ -315,13 +324,47 @@ export function matchTerm(t: Pick<CvTerm, "term" | "source">, choice: string | n
   }
   const direct = usable.filter((e) => normalizeTerm(e.name) === t.term);
   if (direct.length) return { via: "DIRECT", entries: direct };
-  const row = map.get(t.term);
+  // die Entscheidung der Geschäftsführung geht jeder Automatik vor – auch „bleibt Stichwort“
+  const keys = termKeys(t.term);
+  const row = keys.map((k) => map.get(k)).find((r) => r && r.kind !== "PROPOSED");
   if (row?.kind === "MAP") {
     const hit = usable.filter((e) => row.entryCodes.includes(e.code));
     if (hit.length) return { via: "MAP", entries: hit };
   }
   if (row?.kind === "WISH" || row?.kind === "KEYWORD") return { via: row.kind, entries: [] };
+  // übliche Schreibweisen: Herstellername davor, Zertifikatsstufe oder Versionsnummer dahinter, Werkzeugname vor dem Doppelpunkt
+  const smart = usable.filter((e) => entryKeys(e.name).some((k) => keys.includes(k))).sort((a, b) => a.code.localeCompare(b.code));
+  if (smart.length) return { via: "DIRECT", entries: [smart[0]!] }; // bei mehreren (z. B. zwei Jira-Einträge) der grundlegende
+  const std = keys.map((k) => STANDARD.get(k)).find(Boolean);
+  if (std) {
+    const hit = usable.filter((e) => std.includes(e.code));
+    if (hit.length) return { via: "STANDARD", entries: hit };
+  }
   return { via: "NONE", entries: [] };
+}
+
+const STANDARD = new Map(STANDARD_TERM_MAP.map((r) => [r.term, r.entryCodes]));
+const VENDOR = /^(?:microsoft|ms|adobe|atlassian)\s+/;
+const SUFFIX = /\s+(?:foundation|practitioner|professional|certified|zertifiziert|zertifikat|zertifizierung|masterclass|grundlagen|basics|advanced|level\s*\d+|i{1,3}|v?\d+(?:\.\d+)*)$/;
+/** Vergleichsformen eines Begriffs: wie genannt, ohne Herstellernamen davor, ohne Zertifikatsstufe oder Versionsnummer dahinter. */
+export function termKeys(term: string): string[] {
+  const out = new Set([term]);
+  for (const base of [term, term.replace(VENDOR, "")]) {
+    let k = base;
+    for (let i = 0; i < 3; i++) {
+      out.add(k);
+      const next = k.replace(SUFFIX, "");
+      if (next === k || next.length < 2) break;
+      k = next;
+    }
+  }
+  return [...out].filter((k) => k.length >= 2);
+}
+/** Vergleichsformen eines Katalogeintrags: der Name und – bei „Werkzeug: Tätigkeit“ – der Teil vor dem Doppelpunkt. */
+export function entryKeys(name: string): string[] {
+  const full = normalizeTerm(name);
+  const head = full.includes(":") ? full.split(":")[0]!.trim() : "";
+  return head.length >= 2 ? [full, head] : [full];
 }
 
 export type Suggestion = { entryId: string; code: string; level: string; projects: number; months: number; lastYear: number | null; terms: string[] };

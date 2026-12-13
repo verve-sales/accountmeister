@@ -579,7 +579,7 @@ export class TestProvider implements AIProvider {
    * „KI-ERFINDET“, fügt er einen Begriff und eine Ableitung hinzu, die nicht in der Datei stehen.
    */
   async readCv(input: CvReadInput) {
-    const out = { name: "", id: null as string | null, positionen: [] as string[], kompetenzen: [] as string[], zertifikate: [] as string[], sprachen: [] as { sprache: string; niveau: string | null }[], branchen: [] as string[], projekte: [] as { von: string | null; bis: string | null; kompetenzen: string[] }[], abgeleitet: [] as { eintrag: string; stufe: number; projekte: number[]; beleg: string }[] };
+    const out = { name: "", id: null as string | null, positionen: [] as string[], kompetenzen: [] as string[], zertifikate: [] as string[], sprachen: [] as { sprache: string; niveau: string | null }[], branchen: [] as string[], projekte: [] as { von: string | null; bis: string | null; kompetenzen: string[] }[], abgeleitet: [] as { eintrag: string; stufe: number; projekte: number[]; beleg: string }[], zuordnung: [] as { begriff: string; eintrag: string }[] };
     const sentences: { text: string; project: number | null }[] = [];
     const collect = (v: unknown, project: number | null) => {
       if (typeof v === "string") { if (v.length >= 25) sentences.push({ text: v, project }); }
@@ -628,7 +628,15 @@ export class TestProvider implements AIProvider {
       const hits = sentences.filter((s) => s.text.toLowerCase().includes(word));
       if (hits.length) out.abgeleitet.push({ eintrag: code.trim(), stufe: 4, projekte: [...new Set(hits.flatMap((h) => (h.project === null ? [] : [h.project])))], beleg: hits[0]!.text });
     }
+    // Zuordnung (e175): ein Begriff der Datei, der als ganzes Wort im Namen eines Katalogeintrags vorkommt, ohne ihm zu gleichen
+    const lines = input.catalog.split("\n").map((l) => l.split(" | ")).filter((c) => c.length >= 3);
+    for (const term of [...out.kompetenzen, ...out.zertifikate, ...out.branchen]) {
+      const t = term.toLowerCase().replace(/\(.*?\)/g, "").trim();
+      const hit = t.length >= 4 ? lines.find((c) => { const n = c[2]!.replace(/\(.*?\)/g, "").trim().toLowerCase(); return n !== t && n.split(/[\s:,]+/).includes(t); }) : undefined;
+      if (hit) out.zuordnung.push({ begriff: term, eintrag: hit[0]!.trim() });
+    }
     if (input.text.includes("KI-ERFINDET")) {
+      out.zuordnung.push({ begriff: "Steht nicht in der Datei", eintrag: (lines[0]?.[0] ?? "VK-0000").trim() });
       out.kompetenzen.push("Frei erfundene Fähigkeit");
       out.abgeleitet.push({ eintrag: (input.catalog.split(" | ")[0] ?? "VK-0000").trim(), stufe: 4, projekte: [0], beleg: "Diese Textstelle steht nirgends in der Datei." });
       out.abgeleitet.push({ eintrag: "VK-9999", stufe: 2, projekte: [], beleg: sentences[0]?.text ?? "" });

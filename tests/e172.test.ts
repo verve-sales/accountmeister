@@ -17,7 +17,7 @@ import { saveProfile, setProfileStatus } from "@/modules/skills/profiles";
 import { decideSuggestion, moveToSuccessor, selfView, setSelf } from "@/modules/skills/self";
 import { STANDARD_CATALOG } from "@/modules/skills/standard-catalog";
 import { STANDARD_TERM_MAP } from "@/modules/skills/standard-terms";
-import { decideTerm, seedStandardTerms, termBacklog, undecideTerm, wishList } from "@/modules/skills/terms";
+import { decideTerm, termBacklog, undecideTerm, wishList } from "@/modules/skills/terms";
 import { actorFor, ensureSeed } from "./helpers";
 
 // Nur fiktive Daten – keine echte CV-Datei, keine echten Personen oder Kunden.
@@ -729,7 +729,6 @@ describe("e172 Begriffe ohne Katalogeintrag", () => {
     await expect(decideTerm(a, "Zauberwerkzeug", "KEYWORD")).rejects.toBeInstanceOf(ForbiddenError);
     await expect(undecideTerm(a, "Zauberwerkzeug")).rejects.toBeInstanceOf(ForbiddenError);
     await expect(wishList(a)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(seedStandardTerms(a)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it.each<[string, string, string, string[], RegExp]>([
@@ -849,18 +848,22 @@ describe("e172 Begriffe ohne Katalogeintrag", () => {
     expect((await termBacklog(w.ceo)).proposals.find((x) => x.term === term)).toBeUndefined();
   });
 
-  it("Startbestand: legt nur Zeilen mit gültigen Einträgen an, lässt Entschiedenes stehen, ist wiederholbar", async () => {
-    await decideTerm(w.ceo, "english", "KEYWORD");
-    const first = await seedStandardTerms(w.ceo);
-    expect(first.vorhanden).toBeGreaterThanOrEqual(1);
-    expect(first.ohneEintrag).toBeGreaterThan(50); // der Testkatalog ist klein
-    const row = async (term: string) => db.query.skillTermMap.findFirst({ where: and(eq(schema.skillTermMap.workspaceId, w.ws), eq(schema.skillTermMap.term, term)) });
-    expect((await row("english"))?.kind).toBe("KEYWORD");
-    expect(await row("versicherung")).toMatchObject({ kind: "MAP", entryCodes: ["VK-0111"] });
-    expect(await row("excel")).toBeUndefined(); // VK-0056 gibt es im Testkatalog nicht
-    const again = await seedStandardTerms(w.ceo);
-    expect(again.angelegt).toBe(0);
-    expect(again.vorhanden).toBe(first.vorhanden + first.angelegt);
+  it("übliche Schreibweisen gelten von selbst – und die Entscheidung der Geschäftsführung geht ihnen vor", async () => {
+    const p = await w.member();
+    const up = await uploadCv(w.la, p.row.id, "cv.json", cvFile(p.row.displayName, { kompetenzen: [], projekte: [], zertifikate: [], sprachen: [{ sprache: "English", niveau: "C1" }], branchen: ["Versicherung", "Insurance P&C"] }));
+    let v = await cvPreview(w.la, up.uploadId);
+    expect(v.rows.find((r) => r.label === "English")).toMatchObject({ via: "STANDARD", entries: [{ code: "VK-0119" }] });
+    expect(v.rows.find((r) => r.label === "Versicherung")).toMatchObject({ via: "STANDARD", entries: [{ code: "VK-0111" }] });
+    expect(v.suggestions.map((s) => s.code)).toEqual(["VK-0111", "VK-0119"]);
+    expect((await termBacklog(w.ceo)).open.map((t) => t.term)).not.toContain("versicherung");
+    await decideTerm(w.ceo, "Versicherung", "KEYWORD");
+    await decideTerm(w.ceo, "Insurance P&C", "KEYWORD");
+    v = await cvPreview(w.la, up.uploadId);
+    expect(v.rows.find((r) => r.label === "Versicherung")).toMatchObject({ via: "KEYWORD", entries: [] });
+    expect(v.suggestions.map((s) => s.code)).toEqual(["VK-0119"]);
+    await undecideTerm(w.ceo, "Versicherung");
+    await undecideTerm(w.ceo, "Insurance P&C");
+    await discardCv(w.la, up.uploadId);
   });
 });
 

@@ -49,6 +49,22 @@ hinaus, und die Selbsteinschätzung kommt weiter aus der Academy. Die Schalter l
 - Zwei Dateiformen liest die Regel ohne KI: „CV Version 1.0“ und „Master-JSON“ (für eine Ausschreibung aufbereiteter
   CV; gebunden wird an `berater_id`, die Kontaktmail der Datei wird nicht gelesen).
 
+## e175: Trefferquote
+
+Der erste echte Upload traf unter zehn Prozent. Drei Ursachen, alle behoben:
+- Die Antwort des KI-Dienstes wurde von der Ausgabegrenze der Aufgabeneinstellung (4000) mitten im JSON abgeschnitten
+  und war damit unbrauchbar – der Upload lief still nach Regel weiter. Jetzt gilt mindestens 12000, und der Grund eines
+  Ausfalls steht in der Rückmeldung.
+- Der direkte Treffer verlangte den genauen Katalognamen. Jetzt zählen auch der Werkzeugname vor dem Doppelpunkt
+  („Jira“ → „Jira: Vorgänge pflegen“), der Begriff ohne Herstellernamen und ohne Zertifikatsstufe oder Versionsnummer
+  („Microsoft Excel“, „PRINCE2 Foundation“, „Python 3“).
+- Übliche Schreibweisen mussten von Hand geladen werden. Jetzt gelten sie von selbst (`standard-terms.ts`); der Knopf
+  ist entfallen. Eine Entscheidung der Geschäftsführung zu einem Begriff geht immer vor.
+Dazu ordnet der KI-Dienst jeden Begriff, den die Regel nicht kennt, dem passenden Katalogeintrag zu (Teil C des
+Prompts). Die Teamleitung sieht das in der Vorschau; bei der Übernahme geht die Zuordnung der Geschäftsführung als
+Vorschlag für die Tabelle zu – so lernt die Tabelle mit.
+Was bleibt, ist der Katalog: Er führt nur Deutsch und Englisch und keine Fachgebiete außerhalb der IT-Beratung.
+
 ## Offen
 
 - Der CV-Upload durch die Teamleitung ist auch möglich, bevor die Person die Datenschutzinformation bestätigt hat

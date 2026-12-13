@@ -128,8 +128,8 @@ export type StaffingTextInput = { text: string; opportunityTitle: string; accoun
 /** e68: Angebot, Bestellung oder Projekteinzelvertrag vorlesen (Auftragseingang) */
 export type TimesheetReadInput = { text: string; fileName: string };
 /** e174: CV-Datei lesen und Skills ableiten – text ist die Datei ohne Kontaktdaten, catalog der Katalog (Nummer, Bereich, Name, Beschreibung) */
-export type CvReadInput = { text: string; fileName: string; catalog: string };
-export const CV_READ_PROMPT_VERSION = "cv-read.v2";
+export type CvReadInput = { text: string; fileName: string; catalog: string; /** e175: Die Datei hat eine bekannte Form – die Regel hat schon gelesen. Dann sind nur diese Begriffe noch ohne Katalogeintrag (Teil C), und Teil A braucht nur Name und Projektzeiträume. */ open?: string[] };
+export const CV_READ_PROMPT_VERSION = "cv-read.v3";
 export type OrderDocumentInput = { text: string; fileName: string; ownCompany: string[]; knownAccounts: string[]; knownPersons: string[] };
 
 /** Aufgabenbezogene Modellwahl (Verwaltung → KI). Anbieter ohne Modellwahl ignorieren sie. */

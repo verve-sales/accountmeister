@@ -57,12 +57,19 @@ export async function catalogBrief(actor: Actor, userId: string): Promise<{ text
   return { text: usable.map((e) => `${e.code} | ${e.area} | ${one(e.name)} | ${one(e.description)}`).join("\n"), codes: new Set(usable.map((e) => e.code)) };
 }
 
+/** Begriffe einer Datei bekannter Form, die die Regel keinem Katalogeintrag zuordnet (ohne Sprachen) – die gibt die Annahmestelle dem KI-Dienst zum Zuordnen. */
+export async function unmatchedTerms(actor: Actor, userId: string, raw: string): Promise<string[]> {
+  await requirePerson(actor, "person.cvUpload", userId);
+  const [entries, map] = await Promise.all([entriesOf(actor.workspaceId), mapOf(actor.workspaceId)]);
+  return collectTerms(parseCv(raw), todayIso()).filter((t) => t.source !== "SPRACHE" && matchTerm(t, null, entries, map).via === "NONE").map((t) => t.label);
+}
+
 /**
  * Datei prüfen und als Entwurf festhalten (nur bereinigte Begriffe). Gibt die Kennung des Entwurfs für die Vorschau
  * zurück. „derived“ sind vom KI-Dienst aus der Erfahrung abgeleitete Katalogeinträge – schon an der Datei geprüft; hier
  * zählen nur gültige Einträge, und die Grenze „höchstens Stufe 2“ zieht die Regel (proposedLevel), nicht der Aufrufer.
  */
-export async function uploadCv(actor: Actor, userId: string, fileName: string, raw: string, opts: { viaAi?: boolean; derived?: DerivedSkill[] } = {}): Promise<{ uploadId: string; nameMismatch: boolean; terms: number; derived: number }> {
+export async function uploadCv(actor: Actor, userId: string, fileName: string, raw: string, opts: { viaAi?: boolean; derived?: DerivedSkill[]; mappings?: { term: string; code: string }[] } = {}): Promise<{ uploadId: string; nameMismatch: boolean; terms: number; derived: number; mapped: number }> {
   await requirePerson(actor, "person.cvUpload", userId);
   const cv = parseCv(raw);
   // nennt die Datei keine eigene Kennung, steht die Person selbst dafür – die Bindung an eine fremde Datei entfällt dann
@@ -74,8 +81,24 @@ export async function uploadCv(actor: Actor, userId: string, fileName: string, r
   if (bound && bound.profilId !== cv.profil.id) throw new ValidationError("Diese Datei trägt eine andere CV-Kennung als die bisher für diese Person übernommene. Es wurde nichts übernommen.");
   const other = await db.query.skillCvUploads.findFirst({ where: and(eq(schema.skillCvUploads.workspaceId, actor.workspaceId), eq(schema.skillCvUploads.profilId, cv.profil.id), inArray(schema.skillCvUploads.status, BOUND), ne(schema.skillCvUploads.userId, userId)), columns: { id: true } });
   if (other) throw new ValidationError("Diese CV-Kennung ist bereits einer anderen Person zugeordnet. Es wurde nichts übernommen.");
-  const terms: (CvTerm & { choice?: string })[] = collectTerms(cv, todayIso());
+  const terms: (CvTerm & { choice?: string; choiceBy?: string })[] = collectTerms(cv, todayIso());
   if (!terms.length) throw new ValidationError("Die Datei enthält keine Kompetenzen, Sprachen, Branchen oder Zertifikate.");
+  // e175: Zuordnungen des KI-Dienstes gelten nur für Begriffe, die die Regel nicht selbst zuordnet – und nur auf gültige
+  // Einträge des passenden Bereichs. Die Teamleitung sieht sie in der Vorschau und kann sie ändern.
+  let mapped = 0;
+  if (opts.mappings?.length) {
+    const [entries, map] = await Promise.all([entriesOf(actor.workspaceId), mapOf(actor.workspaceId)]);
+    const want = new Map(opts.mappings.map((m) => [m.term, m.code]));
+    for (const t of terms) {
+      const code = want.get(t.term);
+      if (!code || t.source === "SPRACHE" || matchTerm(t, null, entries, map).via !== "NONE") continue;
+      const e = entries.find((x) => x.code === code);
+      if (!e || e.status !== "VALID" || !areaFits(t.source, e.area)) continue;
+      t.choice = code;
+      t.choiceBy = "KI";
+      mapped++;
+    }
+  }
   let derivedCount = 0;
   if (opts.derived?.length) {
     const valid = await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, actor.workspaceId), eq(schema.skillEntries.status, "VALID"), inArray(schema.skillEntries.code, opts.derived.map((d) => d.code))), columns: { code: true, area: true } });
@@ -98,16 +121,16 @@ export async function uploadCv(actor: Actor, userId: string, fileName: string, r
     await recordAudit(tx, actor, "skills.cv_uploaded", "USER", userId, { begriffe: terms.length, namensabweichung: nameMismatch, kiGelesen: opts.viaAi === true });
     return up!.id;
   });
-  return { uploadId, nameMismatch, terms: terms.length - derivedCount, derived: derivedCount };
+  return { uploadId, nameMismatch, terms: terms.length - derivedCount, derived: derivedCount, mapped };
 }
 
-export type PreviewRow = { termId: string; label: string; source: CvSource; evidence: string; via: Via; choice: string | null; entries: { code: string; name: string }[]; /** vom KI-Dienst abgeleitet: mit der vorgeschlagenen Stufe (1 oder 2) */ derivedLevel: string | null };
+export type PreviewRow = { termId: string; label: string; source: CvSource; evidence: string; via: Via; choice: string | null; entries: { code: string; name: string }[]; /** vom KI-Dienst abgeleitet: mit der vorgeschlagenen Stufe (1 oder 2) */ derivedLevel: string | null; /** die Zuordnung stammt vom KI-Dienst */ byAi: boolean };
 export type CvPreview = {
   upload: { id: string; userId: string; fileName: string; status: string; nameMismatch: boolean; viaAi: boolean; uploadedAt: Date; positions: string[] };
   person: string;
   rows: PreviewRow[];
   suggestions: (Suggestion & { name: string; evidence: string })[];
-  counts: { direkt: number; tabelle: number; hand: number; ohne: number; abgeleitet: number };
+  counts: { direkt: number; tabelle: number; hand: number; ki: number; ohne: number; abgeleitet: number };
   /** Einträge, die sich von Hand zuordnen lassen – je Herkunft des Begriffs */
   options: Record<CvSource, { code: string; name: string }[]>;
 };
@@ -124,17 +147,18 @@ export async function cvPreview(actor: Actor, uploadId: string): Promise<CvPrevi
   ]);
   const terms = rows.map(asTerm);
   const byId = new Map(entries.map((e) => [e.id, e]));
-  const counts = { direkt: 0, tabelle: 0, hand: 0, ohne: 0, abgeleitet: 0 };
+  const counts = { direkt: 0, tabelle: 0, hand: 0, ki: 0, ohne: 0, abgeleitet: 0 };
   const out: PreviewRow[] = rows
     .map((r, i) => {
       const t = terms[i]!;
       const m = matchTerm(t, t.choice, entries, map);
       if (t.source === "ABGELEITET") counts.abgeleitet += m.entries.length ? 1 : 0;
       else if (m.via === "DIRECT") counts.direkt++;
-      else if (m.via === "MAP") counts.tabelle++;
+      else if (m.via === "MAP" || m.via === "STANDARD") counts.tabelle++;
+      else if (m.via === "CHOICE" && r.choiceBy === "KI") counts.ki++;
       else if (m.via === "CHOICE") counts.hand++;
       else counts.ohne++;
-      return { termId: r.id, label: r.label, source: t.source, evidence: t.source === "KOMPETENZ" || t.source === "ABGELEITET" ? evidenceText(t) : t.source === "SPRACHE" ? (t.level ?? "Niveau nicht lesbar") : "", via: m.via, choice: r.choice, entries: m.entries.map((e) => ({ code: e.code, name: e.name })), derivedLevel: t.source === "ABGELEITET" ? proposedLevel(t, "LEVEL_4") : null };
+      return { termId: r.id, label: r.label, source: t.source, evidence: t.source === "KOMPETENZ" || t.source === "ABGELEITET" ? evidenceText(t) : t.source === "SPRACHE" ? (t.level ?? "Niveau nicht lesbar") : "", via: m.via, choice: r.choice, entries: m.entries.map((e) => ({ code: e.code, name: e.name })), derivedLevel: t.source === "ABGELEITET" ? proposedLevel(t, "LEVEL_4") : null, byAi: m.via === "CHOICE" && r.choiceBy === "KI" };
     })
     .sort((a, b) => a.source.localeCompare(b.source) || a.label.localeCompare(b.label, "de"));
   const suggestions = buildSuggestions(terms, entries, map).map((s) => ({ ...s, name: byId.get(s.entryId)!.name, evidence: evidenceText(s) }));
@@ -156,7 +180,7 @@ export async function setCvChoice(actor: Actor, termId: string, choice: string):
     if (!e || e.status !== "VALID") throw new ValidationError("Diesen Katalogeintrag gibt es nicht oder er ist nicht gültig.");
     if (!areaFits(term.source as CvSource, e.area)) throw new ValidationError("Dieser Eintrag passt nicht zur Art des Begriffs (Sprachen nur zu Sprachen, Branchen nur zu Branchen).");
   }
-  await db.update(schema.skillCvTerms).set({ choice: c || null }).where(eq(schema.skillCvTerms.id, term.id));
+  await db.update(schema.skillCvTerms).set({ choice: c || null, choiceBy: c ? "HAND" : null }).where(eq(schema.skillCvTerms.id, term.id));
   return up.id;
 }
 

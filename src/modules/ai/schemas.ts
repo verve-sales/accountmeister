@@ -516,5 +516,7 @@ export const cvReadSchema = z.object({
   branchen: z.array(cvStr(200)).max(100).optional().default([]),
   projekte: z.array(z.object({ von: cvStr(10).nullish(), bis: cvStr(10).nullish(), kompetenzen: z.array(cvStr(200)).max(300).optional().default([]) })).max(300).optional().default([]),
   abgeleitet: z.array(z.object({ eintrag: cvStr(10), stufe: z.coerce.number().catch(1), projekte: z.array(z.coerce.number().int()).max(300).optional().default([]), beleg: cvStr(400) })).max(200).optional().default([]),
+  /** e175: Begriff der Datei → der eine am besten passende Katalogeintrag */
+  zuordnung: z.array(z.object({ begriff: cvStr(200), eintrag: cvStr(10) })).max(1000).optional().default([]),
 });
 export type CvRead = z.infer<typeof cvReadSchema>;

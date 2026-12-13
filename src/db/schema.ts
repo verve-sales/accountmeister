@@ -3265,8 +3265,10 @@ export const skillCvTerms = pgTable(
     months: integer("months").notNull().default(0),
     lastYear: integer("last_year"),
     level: text("level"), // bei Sprachen: Niveau aus dem CV; bei ABGELEITET: Stufe 1 oder 2
-    /** Handzuordnung in der Vorschau: Katalognummer oder "-" für „kein Eintrag“ */
+    /** Zuordnung in der Vorschau: Katalognummer oder "-" für „kein Eintrag“ */
     choice: text("choice"),
+    /** e175: wer die Zuordnung gesetzt hat – KI (Vorschlag des KI-Dienstes) | HAND (Teamleitung oder Geschäftsführung) */
+    choiceBy: text("choice_by"),
   },
   (t) => [uniqueIndex("skill_cv_terms_uq").on(t.uploadId, t.source, t.term), index("skill_cv_terms_ws_term_idx").on(t.workspaceId, t.term), check("skill_cv_terms_source_ck", sql`${t.source} in ('KOMPETENZ','ZERTIFIKAT','BRANCHE','SPRACHE','ABGELEITET')`)],
 );

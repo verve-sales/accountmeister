@@ -1,6 +1,7 @@
 /**
  * e172: Startbestand der Zuordnungstabelle für den Katalogstand 2027.1 – übliche Schreibweisen und Produkte, die unter
- * einen allgemeinen Eintrag fallen. Nur ein Vorschlag: Die Geschäftsführung lädt ihn von Hand, vorhandene Zeilen bleiben.
+ * einen allgemeinen Eintrag fallen. Sie gelten von selbst (e175), solange die Geschäftsführung zu einem Begriff nichts
+ * anderes entschieden hat – ihre Zeile in der Zuordnungstabelle geht immer vor.
  * Begriffe stehen in Vergleichsform (klein, ohne Klammerzusatz).
  */
 const k = (n: number) => `VK-${String(n).padStart(4, "0")}`;
@@ -40,10 +41,35 @@ const rows: [number[], string[]][] = [
   [[111], ["versicherung"]],
   [[112], ["öffentlicher sektor", "public sector"]],
   [[113], ["industrie", "automotive"]],
-  [[114], ["einzelhandel / retail", "einzelhandel", "retail", "handel", "e-commerce"]],
+  [[114], ["einzelhandel", "retail", "handel", "e-commerce"]],
   [[115], ["logistik"]],
   [[116], ["energie", "energiewirtschaft"]],
   [[117], ["gesundheitswesen", "healthcare"]],
+  // e175: weitere übliche Begriffe aus Beraterprofilen
+  [[106], ["professional scrum master i", "psm i", "psm", "certified scrummaster", "csm", "professional scrum product owner i", "professional scrum product owner", "pspo i", "pspo", "scrum-master", "product owner"]],
+  [[19], ["safe", "safe 4 agilist", "safe agilist", "agile methoden", "agil", "agile"]],
+  [[15], ["manuelles testen", "manual testing", "funktionstest", "testdurchführung"]],
+  [[16], ["test automation", "automatisiertes testen"]],
+  [[18], ["defect tracking", "defect management", "fehlermanagement"]],
+  [[11], ["testfalldokumentation", "testfallerstellung", "testdesign"]],
+  [[13], ["testmanagement", "test management"]],
+  [[29], ["business process analysis", "prozessanalyse", "geschäftsprozessanalyse", "bpmn", "bpmn 2.0", "prozessmodellierung", "prozessoptimierung"]],
+  [[25, 28], ["requirements management", "requirements tracking"]],
+  [[25], ["stakeholder-interviews", "anforderungsanalyse", "anforderungserhebung"]],
+  [[38], ["kpi-reporting", "reporting", "kpi-definition", "kpi-setup", "statusreporting", "kpi- und reportingstrukturen"]],
+  [[33, 38], ["pmo", "projektmanagement", "project management", "pmo und programmkoordination"]],
+  [[5], ["stakeholder-workshops", "workshop-koordination", "workshops", "workshop moderation"]],
+  [[31], ["datenanalyse", "data analysis", "finanzanalyse"]],
+  [[65], ["ki-tools", "chatgpt", "copilot", "microsoft copilot", "ki-assistenten"]],
+  [[110], ["banking / financial services", "financial services", "finanzdienstleistung", "bank"]],
+  [[111], ["insurance", "insurance p&c", "versicherungswirtschaft"]],
+  [[112], ["öffentliche hand", "public"]],
+  [[114], ["einzelhandel / retail"]],
+  [[3], ["stakeholder engagement"]],
+  [[43], ["webentwicklung", "web development", "frontend-entwicklung", "frontend"]],
+  [[44], ["app-entwicklung", "mobile entwicklung", "mobile development"]],
+  [[47], ["authentifizierung", "oauth", "oauth2"]],
+  [[56, 57], ["office", "microsoft office", "ms office"]],
   [[118], ["german"]],
   [[119], ["english"]],
 ];

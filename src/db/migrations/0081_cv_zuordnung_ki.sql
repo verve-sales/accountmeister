@@ -1,0 +1,1 @@
+ALTER TABLE "skill_cv_terms" ADD COLUMN "choice_by" text;
