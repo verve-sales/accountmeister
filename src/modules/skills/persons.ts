@@ -4,7 +4,7 @@ import { NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { higher, rank, validLevel } from "./levels";
-import { relationAllows, requireArea, requirePerson, visibleUserIds, type PersonCap, type Relation } from "./policy";
+import { canArea, relationAllows, requireArea, requirePerson, visibleUserIds, type PersonCap, type Relation } from "./policy";
 import { markDirty } from "./profiles";
 
 /**
@@ -277,4 +277,24 @@ export async function saveGoals(actor: Actor, userId: string, text: string): Pro
     await tx.insert(schema.personDevelopment).values({ userId, workspaceId: actor.workspaceId, goals, updatedBy: actor.userId }).onConflictDoUpdate({ target: schema.personDevelopment.userId, set: { goals, updatedBy: actor.userId, updatedAt: new Date() } });
     await recordAudit(tx, actor, "skills.goals_saved", "USER", userId, { zeichen: goals.length });
   });
+}
+
+export type AcademyMembership = { participant: boolean; role: "learner" | "author"; canEdit: boolean };
+
+/** e172: Nimmt die Person an der Academy teil, und mit welcher Rolle? Sichtbar für die Person, ihre Teamleitung und die Geschäftsführung. */
+export async function academyMembership(actor: Actor, userId: string): Promise<AcademyMembership> {
+  await requirePerson(actor, "person.view", userId);
+  const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { academyParticipant: true, academyRole: true } });
+  if (!u) throw new NotFoundError("Person");
+  return { participant: u.academyParticipant, role: u.academyRole === "author" ? "author" : "learner", canEdit: await canArea(actor, "academy.persons") };
+}
+
+/** e172: Teilnahme und Academy-Rolle festlegen – nur die Geschäftsführung. „Admin“ gibt es hier nicht; das vergibt die Academy. */
+export async function setAcademyMembership(actor: Actor, userId: string, participant: boolean, role: string): Promise<void> {
+  await requireArea(actor, "academy.persons");
+  if (role !== "learner" && role !== "author") throw new ValidationError("Die Academy-Rolle ist „learner“ oder „author“.");
+  const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { id: true, academyParticipant: true, academyRole: true } });
+  if (!u) throw new NotFoundError("Person");
+  await db.update(schema.users).set({ academyParticipant: participant, academyRole: role, updatedAt: new Date() }).where(eq(schema.users.id, u.id));
+  await recordAudit(db, actor, "skills.academy_membership", "USER", u.id, { teilnahme: participant, rolle: role, vorher: { teilnahme: u.academyParticipant, rolle: u.academyRole } });
 }

@@ -157,7 +157,7 @@ async function markProfilePersonsDirty(tx: TxLike, workspaceId: string, profileI
   for (const userId of new Set(persons.map((p) => p.userId))) await markDirty(tx, workspaceId, userId, "TARGETS");
 }
 
-export async function markDirty(tx: TxLike | typeof db, workspaceId: string, userId: string, kind: "TARGETS" | "CONFIRMATIONS"): Promise<void> {
+export async function markDirty(tx: TxLike | typeof db, workspaceId: string, userId: string, kind: "PERSON" | "TARGETS" | "CONFIRMATIONS" | "ASSESSMENTS"): Promise<void> {
   await tx
     .insert(schema.skillOutbox)
     .values({ workspaceId, userId, kind })

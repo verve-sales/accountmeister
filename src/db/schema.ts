@@ -133,10 +133,14 @@ export const users = pgTable(
     mocoUserId: integer("moco_user_id"), // Moco-Anbindung (Etappe 31): Moco-User-ID
     preferredHat: text("preferred_hat"), // Hut (Etappe 37): zuletzt gewählte Arbeitsrolle (BD, ANKER, PRINCIPAL, CEO, SALES_OPS, COACH)
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** e172: nimmt an der Academy teil (Konto dort wird angelegt und aktuell gehalten) – je Person abschaltbar */
+    academyParticipant: boolean("academy_participant").notNull().default(true),
+    /** e172: Rolle in der Academy – learner | author. Admin vergibt nur die Academy. */
+    academyRole: text("academy_role").notNull().default("learner"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("users_email_uq").on(t.workspaceId, t.email), uniqueIndex("users_external_subject_uq").on(t.externalSubject)],
+  (t) => [uniqueIndex("users_email_uq").on(t.workspaceId, t.email), uniqueIndex("users_external_subject_uq").on(t.externalSubject), check("users_academy_role_ck", sql`${t.academyRole} in ('learner','author')`)],
 );
 
 export const roleAssignments = pgTable(
@@ -3107,7 +3111,7 @@ export const personSkillProfiles = pgTable(
   (t) => [uniqueIndex("person_skill_profiles_uq").on(t.userId, t.profileId, t.kind), index("person_skill_profiles_ws_idx").on(t.workspaceId), check("person_skill_profiles_kind_ck", sql`${t.kind} in ('CURRENT','TARGET')`)],
 );
 
-/** Angaben aus der Academy: Selbsteinschätzung (SELF) und Kursbeleg (COURSE). Nur gelesen, nie hier geändert. */
+/** Angaben je Person: Selbsteinschätzung (SELF – bis zum Stichtag aus der Academy, danach hier abgegeben, e172) und Kursbeleg (COURSE, immer aus der Academy). */
 export const personSkillAssessments = pgTable(
   "person_skill_assessments",
   {
@@ -3200,13 +3204,98 @@ export const skillOutbox = pgTable(
   {
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
-    kind: text("kind").notNull(), // TARGETS | CONFIRMATIONS
+    kind: text("kind").notNull(), // PERSON | TARGETS | CONFIRMATIONS | ASSESSMENTS
     dirtyAt: timestamp("dirty_at", { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
+    /** e172: Prüfsumme der zuletzt angekommenen Personendaten – so fällt jede Änderung auf, gleich woher sie kommt */
+    sentHash: text("sent_hash"),
+    /** e172: „braucht Klärung“ – die Academy hat abgelehnt (z. B. Mail gehört zu anderer Kennung); kein erneuter Versuch bis zur nächsten Änderung */
+    blockedReason: text("blocked_reason"),
   },
-  (t) => [uniqueIndex("skill_outbox_uq").on(t.userId, t.kind), check("skill_outbox_kind_ck", sql`${t.kind} in ('TARGETS','CONFIRMATIONS')`)],
+  (t) => [uniqueIndex("skill_outbox_uq").on(t.userId, t.kind), check("skill_outbox_kind_ck", sql`${t.kind} in ('PERSON','TARGETS','CONFIRMATIONS','ASSESSMENTS')`)],
+);
+
+/** e172: Hochgeladene CV-Datei je Person – nur Name, Prüfsumme, Kennung und Zeitpunkt; die Datei selbst wird nicht aufbewahrt. */
+export const skillCvUploads = pgTable(
+  "skill_cv_uploads",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    uploadedBy: text("uploaded_by").notNull().references(() => users.id),
+    fileName: text("file_name").notNull(),
+    checksum: text("checksum").notNull(),
+    profilId: text("profil_id").notNull(),
+    status: text("status").notNull().default("PREVIEW"), // PREVIEW | APPLIED | SUPERSEDED (durch einen neueren ersetzt) | REVOKED
+    nameMismatch: boolean("name_mismatch").notNull().default(false),
+    positions: jsonb("positions").$type<string[]>().notNull().default([]),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+  },
+  (t) => [index("skill_cv_uploads_user_idx").on(t.userId), check("skill_cv_uploads_status_ck", sql`${t.status} in ('PREVIEW','APPLIED','SUPERSEDED','REVOKED')`)],
+);
+
+/** e172: Bereinigte Begriffe eines CV mit Beleg (Projekte, Kalendermonate, letztes Jahr) – kein Profiltext, keine Kunden, keine Aufgaben. */
+export const skillCvTerms = pgTable(
+  "skill_cv_terms",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    uploadId: text("upload_id").notNull().references(() => skillCvUploads.id, { onDelete: "cascade" }),
+    term: text("term").notNull(), // bereinigt, klein geschrieben
+    label: text("label").notNull(), // wie im CV, ohne Klammerzusatz
+    source: text("source").notNull(), // KOMPETENZ | ZERTIFIKAT | BRANCHE | SPRACHE
+    projects: integer("projects").notNull().default(0),
+    months: integer("months").notNull().default(0),
+    lastYear: integer("last_year"),
+    level: text("level"), // nur bei Sprachen: Niveau aus dem CV
+    /** Handzuordnung in der Vorschau: Katalognummer oder "-" für „kein Eintrag“ */
+    choice: text("choice"),
+  },
+  (t) => [uniqueIndex("skill_cv_terms_uq").on(t.uploadId, t.source, t.term), index("skill_cv_terms_ws_term_idx").on(t.workspaceId, t.term), check("skill_cv_terms_source_ck", sql`${t.source} in ('KOMPETENZ','ZERTIFIKAT','BRANCHE','SPRACHE')`)],
+);
+
+/** e172: Vorschlag aus dem CV je Person und Katalogeintrag – keine Einstufung, bis die Person entscheidet. */
+export const skillCvSuggestions = pgTable(
+  "skill_cv_suggestions",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull().references(() => skillEntries.id),
+    level: text("level").notNull(),
+    projects: integer("projects").notNull().default(0),
+    months: integer("months").notNull().default(0),
+    lastYear: integer("last_year"),
+    terms: jsonb("terms").$type<string[]>().notNull().default([]),
+    status: text("status").notNull().default("OPEN"), // OPEN | ACCEPTED | REJECTED
+    createdAt: createdAt(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("skill_cv_suggestions_uq").on(t.userId, t.entryId), index("skill_cv_suggestions_ws_idx").on(t.workspaceId), check("skill_cv_suggestions_status_ck", sql`${t.status} in ('OPEN','ACCEPTED','REJECTED')`)],
+);
+
+/**
+ * e172: Zuordnungstabelle CV-Begriff → Katalog. Vier Schubladen: MAP (andere Schreibweise oder Produkt unter einem
+ * allgemeinen Eintrag), WISH (Katalogwunsch an die Academy), KEYWORD (bleibt Stichwort); PROPOSED = Vorschlag einer
+ * Teamleitung, über den die Geschäftsführung noch entscheidet.
+ */
+export const skillTermMap = pgTable(
+  "skill_term_map",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    term: text("term").notNull(),
+    label: text("label").notNull(),
+    kind: text("kind").notNull(), // MAP | WISH | KEYWORD | PROPOSED
+    entryCodes: jsonb("entry_codes").$type<string[]>().notNull().default([]),
+    decidedBy: text("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("skill_term_map_uq").on(t.workspaceId, t.term), check("skill_term_map_kind_ck", sql`${t.kind} in ('MAP','WISH','KEYWORD','PROPOSED')`)],
 );
 
 /**

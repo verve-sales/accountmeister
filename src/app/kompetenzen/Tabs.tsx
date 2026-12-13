@@ -4,13 +4,15 @@ import { canArea } from "@/modules/skills/policy";
 import { getConfig } from "@/lib/config";
 
 /** Reiter des Bereichs „Kompetenzen“ – gezeigt wird nur, was die Person öffnen darf (die Seiten prüfen selbst noch einmal). */
-export async function SkillTabs({ actor, active }: { actor: Actor; active: "ich" | "team" | "katalog" | "profile" | "austausch" }) {
-  const [team, exchange] = await Promise.all([canArea(actor, "roster.view"), canArea(actor, "exchange.run")]);
+export async function SkillTabs({ actor, active }: { actor: Actor; active: "ich" | "einschaetzung" | "team" | "katalog" | "profile" | "begriffe" | "austausch" }) {
+  const [team, exchange, terms] = await Promise.all([canArea(actor, "roster.view"), canArea(actor, "exchange.run"), canArea(actor, "terms.manage")]);
   const tabs = [
     { key: "ich", href: "/kompetenzen", label: "Mein Bereich" },
+    { key: "einschaetzung", href: "/kompetenzen/einschaetzung", label: "Meine Einschätzung" },
     ...(team ? [{ key: "team", href: "/kompetenzen/team", label: "Personen" }] : []),
     { key: "profile", href: "/kompetenzen/profile", label: "Skillprofile" },
     { key: "katalog", href: "/kompetenzen/katalog", label: "Katalog" },
+    ...(terms ? [{ key: "begriffe", href: "/kompetenzen/begriffe", label: "CV-Begriffe" }] : []),
     ...(exchange ? [{ key: "austausch", href: "/kompetenzen/austausch", label: "Austausch Academy" }] : []),
   ];
   // e166: Absprung in die Academy – nur, wenn ihre Adresse hinterlegt ist

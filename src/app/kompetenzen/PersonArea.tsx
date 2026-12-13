@@ -6,7 +6,9 @@ import { academyEnabled, refreshPersonQuietly } from "@/modules/skills/academy";
 import { AREAS, AREA_LABEL, levelText, levelsOf, rank, type Area } from "@/modules/skills/levels";
 import { confirmableEntries, personView, profileForConfirmation, type SkillRow } from "@/modules/skills/persons";
 import { skillsAssignProfileAction, skillsConfirmAction, skillsConfirmProfileAction, skillsGoalsAction, skillsRevokeAction, skillsUnassignProfileAction } from "../actions";
+import { CvCard } from "./CvCard";
 import { Level } from "./Level";
+import { selfInAccountmeister } from "@/modules/skills/policy";
 
 const day = (d: Date | null) => (d ? d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" }) : "");
 const initials = (n: string) => n.replace(/\(.*?\)/g, "").trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -201,7 +203,7 @@ export async function PersonArea({ actor, userId, filter = null, base, confirmPr
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <h2 className="font-semibold">Kompetenzen</h2>
-            <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Die Zielstufe kommt aus den zugeordneten Profilen. Selbsteinschätzung und Kursbeleg liefert die Academy, die Praxis bestätigt die Teamleitung. Es gibt keinen Gesamtwert.{!academyEnabled() && " Der Austausch mit der Academy ist noch nicht eingeschaltet."}</p>
+            <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Die Zielstufe kommt aus den zugeordneten Profilen. {selfInAccountmeister() ? "Die Selbsteinschätzung gibt die Person hier unter „Meine Einschätzung“ ab, den Kursbeleg liefert die Academy" : "Selbsteinschätzung und Kursbeleg liefert die Academy"}, die Praxis bestätigt die Teamleitung. Es gibt keinen Gesamtwert.{!academyEnabled() && " Der Austausch mit der Academy ist noch nicht eingeschaltet."}</p>
           </div>
           {v.caps["person.confirm"] && entries.length > 0 && <a href="#praxis" className="btn btn-secondary btn-small">Praxis bestätigen</a>}
         </div>
@@ -303,6 +305,8 @@ export async function PersonArea({ actor, userId, filter = null, base, confirmPr
           </details>
         ))}
       </section>
+      {/* e172: Erstbefüllung aus dem CV und Teilnahme an der Academy */}
+      <CvCard actor={actor} userId={userId} self={self} />
     </div>
   );
 }

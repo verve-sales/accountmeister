@@ -3158,7 +3158,7 @@ export async function skillsExchangeAction(fd: FormData) {
   return run("/kompetenzen/austausch", async (actor) => {
     const { runExchange } = await import("@/modules/skills/academy");
     const what = fdText(fd, "what", 12);
-    if (what !== "catalog" && what !== "assessments" && what !== "push") throw new ValidationError("Unbekannter Abruf.");
+    if (what !== "catalog" && what !== "assessments" && what !== "push" && what !== "reconcile") throw new ValidationError("Unbekannter Abruf.");
     throw new PendingInfo(await runExchange(actor, what));
   }, "");
 }
@@ -3230,5 +3230,153 @@ export async function catchUpCommissionsAction(fd: FormData) {
       try { await catchUpCommission(actor, id); ok++; } catch (e) { skipped.push((e as Error).message.slice(0, 80)); }
     }
     throw new PendingInfo(`${ok} ${ok === 1 ? "Chance" : "Chancen"} auf „Beauftragt“ nachgezogen.${skipped.length ? ` Übersprungen: ${[...new Set(skipped)].join(" · ")}` : ""}`);
+  }, "");
+}
+
+// ── e172: Kompetenzen – CV-Upload, Selbsteinschätzung, Begriffe ohne Katalogeintrag, Teilnahme an der Academy ──────────
+
+/** Personen benachrichtigen, für die neue Vorschläge aus dem CV bereitstehen. Der Text nennt keine Inhalte. */
+async function notifyNewSuggestions(actor: Actor, userIds: string[]): Promise<void> {
+  // benachrichtigt wird erst, wenn die Person hier auch entscheiden kann (ab dem Stichtag)
+  if (!userIds.length || !(await import("@/modules/skills/policy")).selfInAccountmeister()) return;
+  const { notify } = await import("@/modules/notifications/service");
+  const { SUGGESTION_NOTICE } = await import("@/modules/skills/cvimport");
+  const { db } = await import("@/db/client");
+  await notify(db, { workspaceId: actor.workspaceId, userIds, kind: "ZUGEWIESEN", title: SUGGESTION_NOTICE, link: "/kompetenzen/einschaetzung", actorUserId: actor.userId, dedupeKey: `skills-vorschlaege:${new Date().toISOString().slice(0, 10)}` }).catch(() => null);
+}
+
+export async function skillsCvUploadAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new ValidationError("Bitte eine CV-Datei (JSON) auswählen.");
+    if (!/\.json$/i.test(file.name) && file.type !== "application/json") throw new ValidationError("Bitte eine JSON-Datei hochladen.");
+    const { uploadCv } = await import("@/modules/skills/cvimport");
+    const r = await uploadCv(actor, userId, file.name, await file.text());
+    throw new PendingInfo(`Datei geprüft: ${r.terms} Begriffe gelesen. Bitte die Zuordnung ansehen und übernehmen – gespeichert ist bisher nur der Entwurf.`, `/kompetenzen/cv/${r.uploadId}`);
+  }, "");
+}
+
+export async function skillsCvChoiceAction(fd: FormData) {
+  const uploadId = fdId(fd, "uploadId");
+  return run(`/kompetenzen/cv/${uploadId}`, async (actor) => {
+    const { setCvChoice } = await import("@/modules/skills/cvimport");
+    const choice = fdText(fd, "choice", 10);
+    await setCvChoice(actor, fdId(fd, "termId"), choice);
+  }, "Zuordnung geändert.");
+}
+
+export async function skillsCvApplyAction(fd: FormData) {
+  const uploadId = fdId(fd, "uploadId");
+  return run(`/kompetenzen/cv/${uploadId}`, async (actor) => {
+    const { applyCv } = await import("@/modules/skills/cvimport");
+    const r = await applyCv(actor, uploadId, fd.get("confirmName") === "on");
+    if (r.neu) await notifyNewSuggestions(actor, [r.userId]);
+    throw new PendingInfo(`Übernommen: ${r.vorschlaege} ${r.vorschlaege === 1 ? "Vorschlag" : "Vorschläge"}. Über jeden entscheidet die Person selbst.`, skillsPersonPath(actor, r.userId));
+  }, "");
+}
+
+export async function skillsCvDiscardAction(fd: FormData) {
+  const uploadId = fdId(fd, "uploadId");
+  return run(`/kompetenzen/cv/${uploadId}`, async (actor) => {
+    const { discardCv } = await import("@/modules/skills/cvimport");
+    const userId = await discardCv(actor, uploadId);
+    throw new PendingInfo("Entwurf verworfen – es wurde nichts übernommen.", skillsPersonPath(actor, userId));
+  }, "");
+}
+
+export async function skillsCvRevokeAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { revokeCv } = await import("@/modules/skills/cvimport");
+    await revokeCv(actor, fdId(fd, "uploadId"));
+  }, "Upload zurückgenommen – offene Vorschläge und Begriffe sind entfernt.");
+}
+
+export async function skillsCvResetAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    if (fd.get("sure") !== "on") throw new ValidationError("Bitte bestätigen, dass alles aus dem CV dieser Person entfernt werden soll.");
+    const { resetCv } = await import("@/modules/skills/cvimport");
+    await resetCv(actor, userId);
+  }, "Alles aus dem CV entfernt – Uploads, Begriffe und Vorschläge. Abgegebene Einschätzungen und Bestätigungen sind geblieben.");
+}
+
+export async function skillsSelfSetAction(fd: FormData) {
+  const anchor = fdText(fd, "anchor", 20).replace(/[^A-Za-z0-9-]/g, "");
+  return run(`/kompetenzen/einschaetzung${anchor ? `#${anchor}` : ""}`, async (actor) => {
+    const { setSelf } = await import("@/modules/skills/self");
+    const level = fdText(fd, "level", 2);
+    const lu = fdText(fd, "lastUsed", 4);
+    await setSelf(actor, fdId(fd, "entryId"), level || null, lu ? Number(lu) : null);
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
+  }, "Einschätzung gespeichert.");
+}
+
+export async function skillsSuggestionAction(fd: FormData) {
+  return run("/kompetenzen/einschaetzung", async (actor) => {
+    const { decideSuggestion } = await import("@/modules/skills/self");
+    const decision = fdText(fd, "decision", 6);
+    if (decision !== "ACCEPT" && decision !== "REJECT") throw new ValidationError("Unbekannte Entscheidung.");
+    await decideSuggestion(actor, fdId(fd, "suggestionId"), decision, fdText(fd, "level", 2) || null);
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
+    throw new PendingInfo(decision === "ACCEPT" ? "Übernommen – das ist jetzt deine Einschätzung." : "Vorschlag verworfen – er kommt nicht wieder.");
+  }, "");
+}
+
+export async function skillsSuccessorAction(fd: FormData) {
+  return run("/kompetenzen/einschaetzung", async (actor) => {
+    const { moveToSuccessor } = await import("@/modules/skills/self");
+    const code = await moveToSuccessor(actor, fdId(fd, "entryId"));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
+    throw new PendingInfo(`Einschätzung auf ${code} umgestellt.`);
+  }, "");
+}
+
+export async function skillsTermDecideAction(fd: FormData) {
+  return run("/kompetenzen/begriffe", async (actor) => {
+    const { decideTerm } = await import("@/modules/skills/terms");
+    const kind = fdText(fd, "kind", 10);
+    const codes = fd.getAll("entry").map((v) => String(v).slice(0, 10)).filter((v) => /^VK-\d{4}$/.test(v));
+    const touched = await decideTerm(actor, fdText(fd, "term", 200), kind, codes);
+    await notifyNewSuggestions(actor, touched);
+    throw new PendingInfo(`Entschieden.${touched.length ? ` ${touched.length} ${touched.length === 1 ? "Person hat" : "Personen haben"} dadurch neue Vorschläge.` : ""}`);
+  }, "");
+}
+
+export async function skillsTermUndecideAction(fd: FormData) {
+  return run("/kompetenzen/begriffe", async (actor) => {
+    const { undecideTerm } = await import("@/modules/skills/terms");
+    await undecideTerm(actor, fdText(fd, "term", 200));
+  }, "Entscheidung zurückgenommen – der Begriff gilt wieder als unsortiert.");
+}
+
+export async function skillsTermSeedAction() {
+  return run("/kompetenzen/begriffe", async (actor) => {
+    const { seedStandardTerms } = await import("@/modules/skills/terms");
+    const r = await seedStandardTerms(actor);
+    await notifyNewSuggestions(actor, r.betroffene);
+    throw new PendingInfo(`Startbestand geladen: ${r.angelegt} Zuordnungen angelegt, ${r.vorhanden} waren schon entschieden${r.ohneEintrag ? `, ${r.ohneEintrag} ohne gültigen Katalogeintrag ausgelassen` : ""}.`);
+  }, "");
+}
+
+export async function skillsAcademyMembershipAction(fd: FormData) {
+  const actor0 = await getCurrentActor();
+  const userId = fdId(fd, "userId");
+  return run(actor0 ? skillsPersonPath(actor0, userId) : "/kompetenzen", async (actor) => {
+    const { setAcademyMembership } = await import("@/modules/skills/persons");
+    await setAcademyMembership(actor, userId, fd.get("participant") === "on", fdText(fd, "role", 10));
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, userId); });
+  }, "Teilnahme an der Academy gespeichert.");
+}
+
+export async function skillsRetryClarifiedAction() {
+  return run("/kompetenzen/austausch", async (actor) => {
+    const { retryClarified } = await import("@/modules/skills/academy");
+    const n = await retryClarified(actor);
+    throw new PendingInfo(n ? `${n} ${n === 1 ? "Fall wird" : "Fälle werden"} beim nächsten Versand erneut gesendet.` : "Es gibt keinen Fall, der Klärung braucht.");
   }, "");
 }

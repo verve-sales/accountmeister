@@ -1,13 +1,15 @@
-import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { academyConfigError, getConfig } from "@/lib/config";
 import { DomainError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
-import type { Actor } from "@/modules/identity/actor";
+import { hasRole, type Actor } from "@/modules/identity/actor";
 import { applyCatalog, catalogSchema, type CatalogPayload, type CatalogResult } from "./catalog";
 import { ENTRY_CODE, normalizeLevel, wireLevel } from "./levels";
-import { requireArea, requirePerson } from "./policy";
+import { createHash } from "node:crypto";
+import { purgeStalePreviews } from "./cvimport";
+import { requireArea, requirePerson, selfInAccountmeister } from "./policy";
 
 /**
  * e129 Austausch mit der Verve Academy. Der Accountmeister ruft fünf Abrufe der Academy auf und bietet selbst keine
@@ -19,9 +21,14 @@ import { requireArea, requirePerson } from "./policy";
  *  3 GET /api/v1/persons/{oid}/assessments       alle Angaben einer Person
  *  4 PUT /api/v1/persons/{oid}/targets           Ziel-Skills der Person, vollständige Liste
  *  5 PUT /api/v1/persons/{oid}/confirmations     Praxisbestätigungen der Person, vollständige Liste
+ *  6 PUT /api/v1/persons/{oid}                   e172: Personendaten (Mail, Name, Academy-Rolle, aktiv) – die Academy
+ *                                                legt ein unbekanntes Konto an, sonst gleicht sie an (Schalter ACADEMY_PERSON_SYNC)
+ *  7 PUT /api/v1/persons/{oid}/assessments       e172: Selbsteinschätzungen der Person, vollständige Liste (ab dem
+ *                                                Stichtag, Schalter ACADEMY_SELF_SOURCE=accountmeister)
  *
- * Übertragen werden nur die Entra-Kennung (oid), Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen,
- * E-Mail-Adressen, Teams und nicht, wer bestätigt hat. Antworten der Academy werden geprüft, bevor etwas gespeichert wird.
+ * Übertragen werden die Entra-Kennung (oid), Nummern, Stufen, Daten und der Satz zum Anlass; seit e172 mit Abruf 6
+ * zusätzlich Name, dienstliche Mail und Academy-Rolle. Nie übertragen werden Teams, wer bestätigt hat, Inhalte des CV,
+ * Ratecard-Level oder Gehälter. Antworten der Academy werden geprüft, bevor etwas gespeichert wird.
  */
 
 const itemSchema = z.object({
@@ -38,6 +45,9 @@ const pageSchema = z.object({ persons: z.array(personSchema).max(500), next: z.s
 export type AcademyPerson = z.infer<typeof personSchema>;
 export type TargetsBody = { targets: { entry: string; level: number | string; profile: string; profileVersion: number; kind: "CURRENT" | "TARGET" }[] };
 export type ConfirmationsBody = { confirmations: { id: string; entry: string; level: number | string; at: string; note: string }[] };
+export type PersonBody = { email: string; name: string; academyRole: "learner" | "author"; active: boolean };
+/** empty: true kennzeichnet eine bewusst leere Liste – ohne das Kennzeichen löscht eine leere Liste in der Academy nichts */
+export type AssessmentsBody = { assessments: { entry: string; level: number | string; at: string; lastUsed?: number }[]; empty?: true };
 
 export interface AcademyClient {
   catalog(): Promise<CatalogPayload>;
@@ -45,6 +55,8 @@ export interface AcademyClient {
   personAssessments(oid: string): Promise<AcademyPerson>;
   putTargets(oid: string, body: TargetsBody): Promise<void>;
   putConfirmations(oid: string, body: ConfirmationsBody): Promise<void>;
+  putPerson(oid: string, body: PersonBody): Promise<void>;
+  putAssessments(oid: string, body: AssessmentsBody): Promise<void>;
 }
 
 /** Fehler der Schnittstelle – trägt nur Status und Abruf, nie Inhalte oder den Schlüssel. */
@@ -110,11 +122,13 @@ function httpClient(): AcademyClient {
     personAssessments: async (oid) => parse("Abruf 3", personSchema, await call("Abruf 3", "GET", `/api/v1/persons/${person(oid)}/assessments`)),
     putTargets: async (oid, body) => void (await call("Abruf 4", "PUT", `/api/v1/persons/${person(oid)}/targets`, body)),
     putConfirmations: async (oid, body) => void (await call("Abruf 5", "PUT", `/api/v1/persons/${person(oid)}/confirmations`, body)),
+    putPerson: async (oid, body) => void (await call("Abruf 6", "PUT", `/api/v1/persons/${person(oid)}`, body)),
+    putAssessments: async (oid, body) => void (await call("Abruf 7", "PUT", `/api/v1/persons/${person(oid)}/assessments`, body)),
   };
 }
 
 /** Speicher für den Modus „fixture“ (Tests und Entwicklung) – nur erfundene Daten. */
-export const academyFixture: { catalog: CatalogPayload | null; persons: Map<string, AcademyPerson>; targets: Map<string, TargetsBody>; confirmations: Map<string, ConfirmationsBody>; failPut: boolean } = { catalog: null, persons: new Map(), targets: new Map(), confirmations: new Map(), failPut: false };
+export const academyFixture: { catalog: CatalogPayload | null; persons: Map<string, AcademyPerson>; targets: Map<string, TargetsBody>; confirmations: Map<string, ConfirmationsBody>; people: Map<string, PersonBody>; selfs: Map<string, AssessmentsBody>; failPut: boolean; /** Status, mit dem Abruf 6 für diese Kennung abgelehnt wird (z. B. 409) */ rejectPerson: Map<string, number> } = { catalog: null, persons: new Map(), targets: new Map(), confirmations: new Map(), people: new Map(), selfs: new Map(), failPut: false, rejectPerson: new Map() };
 
 export function fixtureClient(): AcademyClient {
   const f = academyFixture;
@@ -133,10 +147,23 @@ export function fixtureClient(): AcademyClient {
       if (f.failPut) throw new AcademyError("Abruf 5", 503, "");
       f.confirmations.set(oid, body);
     },
+    putPerson: async (oid, body) => {
+      if (f.failPut) throw new AcademyError("Abruf 6", 503, "");
+      const st = f.rejectPerson.get(oid);
+      if (st) throw new AcademyError("Abruf 6", st, "");
+      f.people.set(oid, body);
+    },
+    putAssessments: async (oid, body) => {
+      if (f.failPut) throw new AcademyError("Abruf 7", 503, "");
+      // wie vereinbart: eine leere Liste ohne Kennzeichen ändert nichts
+      if (body.assessments.length || body.empty) f.selfs.set(oid, body);
+    },
   };
 }
 
 export const academyEnabled = (): boolean => getConfig().ACADEMY_MODE !== "off";
+/** e172: Personendaten gehen nur hinaus, wenn der Schalter es erlaubt (die Academy muss Abruf 6 anbieten). */
+export const personSyncEnabled = (): boolean => getConfig().ACADEMY_PERSON_SYNC === "on" && getConfig().ACADEMY_EMAIL_DOMAINS.trim() !== "";
 export function academyClient(): AcademyClient {
   const mode = getConfig().ACADEMY_MODE;
   if (mode === "off") throw new ValidationError("Der Austausch mit der Academy ist nicht eingeschaltet.");
@@ -157,10 +184,12 @@ type EntryLite = { id: string; code: string; scale: string };
 
 /** Angaben einer Person in Zeilen umsetzen. Unbekannte Nummern und Stufen, die nicht zur Skala passen, werden übersprungen und gezählt. */
 /** e142: Eine Selbsteinschätzung mit level null ist zurückgenommen; je Eintrag gilt die jüngste Angabe. */
-function toRows(workspaceId: string, userId: string, items: AcademyPerson["items"], byCode: Map<string, EntryLite>): { rows: (typeof schema.personSkillAssessments.$inferInsert)[]; retracted: { entryId: string; at: Date }[]; skipped: number } {
+function toRows(workspaceId: string, userId: string, allItems: AcademyPerson["items"], byCode: Map<string, EntryLite>, courseOnly = false): { rows: (typeof schema.personSkillAssessments.$inferInsert)[]; retracted: { entryId: string; at: Date }[]; skipped: number } {
   const rows = new Map<string, typeof schema.personSkillAssessments.$inferInsert>();
   const retracted = new Map<string, { entryId: string; at: Date }>();
   let skipped = 0;
+  // e172: Ab dem Stichtag führt der Accountmeister die Selbsteinschätzung – was die Academy dazu noch liefert, wird verworfen
+  const items = courseOnly ? allItems.filter((it) => it.kind === "COURSE") : allItems;
   for (const it of items) {
     const e = byCode.get(it.entry);
     if (it.level === null) {
@@ -204,7 +233,8 @@ async function entryMap(workspaceId: string): Promise<Map<string, EntryLite>> {
 export type PullResult = { personen: number; angaben: number; zurueckgenommen: number; unbekanntePersonen: number; uebersprungen: number };
 
 /** Abruf 2: geänderte Angaben seit dem letzten Lauf (mit fünf Minuten Überlappung), seitenweise. */
-export async function pullAssessments(workspaceId: string, client: AcademyClient = academyClient()): Promise<PullResult> {
+export async function pullAssessments(workspaceId: string, client: AcademyClient = academyClient(), selfSource: string | undefined = undefined): Promise<PullResult> {
+  const courseOnly = selfInAccountmeister(selfSource);
   const state = await db.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, workspaceId) });
   const started = new Date();
   const since = state?.assessmentsSyncedAt ? new Date(state.assessmentsSyncedAt.getTime() - 5 * 60_000).toISOString() : null;
@@ -221,7 +251,7 @@ export async function pullAssessments(workspaceId: string, client: AcademyClient
         out.unbekanntePersonen++;
         continue;
       }
-      const { rows, retracted, skipped } = toRows(workspaceId, userId, p.items, byCode);
+      const { rows, retracted, skipped } = toRows(workspaceId, userId, p.items, byCode, courseOnly);
       out.uebersprungen += skipped;
       out.personen++;
       // zurückgenommen: die gespeicherte Selbsteinschätzung fällt weg – aber nur, wenn sie nicht jünger ist als die Rücknahme
@@ -242,14 +272,16 @@ export async function pullAssessments(workspaceId: string, client: AcademyClient
 }
 
 /** Abruf 3: alle Angaben einer Person – ersetzt ihren bisherigen Stand vollständig. */
-export async function pullPerson(workspaceId: string, userId: string, client: AcademyClient = academyClient()): Promise<number> {
+export async function pullPerson(workspaceId: string, userId: string, client: AcademyClient = academyClient(), selfSource: string | undefined = undefined): Promise<number> {
+  const courseOnly = selfInAccountmeister(selfSource);
   const user = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, workspaceId)), columns: { id: true, externalSubject: true } });
   if (!user?.externalSubject || !OID.test(user.externalSubject)) return 0;
   const res = await client.personAssessments(user.externalSubject);
   if (res.oid.toLowerCase() !== user.externalSubject.toLowerCase()) throw new AcademyError("Abruf 3", 200, "Antwort gehört zu einer anderen Person");
-  const { rows } = toRows(workspaceId, userId, res.items, await entryMap(workspaceId));
+  const { rows } = toRows(workspaceId, userId, res.items, await entryMap(workspaceId), courseOnly);
   await db.transaction(async (tx) => {
-    await tx.delete(schema.personSkillAssessments).where(and(eq(schema.personSkillAssessments.userId, userId), eq(schema.personSkillAssessments.workspaceId, workspaceId)));
+    // e172: ab dem Stichtag ersetzt der Abruf nur die Kursbelege – die Selbsteinschätzung der Person bleibt unberührt
+    await tx.delete(schema.personSkillAssessments).where(and(eq(schema.personSkillAssessments.userId, userId), eq(schema.personSkillAssessments.workspaceId, workspaceId), courseOnly ? eq(schema.personSkillAssessments.kind, "COURSE") : undefined));
     if (rows.length) await tx.insert(schema.personSkillAssessments).values(rows);
   });
   return rows.length;
@@ -313,43 +345,199 @@ export async function buildConfirmations(workspaceId: string, userId: string): P
   return { confirmations };
 }
 
-export type PushResult = { gesendet: number; fehler: number; ohneKennung: number; /** e166: Gründe der fehlgeschlagenen Sendungen (ohne Namen) */ gruende: string[] };
+/** e172: Darf diese Person an die Academy gehen? Teilnahme-Merkmal und – wenn eingestellt – eine Mail der eigenen Domains. */
+export function academyEligible(u: { email: string; academyParticipant: boolean }, domains: string = getConfig().ACADEMY_EMAIL_DOMAINS): boolean {
+  if (!u.academyParticipant) return false;
+  const allowed = domains.split(",").map((d) => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
+  return !allowed.length || allowed.includes(u.email.toLowerCase().split("@")[1] ?? "");
+}
+
+type PersonRow = { id: string; email: string; displayName: string; status: string; academyParticipant: boolean; academyRole: string; externalSubject: string | null };
+const PERSON_COLS = { id: true, email: true, displayName: true, status: true, academyParticipant: true, academyRole: true, externalSubject: true } as const;
+
+/** Abruf 6: Personendaten. „active“ ist nur wahr, solange die Person aktiv ist und teilnimmt. */
+export function personBody(u: PersonRow, domains?: string): PersonBody {
+  return { email: u.email.toLowerCase(), name: u.displayName.replace(/\s+/g, " ").trim(), academyRole: u.academyRole === "author" ? "author" : "learner", active: u.status === "ACTIVE" && academyEligible(u, domains) };
+}
+const hashOf = (b: PersonBody) => createHash("sha256").update(JSON.stringify([b.email, b.name, b.academyRole, b.active])).digest("hex");
 
 /**
- * Ausstehende Ziel-Skills und Bestätigungen senden. Jede Sendung ist die vollständige Liste der Person – ein
- * wiederholter Versuch ändert in der Academy nichts. Nach einem Fehler bleibt die Sendung vorgemerkt.
+ * e172: Personen zum Senden vormerken, deren Daten von dem abweichen, was zuletzt bei der Academy angekommen ist. Es gibt
+ * bewusst keine einzelnen Auslöser (Deaktivieren, Umbenennen, Mailwechsel, Import): Verglichen wird der Stand selbst –
+ * so fällt jede Änderung auf, gleich auf welchem Weg sie entstanden ist. Wer nie gemeldet wurde und nicht teilnimmt,
+ * wird nicht gemeldet. Eine Ablehnung („braucht Klärung“) gilt, bis sich die Daten ändern.
  */
-export async function pushPending(workspaceId: string, opts: { userId?: string; client?: AcademyClient } = {}): Promise<PushResult> {
-  const out: PushResult = { gesendet: 0, fehler: 0, ohneKennung: 0, gruende: [] };
+export async function markChangedPersons(workspaceId: string, domains?: string): Promise<number> {
+  const [users, rows] = await Promise.all([
+    db.query.users.findMany({ where: eq(schema.users.workspaceId, workspaceId), columns: PERSON_COLS }),
+    db.query.skillOutbox.findMany({ where: and(eq(schema.skillOutbox.workspaceId, workspaceId), eq(schema.skillOutbox.kind, "PERSON")) }),
+  ]);
+  const byUser = new Map(rows.map((r) => [r.userId, r]));
+  let marked = 0;
+  for (const u of users) {
+    const body = personBody(u, domains);
+    const hash = hashOf(body);
+    const row = byUser.get(u.id);
+    const where = and(eq(schema.skillOutbox.userId, u.id), eq(schema.skillOutbox.kind, "PERSON"));
+    if (!row) {
+      if (!body.active) continue; // nie gemeldet und nimmt nicht teil: geht die Academy nichts an
+      await db.insert(schema.skillOutbox).values({ workspaceId, userId: u.id, kind: "PERSON" }).onConflictDoNothing();
+      marked++;
+      continue;
+    }
+    if (!row.sentHash && !body.active) {
+      await db.delete(schema.skillOutbox).where(where); // vorgemerkt, aber nie angekommen – und nimmt nicht mehr teil
+      continue;
+    }
+    if (row.sentHash === hash && !row.blockedReason) continue; // die Academy hat diesen Stand
+    if (row.blockedReason) {
+      if (row.blockedReason.startsWith(`${hash}|`)) continue; // abgelehnt, Daten unverändert: braucht Klärung
+    } else if (row.sentAt === null || row.sentAt < row.dirtyAt) continue; // schon vorgemerkt
+    await db.update(schema.skillOutbox).set({ dirtyAt: new Date(), blockedReason: null, lastError: null, attempts: 0 }).where(where);
+    marked++;
+  }
+  return marked;
+}
+
+/** Abruf 7: vollständige Liste der Selbsteinschätzungen – nur gültige Katalogeinträge. Eine leere Liste trägt das Kennzeichen „empty“. */
+export async function buildAssessments(workspaceId: string, userId: string): Promise<AssessmentsBody> {
+  const rows = await db.query.personSkillAssessments.findMany({ where: and(eq(schema.personSkillAssessments.userId, userId), eq(schema.personSkillAssessments.workspaceId, workspaceId), eq(schema.personSkillAssessments.kind, "SELF")) });
+  const entries = rows.length ? await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, workspaceId), inArray(schema.skillEntries.id, [...new Set(rows.map((r) => r.entryId))])), columns: { id: true, code: true, scale: true, status: true } }) : [];
+  const eById = new Map(entries.map((e) => [e.id, e]));
+  const assessments = rows
+    .flatMap((r) => {
+      const e = eById.get(r.entryId);
+      return e && e.status === "VALID" ? [{ entry: e.code, level: wireLevel(e.scale, r.level), at: r.at.toISOString(), ...(r.lastUsed ? { lastUsed: r.lastUsed } : {}) }] : [];
+    })
+    .sort((a, b) => a.entry.localeCompare(b.entry));
+  return assessments.length ? { assessments } : { assessments: [], empty: true };
+}
+
+export type PushResult = {
+  gesendet: number;
+  fehler: number;
+  ohneKennung: number;
+  /** e166: Gründe der fehlgeschlagenen Sendungen (ohne Namen) */ gruende: string[];
+  /** e172: von der Academy abgelehnt – braucht Klärung, wird nicht stur wiederholt */ klaerung: number;
+  /** e172: wartet, bis die Personendaten angekommen sind */ wartetAufPerson: number;
+};
+
+const ORDER: Record<string, number> = { PERSON: 0, TARGETS: 1, CONFIRMATIONS: 2, ASSESSMENTS: 3 };
+/** Ablehnungen, die ein erneuter Versuch nicht heilt: Konflikt (Mail gehört zu anderer Kennung) oder abgelehnte Daten. */
+const needsClarification = (e: unknown) => e instanceof AcademyError && (e.status === 409 || e.status === 422 || e.status === 403);
+
+/**
+ * Ausstehende Sendungen senden: je Person erst die Personendaten, dann Ziel-Skills, Bestätigungen, Selbsteinschätzungen.
+ * Jede Sendung ist die vollständige Liste – ein wiederholter Versuch ändert in der Academy nichts. Nach einem Fehler
+ * bleibt die Sendung vorgemerkt; eine Ablehnung der Personendaten wird als „braucht Klärung“ festgehalten.
+ */
+export async function pushPending(workspaceId: string, opts: { userId?: string; client?: AcademyClient; personSync?: boolean; selfSource?: string; domains?: string } = {}): Promise<PushResult> {
+  const out: PushResult = { gesendet: 0, fehler: 0, ohneKennung: 0, gruende: [], klaerung: 0, wartetAufPerson: 0 };
   if (!opts.client && !academyEnabled()) return out;
   const client = opts.client ?? academyClient();
-  const pending = await db.query.skillOutbox.findMany({
-    where: and(eq(schema.skillOutbox.workspaceId, workspaceId), or(isNull(schema.skillOutbox.sentAt), lt(schema.skillOutbox.sentAt, schema.skillOutbox.dirtyAt)), opts.userId ? eq(schema.skillOutbox.userId, opts.userId) : undefined),
-  });
+  const personSync = opts.personSync ?? personSyncEnabled();
+  const selfHere = selfInAccountmeister(opts.selfSource);
+  if (personSync) await markChangedPersons(workspaceId, opts.domains);
+  const all = await db.query.skillOutbox.findMany({ where: and(eq(schema.skillOutbox.workspaceId, workspaceId), opts.userId ? eq(schema.skillOutbox.userId, opts.userId) : undefined) });
+  const isOpen = (o: (typeof all)[number]) => !o.sentAt || o.sentAt < o.dirtyAt;
+  const pending = all.filter((o) => isOpen(o) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere)).sort((a, b) => ORDER[a.kind]! - ORDER[b.kind]!);
   if (!pending.length) return out;
-  const users = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), inArray(schema.users.id, [...new Set(pending.map((p) => p.userId))])), columns: { id: true, externalSubject: true } });
-  const oidOf = new Map(users.map((u) => [u.id, u.externalSubject]));
+  const users = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), inArray(schema.users.id, [...new Set(pending.map((p) => p.userId))])), columns: PERSON_COLS });
+  const userOf = new Map(users.map((u) => [u.id, u]));
+  // Personen, deren Personendaten bei der Academy angekommen sind (nur von Belang, wenn der Personenabgleich läuft)
+  const announced = new Set(all.filter((o) => o.kind === "PERSON" && o.sentHash).map((o) => o.userId));
   for (const p of pending) {
-    const oid = oidOf.get(p.userId);
-    if (!oid || !OID.test(oid)) {
+    const u = userOf.get(p.userId);
+    const oid = u?.externalSubject;
+    if (!u || !oid || !OID.test(oid)) {
       out.ohneKennung++;
       continue;
     }
-    const sentAt = new Date();
     const where = and(eq(schema.skillOutbox.userId, p.userId), eq(schema.skillOutbox.kind, p.kind));
+    if (p.kind === "PERSON" && p.blockedReason) {
+      out.klaerung++;
+      continue;
+    }
+    if (p.kind !== "PERSON" && personSync && !announced.has(p.userId)) {
+      out.wartetAufPerson++;
+      continue;
+    }
+    const sentAt = new Date();
+    let hash: string | null = null;
     try {
-      if (p.kind === "TARGETS") await client.putTargets(oid, await buildTargets(workspaceId, p.userId));
-      else await client.putConfirmations(oid, await buildConfirmations(workspaceId, p.userId));
-      await db.update(schema.skillOutbox).set({ sentAt, lastError: null, attempts: 0 }).where(where);
+      if (p.kind === "PERSON") {
+        const body = personBody(u, opts.domains);
+        hash = hashOf(body);
+        await client.putPerson(oid, body);
+        announced.add(p.userId);
+      } else if (p.kind === "TARGETS") await client.putTargets(oid, await buildTargets(workspaceId, p.userId));
+      else if (p.kind === "CONFIRMATIONS") await client.putConfirmations(oid, await buildConfirmations(workspaceId, p.userId));
+      else await client.putAssessments(oid, await buildAssessments(workspaceId, p.userId));
+      await db.update(schema.skillOutbox).set({ sentAt, lastError: null, attempts: 0, blockedReason: null, ...(hash ? { sentHash: hash } : {}) }).where(where);
       out.gesendet++;
     } catch (e) {
-      out.fehler++;
+      // Fehlertexte tragen nur Abruf und Status – nie Namen oder Mailadressen
       const grund = e instanceof AcademyError ? e.message : "Unerwarteter Fehler";
+      if (p.kind === "PERSON" && needsClarification(e)) {
+        out.klaerung++;
+        await db.update(schema.skillOutbox).set({ blockedReason: `${hash}|${grund}`, lastError: grund, attempts: sql`${schema.skillOutbox.attempts} + 1` }).where(where);
+        continue;
+      }
+      out.fehler++;
       if (!out.gruende.includes(grund)) out.gruende.push(grund);
-      await db.update(schema.skillOutbox).set({ attempts: sql`${schema.skillOutbox.attempts} + 1`, lastError: e instanceof AcademyError ? e.message : "Unerwarteter Fehler" }).where(where);
+      await db.update(schema.skillOutbox).set({ attempts: sql`${schema.skillOutbox.attempts} + 1`, lastError: grund }).where(where);
       await noteError(workspaceId, e);
     }
   }
+  return out;
+}
+
+/** e172: Eine Ablehnung der Personendaten aufheben, nachdem der Fall in der Academy geklärt ist – der nächste Lauf sendet erneut. */
+export async function retryClarified(actor: Actor): Promise<number> {
+  await requireArea(actor, "exchange.run");
+  const rows = await db.update(schema.skillOutbox).set({ blockedReason: null, dirtyAt: new Date() }).where(and(eq(schema.skillOutbox.workspaceId, actor.workspaceId), eq(schema.skillOutbox.kind, "PERSON"), sql`${schema.skillOutbox.blockedReason} is not null`)).returning({ userId: schema.skillOutbox.userId });
+  await recordAudit(db, actor, "skills.exchange_retry", "WORKSPACE", actor.workspaceId, { faelle: rows.length });
+  return rows.length;
+}
+
+export type ReconcileResult = { geprueft: number; gleich: number; abweichend: number; differenzen: number; ohneKennung: number; uebersprungen: number; /** Namen nur für die Geschäftsführung */ personen: string[] };
+
+/**
+ * e172 Vollabgleich vor dem Stichtag: Stimmen die Selbsteinschätzungen im Accountmeister mit denen der Academy überein?
+ * Verglichen wird je teilnehmender Person Eintrag für Eintrag. Gemeldet werden auch Personen ohne Kennung und Angaben,
+ * die sich nicht zuordnen lassen – beides ginge beim Umschalten sonst still verloren. Es wird nichts geändert.
+ */
+export async function reconcileSelf(actor: Actor, client: AcademyClient = academyClient()): Promise<ReconcileResult> {
+  await requireArea(actor, "exchange.run");
+  const ws = actor.workspaceId;
+  const [users, byCode, mine] = await Promise.all([
+    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: PERSON_COLS }),
+    entryMap(ws),
+    db.query.personSkillAssessments.findMany({ where: and(eq(schema.personSkillAssessments.workspaceId, ws), eq(schema.personSkillAssessments.kind, "SELF")), columns: { userId: true, entryId: true, level: true } }),
+  ]);
+  const out: ReconcileResult = { geprueft: 0, gleich: 0, abweichend: 0, differenzen: 0, ohneKennung: 0, uebersprungen: 0, personen: [] };
+  for (const u of users.filter((x) => academyEligible(x))) {
+    if (!u.externalSubject || !OID.test(u.externalSubject)) {
+      out.ohneKennung++;
+      continue;
+    }
+    const res = await client.personAssessments(u.externalSubject);
+    const selfItems = res.items.filter((i) => i.kind === "SELF");
+    const { rows, skipped } = toRows(ws, u.id, selfItems, byCode);
+    out.uebersprungen += skipped;
+    const theirs = new Map(rows.map((r) => [r.entryId, r.level]));
+    const ours = new Map(mine.filter((m) => m.userId === u.id).map((m) => [m.entryId, m.level]));
+    let diff = 0;
+    for (const [e, l] of theirs) if (ours.get(e) !== l) diff++;
+    for (const e of ours.keys()) if (!theirs.has(e)) diff++;
+    out.geprueft++;
+    if (diff) {
+      out.abweichend++;
+      out.differenzen += diff;
+      if (hasRole(actor, "CEO")) out.personen.push(u.displayName);
+    } else out.gleich++;
+  }
+  await recordAudit(db, actor, "skills.exchange_reconcile", "WORKSPACE", ws, { geprueft: out.geprueft, abweichend: out.abweichend, ohneKennung: out.ohneKennung, uebersprungen: out.uebersprungen });
   return out;
 }
 
@@ -360,14 +548,18 @@ export async function pushSoon(workspaceId: string, userId: string): Promise<voi
 }
 
 /** Tageslauf für alle Arbeitsräume: Katalog, geänderte Angaben, ausstehende Sendungen. */
-export async function runAcademyDaily(): Promise<Record<string, number>> {
-  const out: Record<string, number> = { katalogNeu: 0, katalogGeaendert: 0, angaben: 0, gesendet: 0, fehler: 0 };
+export async function runAcademyDaily(): Promise<Record<string, number> & { neueVorschlaege?: { workspaceId: string; userIds: string[] }[] }> {
+  const out: Record<string, number> & { neueVorschlaege?: { workspaceId: string; userIds: string[] }[] } = { katalogNeu: 0, katalogGeaendert: 0, angaben: 0, gesendet: 0, fehler: 0, entwuerfeGeloescht: 0 };
+  // e172: nicht übernommene CV-Entwürfe nach einem Tag löschen – unabhängig davon, ob der Austausch läuft
+  out.entwuerfeGeloescht = await purgeStalePreviews();
   if (!academyEnabled()) return out;
   for (const ws of await db.query.workspaces.findMany({ columns: { id: true } })) {
     try {
       const c = await pullCatalog(ws.id);
       out.katalogNeu! += c.neu;
       out.katalogGeaendert! += c.geaendert;
+      // e172: neuer Katalogstand – aus den gespeicherten CV-Begriffen entstehen neue Vorschläge
+      if (c.neueVorschlaege?.length) (out.neueVorschlaege ??= []).push({ workspaceId: ws.id, userIds: c.neueVorschlaege });
       out.angaben! += (await pullAssessments(ws.id)).angaben;
     } catch (e) {
       out.fehler!++;
@@ -380,7 +572,7 @@ export async function runAcademyDaily(): Promise<Record<string, number>> {
   return out;
 }
 
-export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number };
+export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number; /** e172 */ personSync: boolean; selfSource: string; clarification: number; participants: number };
 
 /** Stand des Austauschs – Zahlen, keine Inhalte und keine Namen. */
 export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
@@ -389,14 +581,18 @@ export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
   const [state, outbox, users] = await Promise.all([
     db.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, ws) }),
     db.query.skillOutbox.findMany({ where: eq(schema.skillOutbox.workspaceId, ws) }),
-    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: { id: true, externalSubject: true } }),
+    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: { id: true, externalSubject: true, email: true, academyParticipant: true } }),
   ]);
-  const open = outbox.filter((o) => !o.sentAt || o.sentAt < o.dirtyAt);
-  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
+  const cfg = getConfig();
+  const personSync = personSyncEnabled();
+  const selfHere = selfInAccountmeister();
+  // was der Versand zurzeit gar nicht anfasst (ausgeschaltete Art), zählt nicht als ausstehend
+  const open = outbox.filter((o) => (!o.sentAt || o.sentAt < o.dirtyAt) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere));
+  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError && !o.blockedReason).length, personSync, selfSource: cfg.ACADEMY_SELF_SOURCE, clarification: open.filter((o) => o.blockedReason).length, participants: users.filter((u) => academyEligible(u)).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
 }
 
 /** Austausch von Hand auslösen (Geschäftsführung oder Verwaltung). */
-export async function runExchange(actor: Actor, what: "catalog" | "assessments" | "push"): Promise<string> {
+export async function runExchange(actor: Actor, what: "catalog" | "assessments" | "push" | "reconcile"): Promise<string> {
   await requireArea(actor, "exchange.run");
   if (!academyEnabled()) throw new ValidationError("Der Austausch mit der Academy ist nicht eingeschaltet (ACADEMY_MODE).");
   try {
@@ -407,17 +603,25 @@ export async function runExchange(actor: Actor, what: "catalog" | "assessments" 
     } else if (what === "assessments") {
       const r = await pullAssessments(actor.workspaceId);
       msg = `Angaben abgeholt: ${r.angaben} für ${r.personen} ${r.personen === 1 ? "Person" : "Personen"}.${r.unbekanntePersonen ? ` Für ${r.unbekanntePersonen} ${r.unbekanntePersonen === 1 ? "Person" : "Personen"} ließ sich nichts zuordnen – sie haben sich im Accountmeister noch nie angemeldet.` : ""}${r.uebersprungen ? ` ${r.uebersprungen} Angaben übersprungen (unbekannte Nummer oder Stufe).` : ""}`;
+    } else if (what === "reconcile") {
+      const r = await reconcileSelf(actor);
+      const pl = (n: number) => `${n} ${n === 1 ? "Person" : "Personen"}`;
+      msg = r.abweichend || r.ohneKennung || r.uebersprungen
+        ? [`Vollabgleich: ${pl(r.geprueft)} geprüft, bei ${r.abweichend} weicht der Stand ab (${r.differenzen} ${r.differenzen === 1 ? "Eintrag" : "Einträge"}).`, r.personen.length ? `Betroffen: ${r.personen.slice(0, 10).join(", ")}${r.personen.length > 10 ? " …" : ""}.` : "", r.ohneKennung ? `${pl(r.ohneKennung)} ohne Anmeldung im Accountmeister – ihr Stand lässt sich nicht übernehmen.` : "", r.uebersprungen ? `${r.uebersprungen} Angaben der Academy lassen sich keinem Katalogeintrag zuordnen.` : "", "Der Stichtag sollte erst gesetzt werden, wenn hier keine Abweichung mehr steht."].filter(Boolean).join(" ")
+        : `Vollabgleich: ${pl(r.geprueft)} geprüft, keine Abweichung. Der Stichtag kann gesetzt werden.`;
     } else {
       const r = await pushPending(actor.workspaceId);
       msg = `Gesendet: ${r.gesendet}.`;
       // e166: Nur ein vollständiger Versand ist ein Erfolg. Sonst steht da, was nicht ging und warum – als Fehlermeldung.
-      if (r.fehler || r.ohneKennung) {
-        await recordAudit(db, actor, "skills.exchange_run", "WORKSPACE", actor.workspaceId, { was: what, gesendet: r.gesendet, fehler: r.fehler, wartet: r.ohneKennung });
+      if (r.fehler || r.ohneKennung || r.klaerung || r.wartetAufPerson) {
+        await recordAudit(db, actor, "skills.exchange_run", "WORKSPACE", actor.workspaceId, { was: what, gesendet: r.gesendet, fehler: r.fehler, wartet: r.ohneKennung, klaerung: r.klaerung, wartetAufPerson: r.wartetAufPerson });
         const pl = (n: number) => `${n} ${n === 1 ? "Sendung" : "Sendungen"}`;
         throw new ValidationError([
           `Nicht alles ist bei der Academy angekommen: ${r.gesendet} gesendet.`,
           r.fehler ? `${pl(r.fehler)} fehlgeschlagen${r.gruende.length ? ` – ${r.gruende.slice(0, 2).join("; ")}` : ""}.` : "",
           r.ohneKennung ? `${pl(r.ohneKennung)} ${r.ohneKennung === 1 ? "wartet" : "warten"}, bis sich die Person einmal im Accountmeister angemeldet hat.` : "",
+          r.klaerung ? `${r.klaerung} ${r.klaerung === 1 ? "Person hat" : "Personen haben"} die Academy abgelehnt (zum Beispiel gehört die Mail dort zu einer anderen Kennung) – das braucht Klärung mit dem Academy-Team und wird nicht von selbst wiederholt.` : "",
+          r.wartetAufPerson ? `${pl(r.wartetAufPerson)} ${r.wartetAufPerson === 1 ? "wartet" : "warten"}, bis die Personendaten bei der Academy angekommen sind (die Person nimmt nicht teil oder braucht Klärung).` : "",
           "Im Accountmeister ist alles gespeichert; der Versand wird beim nächsten Lauf wiederholt.",
         ].filter(Boolean).join(" "));
       }

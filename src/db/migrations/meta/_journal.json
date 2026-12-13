@@ -547,6 +547,13 @@
       "when": 1796550202304,
       "tag": "0077_gleichlauf",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797164629971,
+      "tag": "0078_kompetenzen_initialisierung",
+      "breakpoints": true
     }
   ]
 }

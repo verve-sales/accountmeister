@@ -103,6 +103,8 @@ describe("e129 Kompetenzen – Rechte: Beziehung zur Person", () => {
       "person.confirm": [false, true, true, false],
       "person.goals": [false, true, true, false],
       "person.accessLog": [true, false, true, false],
+      "person.cvUpload": [false, true, true, false], // e172
+      "person.selfAssess": [true, false, false, false], // e172: nur die Person selbst
     };
     expect(Object.keys(expected).sort()).toEqual([...PERSON_CAPS].sort());
     const rels: Relation[] = ["SELF", "LEAD", "CEO", "NONE"];
@@ -125,6 +127,8 @@ describe("e129 Kompetenzen – Rechte: Beziehung zur Person", () => {
       "profiles.manage": [false, false, true, false, false],
       "roster.view": [false, true, true, false, false],
       "exchange.run": [false, false, true, false, true],
+      "terms.manage": [false, false, true, false, false], // e172
+      "academy.persons": [false, false, true, false, false], // e172
     };
     expect(Object.keys(expected).sort()).toEqual([...AREA_CAPS].sort());
     const actors = [w.m1, w.la, w.ceo, w.so, w.admin];
@@ -645,7 +649,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
   });
 
   it("der Bereich hängt nur an Identität, Audit, Fehlern, Konfiguration und Datenbank – an keinem anderen Fachmodul", () => {
-    const allowed = [/^\.\//, /^@\/db\/client$/, /^@\/lib\/(errors|config)$/, /^@\/modules\/audit\/audit$/, /^@\/modules\/identity\/actor$/, /^drizzle-orm$/, /^zod$/];
+    const allowed = [/^\.\//, /^@\/db\/client$/, /^@\/lib\/(errors|config)$/, /^@\/modules\/audit\/audit$/, /^@\/modules\/identity\/actor$/, /^drizzle-orm$/, /^zod$/, /^node:crypto$/];
     for (const f of walk(path.join(root, "src/modules/skills"))) {
       for (const i of imports(f)) expect(allowed.some((a) => a.test(i)), `${path.relative(root, f)} importiert ${i}`).toBe(true);
     }
@@ -658,7 +662,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
 
   it("jede Funktion, die für einen Akteur arbeitet, prüft das Recht über die zentrale Stelle", () => {
     let checked = 0;
-    for (const name of ["persons.ts", "profiles.ts", "catalog.ts", "academy.ts"]) {
+    for (const name of ["persons.ts", "profiles.ts", "catalog.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts"]) {
       const src = readFileSync(path.join(root, "src/modules/skills", name), "utf8");
       const parts = src.split(/\nexport (?:async )?function /).slice(1);
       for (const part of parts) {
@@ -670,12 +674,12 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(27);
+    expect(checked).toBe(48);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {
-    const src = ["persons.ts", "profiles.ts", "academy.ts"].map((n) => readFileSync(path.join(root, "src/modules/skills", n), "utf8")).join("\n");
-    for (const table of ["personSkillProfiles", "personSkillAssessments", "personSkillConfirmations", "personDevelopment", "skillAccessLog", "skillProfiles", "skillEntries"]) {
+    const src = ["persons.ts", "profiles.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts"].map((n) => readFileSync(path.join(root, "src/modules/skills", n), "utf8")).join("\n");
+    for (const table of ["personSkillProfiles", "personSkillAssessments", "personSkillConfirmations", "personDevelopment", "skillAccessLog", "skillProfiles", "skillEntries", "skillCvUploads", "skillCvTerms", "skillCvSuggestions", "skillTermMap"]) {
       const calls = [...src.matchAll(new RegExp(`query\\.${table}\\.find(?:Many|First)\\(\\{[^\\n]*`, "g"))].map((m) => m[0]);
       expect(calls.length, table).toBeGreaterThan(0);
       for (const c of calls) expect(c.includes(`schema.${table}.workspaceId`), `${table}: ${c.slice(0, 120)}`).toBe(true);

@@ -96,6 +96,21 @@ const envSchema = z.object({
   ACADEMY_BASE_URL: z.string().url().refine((u) => u.startsWith("https://"), "ACADEMY_BASE_URL muss mit https:// beginnen").optional(),
   /** Schlüssel für „Authorization: Bearer …“ – mindestens 32 Zeichen, nur auf dem Server */
   ACADEMY_API_KEY: z.string().min(32).optional(),
+  /**
+   * e172: Personendaten (Name, dienstliche Mail, Academy-Rolle, aktiv) an die Academy senden – off (Standard) | on.
+   * Erst einschalten, wenn die Academy PUT /api/v1/persons/{oid} anbietet. Wirkt nur, wenn ACADEMY_EMAIL_DOMAINS gesetzt
+   * ist – ohne Domains geht keine Person hinaus.
+   */
+  ACADEMY_PERSON_SYNC: z.enum(["off", "on"]).default("off"),
+  /**
+   * e172: Wo die Selbsteinschätzung abgegeben wird – academy (Standard, bisher) | accountmeister (ab dem Stichtag).
+   * Bei „accountmeister“ nimmt der Abruf nur noch Kursbelege an und die Selbsteinschätzungen gehen an die Academy.
+   * Der Schalter kennt nur eine Richtung: Ein Zurückschalten würde hier abgegebene Einschätzungen beim nächsten Abruf
+   * durch den Stand der Academy ersetzen.
+   */
+  ACADEMY_SELF_SOURCE: z.enum(["academy", "accountmeister"]).default("academy"),
+  /** e172: Nur Personen mit einer Mail dieser Domains (kommagetrennt) gehen an die Academy; leer = der Personenabgleich bleibt aus */
+  ACADEMY_EMAIL_DOMAINS: z.string().default(""),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

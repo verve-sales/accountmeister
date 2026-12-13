@@ -1,0 +1,50 @@
+/**
+ * e172: Startbestand der Zuordnungstabelle für den Katalogstand 2027.1 – übliche Schreibweisen und Produkte, die unter
+ * einen allgemeinen Eintrag fallen. Nur ein Vorschlag: Die Geschäftsführung lädt ihn von Hand, vorhandene Zeilen bleiben.
+ * Begriffe stehen in Vergleichsform (klein, ohne Klammerzusatz).
+ */
+const k = (n: number) => `VK-${String(n).padStart(4, "0")}`;
+const rows: [number[], string[]][] = [
+  [[56], ["excel", "microsoft excel", "ms excel"]],
+  [[57], ["powerpoint", "microsoft powerpoint", "ms powerpoint"]],
+  [[58], ["jira"]],
+  [[60], ["confluence"]],
+  [[61], ["visio", "microsoft visio"]],
+  [[62], ["power bi", "tableau", "qlik"]],
+  [[90], ["sql", "postgresql", "mysql", "sql server", "oracle db"]],
+  [[90, 91], ["sql/nosql"]],
+  [[91], ["nosql", "mongodb", "cosmosdb"]],
+  [[92], ["rest apis", "rest api", "restful apis"]],
+  [[93], ["swagger/openapi", "swagger"]],
+  [[94], ["github", "gitlab"]],
+  [[99], ["azure"]],
+  [[25, 26], ["requirements engineering", "anforderungsmanagement"]],
+  [[3], ["stakeholder-management", "stakeholdermanagement", "stakeholder management"]],
+  [[5], ["workshop-facilitation", "workshop-moderation", "moderation"]],
+  [[21], ["backlog-management", "user-story-mapping"]],
+  [[36], ["risk-management", "risikomanagement", "issue-management"]],
+  [[39], ["release-management", "go-live-management"]],
+  [[38], ["projektcontrolling", "pmo-reporting"]],
+  [[46], ["datenmodellierung"]],
+  [[41], ["systemarchitektur", "softwarearchitektur"]],
+  [[45], ["api-design", "api-konzeption", "webhooks"]],
+  [[49], ["ci/cd"]],
+  [[50], ["llm/ki"]],
+  [[51], ["prompt engineering"]],
+  [[53], ["ki-audit", "use-case-scoring"]],
+  [[54], ["rag", "langchain", "openai", "azure openai", "azure ai services"]],
+  [[106], ["certified scrum master", "professional scrum master", "scrum master"]],
+  [[108], ["prince2 practitioner", "prince2 foundation"]],
+  [[109], ["itil foundation", "itil 4 foundation"]],
+  [[110], ["banken", "banking", "finanzdienstleistungen"]],
+  [[111], ["versicherung"]],
+  [[112], ["öffentlicher sektor", "public sector"]],
+  [[113], ["industrie", "automotive"]],
+  [[114], ["einzelhandel / retail", "einzelhandel", "retail", "handel", "e-commerce"]],
+  [[115], ["logistik"]],
+  [[116], ["energie", "energiewirtschaft"]],
+  [[117], ["gesundheitswesen", "healthcare"]],
+  [[118], ["german"]],
+  [[119], ["english"]],
+];
+export const STANDARD_TERM_MAP: { term: string; entryCodes: string[] }[] = rows.flatMap(([codes, terms]) => terms.map((term) => ({ term, entryCodes: codes.map(k) })));

@@ -89,8 +89,21 @@ export function startNotificationWorker(): void {
         // e93: Moco-Tagesabgleich einmal am Tag (ab 6 Uhr; vorher stündlich) – Personen, Teams, Projekte, eindeutige
         // Übernahmen, Stunden je Einsatz. Ein Neustart des Servers löst keinen zweiten Lauf am selben Tag aus.
         // e129: Austausch mit der Academy (Katalog, Angaben, ausstehende Sendungen) – einmal am Tag
-        const { academyEnabled, runAcademyDaily } = await import("@/modules/skills/academy");
-        if (academyEnabled() && !(await ranToday("academy-austausch", date))) await runJob("academy-austausch", async () => runAcademyDaily());
+        const { runAcademyDaily } = await import("@/modules/skills/academy");
+        // e172: läuft auch bei ausgeschaltetem Austausch – dann räumt er nur nicht übernommene CV-Entwürfe ab
+        if (!(await ranToday("academy-austausch", date))) {
+          await runJob("academy-austausch", async () => {
+            const { neueVorschlaege, ...zahlen } = await runAcademyDaily();
+            // benachrichtigt wird erst, wenn die Person hier auch entscheiden kann (ab dem Stichtag)
+            const { selfInAccountmeister } = await import("@/modules/skills/policy");
+            const { SUGGESTION_NOTICE } = await import("@/modules/skills/cvimport");
+            for (const n of selfInAccountmeister() ? neueVorschlaege ?? [] : []) {
+              const { notify } = await import("./service");
+              await notify(db, { workspaceId: n.workspaceId, userIds: n.userIds, kind: "ZUGEWIESEN", title: SUGGESTION_NOTICE, link: "/kompetenzen/einschaetzung", dedupeKey: `skills-vorschlaege:${date}` }).catch(() => null);
+            }
+            return zahlen;
+          });
+        }
         const { mocoEnabled } = await import("@/modules/moco/client");
         if (mocoEnabled() && !(await ranToday("moco-sync", date))) {
           await runJob("moco-sync", async () => {

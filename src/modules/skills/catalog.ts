@@ -7,6 +7,7 @@ import type { Actor } from "@/modules/identity/actor";
 import { AREAS, ENTRY_CODE, ENTRY_STATUS, SCALES, type Area } from "./levels";
 import { suggestedAnchors } from "./standard-anchors";
 import { STANDARD_CATALOG } from "./standard-catalog";
+import { rederiveSuggestions } from "./cvimport";
 import { canArea, requireArea } from "./policy";
 
 /**
@@ -52,7 +53,7 @@ export async function listCatalog(actor: Actor): Promise<{ version: string | nul
   return { version: state?.catalogVersion ?? null, syncedAt: state?.catalogSyncedAt ?? null, entries, canImport: await canArea(actor, "catalog.import"), canEdit: await canArea(actor, "catalog.edit") };
 }
 
-export type CatalogResult = { version: string; neu: number; geaendert: number; unveraendert: number; fehlen: string[] };
+export type CatalogResult = { version: string; neu: number; geaendert: number; unveraendert: number; fehlen: string[]; /** e172: Personen, für die aus gespeicherten CV-Begriffen neue Vorschläge entstanden sind */ neueVorschlaege?: string[] };
 
 /**
  * Katalogstand übernehmen. Einträge werden angelegt oder aktualisiert, nie gelöscht: Eine Nummer, die im neuen Stand
@@ -91,6 +92,8 @@ export async function applyCatalog(workspaceId: string, payload: CatalogPayload)
       .values({ workspaceId, catalogVersion: payload.catalogVersion, catalogSyncedAt: new Date() })
       .onConflictDoUpdate({ target: schema.skillSyncState.workspaceId, set: { catalogVersion: payload.catalogVersion, catalogSyncedAt: new Date() } });
   });
+  // e172: neuer oder geänderter Katalog – Vorschläge aus gespeicherten CV-Begriffen nachziehen (gleich auf welchem Weg er kam)
+  if (out.neu || out.geaendert) out.neueVorschlaege = await rederiveSuggestions(workspaceId);
   return out;
 }
 
@@ -169,6 +172,7 @@ export async function saveEntry(actor: Actor, entryId: string, input: EntryInput
     await markEdited(tx, actor.workspaceId);
     await recordAudit(tx, actor, "skills.entry_changed", "SKILL_ENTRY", e.id, { nummer: e.code, status: e.status === status ? undefined : `${e.status} → ${status}` });
   });
+  if (e.name !== name || e.status !== status) await rederiveSuggestions(actor.workspaceId); // e172
 }
 
 /** Neuen Eintrag anlegen. Die Nummer vergibt die Anwendung: die nächste freie, nie eine schon einmal vergebene. */
@@ -177,7 +181,7 @@ export async function createEntry(actor: Actor, input: { area: string; name: str
   if (!(AREAS as readonly string[]).includes(input.area)) throw new ValidationError("Bitte einen Bereich wählen.");
   const name = clean(input.name, 200);
   if (!name || name.length < 2) throw new ValidationError("Bitte einen Namen mit mindestens 2 Zeichen angeben.");
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const all = await tx.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, actor.workspaceId), columns: { code: true, name: true, area: true } });
     if (all.some((x) => x.area === input.area && x.name.trim().toLowerCase() === name.toLowerCase())) throw new ValidationError("Einen Eintrag mit diesem Namen gibt es in dem Bereich schon.");
     const code = `VK-${String(all.reduce((m, x) => Math.max(m, Number(x.code.slice(3)) || 0), 0) + 1).padStart(4, "0")}`;
@@ -186,6 +190,8 @@ export async function createEntry(actor: Actor, input: { area: string; name: str
     await recordAudit(tx, actor, "skills.entry_created", "SKILL_ENTRY", row!.id, { nummer: code, bereich: input.area });
     return { id: row!.id, code };
   });
+  await rederiveSuggestions(actor.workspaceId); // e172: ein neuer Eintrag kann CV-Begriffe direkt treffen
+  return created;
 }
 
 /** Katalog in der Form von Abruf 1 – zur Übergabe an die Academy, bevor sie die Führung übernimmt. */

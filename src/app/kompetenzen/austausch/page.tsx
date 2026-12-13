@@ -4,7 +4,7 @@ import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
 import { exchangeStatus } from "@/modules/skills/academy";
 import { canArea } from "@/modules/skills/policy";
-import { skillsExchangeAction } from "../../actions";
+import { skillsExchangeAction, skillsRetryClarifiedAction } from "../../actions";
 import { SkillTabs } from "../Tabs";
 
 export const metadata = { title: "Kompetenzen – Austausch Academy" };
@@ -24,11 +24,14 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
       <h1 className="text-2xl font-semibold">Austausch mit der Academy</h1>
       <SkillTabs actor={actor} active="austausch" />
       <Feedback params={sp} />
-      <p className="page-lead">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden nur die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass – keine Namen, E-Mail-Adressen oder Teams.</p>
+      <p className="page-lead">Der Accountmeister ruft die Academy auf und bietet selbst keine Schnittstelle an. Übertragen werden die Entra-Kennung, Nummern, Stufen, Daten und der Satz zum Anlass{s.personSync ? " sowie Name, dienstliche Mail und Academy-Rolle der teilnehmenden Personen" : " – solange der Personenabgleich ausgeschaltet ist, keine Namen und keine E-Mail-Adressen"}. Nie übertragen werden Teams, wer bestätigt hat, Inhalte der CVs, Ratecard-Level oder Gehälter.</p>
       <section className="card">
         <table className="list text-sm"><tbody>
           <tr><td>Austausch</td><td><strong>{on ? (s.mode === "fixture" ? "Testdaten" : "eingeschaltet") : "ausgeschaltet"}</strong>{s.configError && <div style={{ color: "var(--danger)" }}>Einstellung fehlerhaft, deshalb ausgeschaltet: {s.configError}. Der übrige Accountmeister läuft normal.</div>}{!on && !s.configError && <><span className="muted"> – einschalten kann die Betriebsverwaltung</span><details className="techdetails text-xs muted"><summary>Technik</summary>Servereinstellungen ACADEMY_MODE, ACADEMY_BASE_URL und ACADEMY_API_KEY.</details></>}</td></tr>
           <tr><td>Katalog</td><td>{s.catalogVersion ? `Stand ${s.catalogVersion}, übernommen ${when(s.catalogSyncedAt)}` : "noch nicht übernommen"}</td></tr>
+          <tr><td>Personenabgleich</td><td><strong>{s.personSync ? "eingeschaltet" : "ausgeschaltet"}</strong> · {s.participants} von {s.persons} Personen nehmen teil<span className="muted"> – die Academy legt fehlende Konten an und hält Name, Mail und Rolle aktuell (Schalter ACADEMY_PERSON_SYNC)</span></td></tr>
+          <tr><td>Selbsteinschätzung</td><td><strong>{s.selfSource === "accountmeister" ? "im Accountmeister" : "in der Academy"}</strong><span className="muted"> – {s.selfSource === "accountmeister" ? "der Abruf nimmt nur noch Kursbelege an; Selbsteinschätzungen gehen an die Academy" : "bis zum Stichtag; vor dem Umschalten (ACADEMY_SELF_SOURCE) den Vollabgleich ohne Abweichung abwarten"}</span></td></tr>
+          {s.clarification > 0 && <tr><td>Braucht Klärung</td><td style={{ color: "var(--danger)" }}>{s.clarification} {s.clarification === 1 ? "Person hat" : "Personen haben"} die Academy abgelehnt – das wird nicht von selbst wiederholt. Nach der Klärung mit dem Academy-Team: „Geklärte Fälle erneut senden“.</td></tr>}
           <tr><td>Selbsteinschätzungen und Kursbelege</td><td>zuletzt abgeholt: {when(s.assessmentsSyncedAt)}</td></tr>
           <tr><td>Ausstehende Sendungen</td><td>{s.pending}{s.failed ? ` (davon ${s.failed} nach einem Fehler)` : ""}</td></tr>
           <tr><td>Noch nie angemeldet</td><td>{s.withoutId} von {s.persons}<span className="muted"> – für sie ist der Austausch erst nach der ersten Anmeldung im Accountmeister möglich</span></td></tr>
@@ -40,9 +43,10 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
           <h2 className="font-semibold mb-2">Jetzt ausführen</h2>
           <p className="muted text-xs mb-2">Der Austausch läuft einmal täglich von selbst; Ziel-Skills und Bestätigungen gehen sofort bei jeder Änderung hinaus.</p>
           <div className="flex gap-2 flex-wrap">
-            {[["catalog", "Katalog abholen"], ["assessments", "Angaben abholen"], ["push", "Ausstehendes senden"]].map(([what, label]) => (
+            {[["catalog", "Katalog abholen"], ["assessments", "Angaben abholen"], ["push", "Ausstehendes senden"], ["reconcile", "Vollabgleich der Selbsteinschätzungen"]].map(([what, label]) => (
               <form key={what} action={skillsExchangeAction} data-inline><input type="hidden" name="what" value={what} /><PendingButton className="btn btn-secondary btn-small" busy="Läuft …">{label}</PendingButton></form>
             ))}
+            {s.clarification > 0 && <form action={skillsRetryClarifiedAction} data-inline><PendingButton className="btn btn-secondary btn-small" busy="…">Geklärte Fälle erneut senden</PendingButton></form>}
           </div>
         </section>
       )}

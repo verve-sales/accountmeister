@@ -126,6 +126,17 @@ export async function resolveOidcUser(claims0: IdentityClaims, cfg = getConfig()
     }
     if (!user) throw new Error("Zugang");
     if (user.status !== "ACTIVE") throw new ForbiddenError("Dieser Zugang ist deaktiviert.");
+    // e172: Die Mail folgt dem Identitätsanbieter (neue Adresse, etwa nach einem Namenswechsel) – nur wenn sie im
+    // Arbeitsraum frei ist; sonst bleibt die alte stehen, zusammengeführt wird nie. Der Anzeigename folgt bewusst nicht:
+    // Er wird im Accountmeister gepflegt.
+    let mailChanged = false;
+    if (!created && user.email.toLowerCase() !== claims.email) {
+      const taken = await tx.query.users.findFirst({ where: and(eq(schema.users.workspaceId, user.workspaceId), sql`lower(${schema.users.email}) = ${claims.email}`), columns: { id: true } });
+      if (!taken) {
+        await tx.update(schema.users).set({ email: claims.email }).where(eq(schema.users.id, user.id));
+        mailChanged = true;
+      }
+    }
     if (isAdminEmail) {
       const hasAdmin = await tx.query.roleAssignments.findFirst({ where: and(eq(schema.roleAssignments.userId, user.id), eq(schema.roleAssignments.role, "ADMIN")) });
       if (!hasAdmin) {
@@ -134,7 +145,7 @@ export async function resolveOidcUser(claims0: IdentityClaims, cfg = getConfig()
       }
     }
     await tx.update(schema.users).set({ lastLoginAt: new Date(), displayName: user.displayName || claims.displayName, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
-    await tx.insert(schema.auditEvents).values({ workspaceId: user.workspaceId, actorUserId: user.id, action: created ? "user.first_login" : "user.login", objectType: "USER", objectId: user.id, changes: madeAdmin ? { adminBootstrap: true } : null });
+    await tx.insert(schema.auditEvents).values({ workspaceId: user.workspaceId, actorUserId: user.id, action: created ? "user.first_login" : "user.login", objectType: "USER", objectId: user.id, changes: madeAdmin || mailChanged ? { ...(madeAdmin ? { adminBootstrap: true } : {}), ...(mailChanged ? { mailNachgezogen: true } : {}) } : null });
     return { userId: user.id, created, madeAdmin };
   });
 }

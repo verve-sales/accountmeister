@@ -17,9 +17,9 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
  */
 export type Relation = "SELF" | "LEAD" | "CEO" | "NONE";
 
-export const PERSON_CAPS = ["person.view", "person.assignProfile", "person.confirm", "person.goals", "person.accessLog"] as const;
+export const PERSON_CAPS = ["person.view", "person.assignProfile", "person.confirm", "person.goals", "person.accessLog", "person.cvUpload", "person.selfAssess"] as const;
 export type PersonCap = (typeof PERSON_CAPS)[number];
-export const AREA_CAPS = ["catalog.view", "catalog.import", "catalog.edit", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run"] as const;
+export const AREA_CAPS = ["catalog.view", "catalog.import", "catalog.edit", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run", "terms.manage", "academy.persons"] as const;
 export type AreaCap = (typeof AREA_CAPS)[number];
 
 /** Erlaubnisse je Beziehung. Was hier nicht steht, ist verboten. */
@@ -29,9 +29,15 @@ const PERSON_MATRIX: Record<PersonCap, ReadonlyArray<Relation>> = {
   "person.confirm": ["LEAD", "CEO"], // nie für sich selbst – auch nicht die Geschäftsführung
   "person.goals": ["LEAD", "CEO"],
   "person.accessLog": ["SELF", "CEO"],
+  // e172: CV-Datei hochladen und Vorschläge anlegen – nicht die Person selbst (Ausnahme wie bei Profilen: die
+  // Geschäftsführung hat niemanden über sich, siehe CEO_SELF); für Teamleitungen nur die Geschäftsführung
+  // (eine Teamleitung ist für keine andere Teamleitung LEAD)
+  "person.cvUpload": ["LEAD", "CEO"],
+  // e172: einschätzen kann sich nur die Person selbst – niemand für einen anderen, auch nicht die Geschäftsführung
+  "person.selfAssess": ["SELF"],
 };
 /** Die Geschäftsführung hat niemanden über sich: Profile und Ziele darf sie auch für sich selbst pflegen. */
-const CEO_SELF: ReadonlyArray<PersonCap> = ["person.assignProfile", "person.goals"];
+const CEO_SELF: ReadonlyArray<PersonCap> = ["person.assignProfile", "person.goals", "person.cvUpload"];
 
 const isCeo = (a: Actor) => hasRole(a, "CEO");
 
@@ -100,6 +106,8 @@ const DENIED: Record<PersonCap, string> = {
   "person.confirm": "Eine Praxisbestätigung trägt die Teamleitung der Person oder die Geschäftsführung ein – nie die Person selbst.",
   "person.goals": "Entwicklungsziele hält die Teamleitung der Person oder die Geschäftsführung fest.",
   "person.accessLog": "Das Zugriffsprotokoll sehen die Person selbst und die Geschäftsführung.",
+  "person.cvUpload": "Die CV-Datei lädt die Teamleitung der Person oder die Geschäftsführung hoch – für Teamleitungen nur die Geschäftsführung.",
+  "person.selfAssess": "Die Selbsteinschätzung gibt nur die Person selbst ab.",
 };
 
 /**
@@ -110,12 +118,19 @@ export function catalogEditable(actor: Actor, mode: string = getConfig().ACADEMY
   return isCeo(actor) && mode === "off";
 }
 
+/** e172: Ab dem Stichtag gibt jede Person ihre Selbsteinschätzung im Accountmeister ab (Schalter ACADEMY_SELF_SOURCE). */
+export function selfInAccountmeister(source: string = getConfig().ACADEMY_SELF_SOURCE): boolean {
+  return source === "accountmeister";
+}
+
 export async function canArea(actor: Actor, cap: AreaCap): Promise<boolean> {
   switch (cap) {
     case "catalog.view":
       return true; // der Katalog enthält keine Personendaten
     case "catalog.import":
     case "profiles.manage":
+    case "terms.manage": // e172: Zuordnungstabelle und Begriffe ohne Katalogeintrag
+    case "academy.persons": // e172: wer an der Academy teilnimmt und mit welcher Rolle
       return isCeo(actor);
     case "catalog.edit":
       return catalogEditable(actor);
@@ -137,6 +152,8 @@ const AREA_DENIED: Record<AreaCap, string> = {
   "profiles.manage": "Skillprofile pflegt und gibt die Geschäftsführung frei.",
   "roster.view": "Die Personenliste sehen Teamleitungen und die Geschäftsführung.",
   "exchange.run": "Den Austausch mit der Academy steuern Geschäftsführung und Verwaltung.",
+  "terms.manage": "Die Zuordnung von CV-Begriffen zum Katalog pflegt die Geschäftsführung.",
+  "academy.persons": "Wer an der Academy teilnimmt und mit welcher Rolle, legt die Geschäftsführung fest.",
 };
 
 export async function requireArea(actor: Actor, cap: AreaCap): Promise<void> {
