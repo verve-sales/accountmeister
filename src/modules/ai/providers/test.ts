@@ -8,7 +8,7 @@ import type { AIProvider, AnalyzeDocumentInput, AssistantInput, BuyingCenterAdvi
 import type { AssistantItem, BuyingCenterProposal, FormSuggestion, IntakeProposal, InterviewNext, StrategyProposal, StructuredItem, StructureNoteOutput } from "../schemas";
 import { ruleBasedStepDrafts, type StepDrafts } from "@/modules/playbooks/drafts";
 import { ruleBasedStaffingAd, ruleBasedStaffingText } from "@/modules/staffing/drafts";
-import type { StaffingAdInput, StaffingTextInput, OrderDocumentInput, TimesheetReadInput } from "../provider";
+import type { StaffingAdInput, StaffingTextInput, OrderDocumentInput, TimesheetReadInput, CvReadInput } from "../provider";
 import { parseDocument } from "@/modules/o2o/parse";
 import type { PlaybookStepDraftInput } from "../provider";
 import { ASSISTANT_CARDS_MARKER, decisionRoleValues, interviewTopicValues } from "../schemas";
@@ -569,6 +569,71 @@ export class TestProvider implements AIProvider {
   async readTimesheet(input: TimesheetReadInput) {
     const entries = [...input.text.matchAll(/^(\d{2})\.(\d{2})\.(\d{4}):\s*(\d+(?:,\d+)?)\s*h\b.*$/gm)].map((m) => ({ date: `${m[3]}-${m[2]}-${m[1]}`, hours: Number(m[4]!.replace(",", ".")), approved: null, note: "", evidence: m[0].trim() }));
     return { granularity: entries.length ? "TAG" : "UNBEKANNT", entries, statedHours: null, orderNumbers: [] };
+  }
+
+  /**
+   * Test (e174): liest eine CV-Datei beliebiger Form nach einfachen Regeln – Name aus dem ersten Feld mit „name“,
+   * Listen aus Feldern, deren Name nach Kompetenzen, Zertifikaten, Sprachen oder Branchen klingt. Abgeleitet wird
+   * ein Katalogeintrag, wenn das erste Wort seines Namens in einem Satz (ab 25 Zeichen) der Datei vorkommt – der Satz
+   * ist der Beleg, die Stufe ist absichtlich 4 (die Grenze setzt der Bereich Kompetenzen). Steht in der Datei
+   * „KI-ERFINDET“, fügt er einen Begriff und eine Ableitung hinzu, die nicht in der Datei stehen.
+   */
+  async readCv(input: CvReadInput) {
+    const out = { name: "", id: null as string | null, positionen: [] as string[], kompetenzen: [] as string[], zertifikate: [] as string[], sprachen: [] as { sprache: string; niveau: string | null }[], branchen: [] as string[], projekte: [] as { von: string | null; bis: string | null; kompetenzen: string[] }[], abgeleitet: [] as { eintrag: string; stufe: number; projekte: number[]; beleg: string }[] };
+    const sentences: { text: string; project: number | null }[] = [];
+    const collect = (v: unknown, project: number | null) => {
+      if (typeof v === "string") { if (v.length >= 25) sentences.push({ text: v, project }); }
+      else if (Array.isArray(v)) for (const x of v) collect(x, project);
+      else if (v && typeof v === "object") for (const x of Object.values(v)) collect(x, project);
+    };
+    const strs = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap((x) => (typeof x === "string" ? [x] : x && typeof x === "object" && typeof (x as { name?: unknown }).name === "string" ? [(x as { name: string }).name] : [])) : []);
+    const walk = (v: unknown, key: string) => {
+      if (Array.isArray(v)) {
+        if (/skill|kompetenz|kenntnis|tool|method|technolog/i.test(key)) out.kompetenzen.push(...strs(v));
+        else if (/zertifi|certif/i.test(key)) out.zertifikate.push(...strs(v));
+        else if (/sprach|language/i.test(key)) out.sprachen.push(...strs(v).map((s) => { const m = /^(.*\S)\s+([ABC][12]|native)$/i.exec(s); return m ? { sprache: m[1]!, niveau: m[2]! } : { sprache: s, niveau: null }; }));
+        else if (/branche|industr|domain/i.test(key)) out.branchen.push(...strs(v));
+        else if (/projekt|project|station|erfahrung|experience/i.test(key)) {
+          for (const p of v) {
+            if (!p || typeof p !== "object") continue;
+            const o = p as Record<string, unknown>;
+            const period = Object.entries(o).find(([k]) => /zeit|period|dauer/i.test(k))?.[1];
+            const m = typeof period === "string" ? /(\d{4})-(\d{2})\D+(?:(\d{4})-(\d{2}))?/.exec(period) : null;
+            collect(p, out.projekte.length);
+            out.projekte.push({ von: m ? `${m[1]}-${m[2]}-01` : null, bis: m?.[3] ? `${m[3]}-${m[4]}-01` : null, kompetenzen: Object.entries(o).flatMap(([k, x]) => (/skill|tool|tech|method|kompetenz/i.test(k) ? strs(x) : [])) });
+          }
+        } else for (const x of v) walk(x, key);
+      } else if (v && typeof v === "object") {
+        for (const [k, x] of Object.entries(v)) {
+          if (typeof x === "string" && !out.name && /name/i.test(k)) out.name = x;
+          else if (typeof x === "string" && !out.id && /(^|_)id$/i.test(k)) out.id = x;
+          else if (typeof x === "string" && /titel|title|position|rolle/i.test(k) && out.positionen.length < 3) out.positionen.push(x);
+          else walk(x, k);
+        }
+      }
+    };
+    try {
+      const json = JSON.parse(input.text);
+      walk(json, "");
+      const seen = new Set(sentences.map((s) => s.text));
+      const rest: typeof sentences = [];
+      const more = (v: unknown) => { if (typeof v === "string") { if (v.length >= 25 && !seen.has(v)) rest.push({ text: v, project: null }); } else if (Array.isArray(v)) v.forEach(more); else if (v && typeof v === "object") Object.values(v).forEach(more); };
+      more(json);
+      sentences.push(...rest);
+    } catch { /* keine lesbare Datei: leere Antwort */ }
+    for (const line of input.catalog.split("\n")) {
+      const [code, , name] = line.split(" | ");
+      const word = (name ?? "").replace(/\(.*?\)/g, "").trim().split(/[\s:]+/)[0]?.toLowerCase() ?? "";
+      if (!code || word.length < 4) continue;
+      const hits = sentences.filter((s) => s.text.toLowerCase().includes(word));
+      if (hits.length) out.abgeleitet.push({ eintrag: code.trim(), stufe: 4, projekte: [...new Set(hits.flatMap((h) => (h.project === null ? [] : [h.project])))], beleg: hits[0]!.text });
+    }
+    if (input.text.includes("KI-ERFINDET")) {
+      out.kompetenzen.push("Frei erfundene Fähigkeit");
+      out.abgeleitet.push({ eintrag: (input.catalog.split(" | ")[0] ?? "VK-0000").trim(), stufe: 4, projekte: [0], beleg: "Diese Textstelle steht nirgends in der Datei." });
+      out.abgeleitet.push({ eintrag: "VK-9999", stufe: 2, projekte: [], beleg: sentences[0]?.text ?? "" });
+    }
+    return out;
   }
 
   async readOrderDocument(input: OrderDocumentInput) {

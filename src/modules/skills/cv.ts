@@ -39,12 +39,155 @@ export function parseCv(raw: string): Cv {
   } catch {
     throw new ValidationError("Die Datei ist kein gültiges JSON.");
   }
-  const r = cvSchema.safeParse(json);
+  const master = isMaster(json);
+  const form = master ? "Master-JSON" : "CV Version 1.0";
+  let input: unknown = json;
+  if (master) {
+    const m = masterSchema.safeParse(json);
+    if (!m.success) throw new ValidationError(`Die Datei passt nicht zur Form „${form}“ (Stelle: ${m.error.issues[0]?.path.join(".") || "Datei"}).`);
+    input = fromMaster(m.data);
+  }
+  const r = cvSchema.safeParse(input);
   if (!r.success) {
     const at = r.error.issues[0]?.path.join(".") || "Datei";
-    throw new ValidationError(at === "version" ? "Die Datei hat nicht die Form „CV Version 1.0“." : `Die Datei passt nicht zur Form „CV Version 1.0“ (Stelle: ${at}).`);
+    throw new ValidationError(at === "version" ? "Die Datei hat weder die Form „CV Version 1.0“ noch „Master-JSON“." : `Die Datei passt nicht zur Form „${form}“ (Stelle: ${at}).`);
   }
   return r.data;
+}
+
+export type CvForm = "V1" | "MASTER" | "UNKNOWN";
+/** Welche Form hat die Datei? Wirft, wenn sie zu groß oder kein JSON-Objekt ist. Unbekannte Formen liest – wenn eingeschaltet – der KI-Dienst. */
+export function detectCvForm(raw: string): CvForm {
+  if (Buffer.byteLength(raw, "utf8") > CV_MAX_BYTES) throw new ValidationError("Die Datei ist größer als 1 MB.");
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new ValidationError("Die Datei ist kein gültiges JSON.");
+  }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) throw new ValidationError("Die Datei enthält kein CV (erwartet wird ein JSON-Objekt).");
+  if (isMaster(json)) return "MASTER";
+  const o = json as { version?: unknown; profil?: unknown };
+  return o.version === "1.0" && typeof o.profil === "object" && o.profil !== null ? "V1" : "UNKNOWN";
+}
+
+const CONTACT_KEY = /e[-_ ]?mail|phone|telefon|mobil|handy|fax|adresse|address|anschrift|stra(ss|ß)e|street|plz|zip|geburt|birth|wohnort|location|standort|linkedin|xing|website|url|foto|photo|bild|gehalt|salary|tagessatz|rate/i;
+/** Datei für den KI-Dienst: ohne Felder mit Kontaktdaten, Anschrift, Geburtsdatum, Bild oder Vergütung – gleich wie tief sie liegen. */
+export function redactForAi(raw: string): string {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !CONTACT_KEY.test(k)).map(([k, x]) => [k, strip(x)]));
+    return v;
+  };
+  return JSON.stringify(strip(JSON.parse(raw)));
+}
+
+export type AiCv = { name: string; id?: string | null; positionen: string[]; kompetenzen: string[]; zertifikate: string[]; sprachen: { sprache: string; niveau?: string | null }[]; branchen: string[]; projekte: { von?: string | null; bis?: string | null; kompetenzen: string[] }[]; abgeleitet?: { eintrag: string; stufe: number; projekte?: number[]; beleg: string }[] };
+/** Vom KI-Dienst aus der Erfahrung abgeleiteter Katalogeintrag – nach der Prüfung: gültige Nummer, wörtlicher Beleg, Stufe 1 oder 2 */
+export type DerivedSkill = { code: string; level: "1" | "2"; projects: number; months: number; lastYear: number | null };
+export const NO_CV_ID = "ohne-kennung";
+
+/**
+ * Antwort des KI-Dienstes an der Datei festmachen: Übernommen wird nur, was wörtlich in der Datei steht. Ein Begriff,
+ * den die Datei nicht enthält, wird verworfen und gezählt; steht nicht einmal der Name in der Datei, gilt die ganze
+ * Antwort nicht. Ergebnis ist die Form „CV Version 1.0“ – danach gelten dieselben Regeln wie für jede andere Datei.
+ */
+export function groundCv(ai: AiCv, raw: string, catalogCodes: ReadonlySet<string> = new Set(), today: string = new Date().toISOString().slice(0, 10)): { cv: unknown; dropped: number; derived: DerivedSkill[]; derivedDropped: number } {
+  const flat = raw.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
+  const inFile = (v: string) => {
+    const t = v.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+    return t.length > 0 && flat.includes(t);
+  };
+  if (!inFile(ai.name)) throw new ValidationError("Der KI-Dienst konnte den Namen der Person in der Datei nicht sicher lesen. Es wurde nichts übernommen.");
+  let dropped = 0;
+  const keep = (xs: string[]) => xs.filter((x) => { const ok = inFile(x) && normalizeTerm(x) !== ""; if (!ok) dropped++; return ok; });
+  const dayOrNull = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && flat.includes(v.slice(0, 4)) ? v : null);
+  const cv = {
+      version: "1.0",
+      profil: {
+        id: ai.id && inFile(ai.id) ? ai.id : NO_CV_ID,
+        name: ai.name,
+        positionen: keep(ai.positionen).slice(0, 10),
+        kompetenzen: keep(ai.kompetenzen),
+        zertifikate: keep(ai.zertifikate),
+        sprachen: ai.sprachen.filter((s) => { const ok = inFile(s.sprache); if (!ok) dropped++; return ok; }).map((s) => ({ sprache: s.sprache, niveau: s.niveau && inFile(s.niveau) ? s.niveau : null })),
+        branchen: keep(ai.branchen),
+        projekte: ai.projekte.map((p) => ({ von: dayOrNull(p.von), bis: dayOrNull(p.bis), kompetenzen: keep(p.kompetenzen) })),
+      },
+  };
+  // Abgeleitetes: nur zu Einträgen des Katalogs, nur mit wörtlichem Beleg aus der Datei (mindestens 12 Zeichen), Stufe 1 oder 2.
+  // Der Beleg dient allein dieser Prüfung – er wird nicht gespeichert.
+  const best = new Map<string, DerivedSkill>();
+  let derivedDropped = 0;
+  for (const d of ai.abgeleitet ?? []) {
+    const quote = d.beleg.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+    if (!catalogCodes.has(d.eintrag) || quote.length < 12 || !flat.includes(quote)) {
+      derivedDropped++;
+      continue;
+    }
+    const idx = [...new Set((d.projekte ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < cv.profil.projekte.length))];
+    const span = calendarMonths(idx.map((i) => cv.profil.projekte[i]!), today);
+    const level = Number(d.stufe) >= MAX_PROPOSED_LEVEL && idx.length > 0 ? "2" : "1"; // Stufe 2 nur mit Projektbezug
+    const prev = best.get(d.eintrag);
+    if (!prev || Number(level) > Number(prev.level) || span.months > prev.months) best.set(d.eintrag, { code: d.eintrag, level: prev && Number(prev.level) > Number(level) ? prev.level : level, projects: Math.max(idx.length, prev?.projects ?? 0), months: Math.max(span.months, prev?.months ?? 0), lastYear: span.lastYear ?? prev?.lastYear ?? null });
+  }
+  return { cv, dropped, derived: [...best.values()].sort((a, b) => a.code.localeCompare(b.code)), derivedDropped };
+}
+
+// ── e174: zweite Form „Master-JSON“ (für eine Ausschreibung aufbereiteter CV) ─────────────────────────────────────────
+// Gelesen werden dieselben Arten von Angaben wie bei Version 1.0. Alles Ausschreibungsbezogene (Zusammenfassung,
+// Anforderungsabgleich, Kunde der Ausschreibung, Kontaktdaten, Suchbegriffe) wird nicht gelesen. Die Mail der Datei ist
+// eine Kontaktadresse und oft privat – sie wird nicht mit der dienstlichen Adresse verglichen; gebunden wird an berater_id.
+
+const isMaster = (json: unknown): boolean => typeof json === "object" && json !== null && typeof (json as { version?: unknown }).version === "string" && /^Master-JSON\b/i.test((json as { version: string }).version);
+const list = (max: number) => z.array(text(300)).max(max).nullish();
+const masterSchema = z.object({
+  berater_id: z.string().trim().min(1).max(100),
+  person: z.object({ full_name: z.string().trim().min(1).max(200), current_title: text(200).nullish() }),
+  domains: list(100),
+  skills: z.object({ fachlichkeiten: list(500), tools_frameworks: list(500), methodologies: list(500) }).nullish(),
+  clusters_technologien: z.array(z.object({ items: list(300) })).max(100).nullish(),
+  certificates_with_year: z.array(z.object({ name: text(300) })).max(200).nullish(),
+  quick_facts_rfp: z.object({ languages_top: list(50) }).nullish(),
+  projects: z.array(z.object({ Zeitraum: text(60).nullish(), "Tools/Methoden": list(300) })).max(300).nullish(),
+});
+
+/** „2023-08 – 2024-01“, „2026-01 – aktuell“, „2025 – aktuell“, „2021“ → Beginn und Ende als Tag; ohne lesbaren Beginn kein Zeitraum. */
+export function parsePeriod(raw: string | null | undefined): { von: string | null; bis: string | null } {
+  const parts = (raw ?? "").split(/\s*(?:–|—|-(?!\d{2}\b)|bis)\s*/i).map((x) => x.trim()).filter(Boolean);
+  const point = (v: string | undefined, end: boolean): string | null => {
+    const m = /^(\d{4})(?:-(\d{2}))?$/.exec(v ?? "");
+    if (!m) return null;
+    const month = m[2] ?? (end ? "12" : "01");
+    return Number(month) >= 1 && Number(month) <= 12 ? `${m[1]}-${month}-01` : null;
+  };
+  const von = point(parts[0], false);
+  if (!von) return { von: null, bis: null };
+  // ohne zweiten Teil gilt das genannte Jahr bzw. der Monat; „aktuell“ und Ähnliches heißt: läuft noch
+  return { von, bis: parts.length === 1 ? point(parts[0], true) : point(parts[1], true) };
+}
+
+/** „Englisch C2“ → Sprache und Niveau; ohne erkennbares Niveau bleibt die ganze Angabe die Sprache. */
+function splitLanguage(raw: string): { sprache: string; niveau: string | null } {
+  const m = /^(.*\S)\s+(A1|A2|B1|B2|C1|C2|native|muttersprache|muttersprachlich|verhandlungssicher|fließend)$/i.exec(raw.trim());
+  return m ? { sprache: m[1]!.replace(/[:(–-]\s*$/, "").trim(), niveau: m[2]! } : { sprache: raw.trim(), niveau: null };
+}
+
+function fromMaster(m: z.infer<typeof masterSchema>): unknown {
+  const cut = (xs: string[] | null | undefined) => (xs ?? []).map((x) => x.slice(0, 200));
+  return {
+    version: "1.0",
+    profil: {
+      id: m.berater_id,
+      name: m.person.full_name,
+      positionen: m.person.current_title ? [m.person.current_title] : [],
+      zertifikate: cut((m.certificates_with_year ?? []).map((c) => c.name)),
+      sprachen: (m.quick_facts_rfp?.languages_top ?? []).map((l) => splitLanguage(l.slice(0, 100))),
+      branchen: cut(m.domains),
+      kompetenzen: cut([...(m.skills?.fachlichkeiten ?? []), ...(m.skills?.tools_frameworks ?? []), ...(m.skills?.methodologies ?? []), ...(m.clusters_technologien ?? []).flatMap((c) => c.items ?? [])]),
+      projekte: (m.projects ?? []).map((p) => ({ ...parsePeriod(p.Zeitraum), kompetenzen: cut(p["Tools/Methoden"]) })),
+    },
+  };
 }
 
 /** Anzeigeform: ohne Klammerzusätze (dort stehen Kundennamen und Erläuterungen), ohne doppelte Leerzeichen. */
@@ -94,9 +237,13 @@ export function calendarMonths(ranges: { von?: string | null; bis?: string | nul
   return { months: seen.size, lastYear: last };
 }
 
-export const CV_SOURCES = ["KOMPETENZ", "ZERTIFIKAT", "BRANCHE", "SPRACHE"] as const;
+export const CV_SOURCES = ["KOMPETENZ", "ZERTIFIKAT", "BRANCHE", "SPRACHE", "ABGELEITET"] as const;
 export type CvSource = (typeof CV_SOURCES)[number];
-export const CV_SOURCE_LABEL: Record<CvSource, string> = { KOMPETENZ: "Kompetenz", ZERTIFIKAT: "Zertifikat", BRANCHE: "Branche", SPRACHE: "Sprache" };
+export const CV_SOURCE_LABEL: Record<CvSource, string> = { KOMPETENZ: "Kompetenz", ZERTIFIKAT: "Zertifikat", BRANCHE: "Branche", SPRACHE: "Sprache", ABGELEITET: "abgeleitet" };
+/** Anzeige eines abgeleiteten Eintrags – bewusst ohne Text aus dem CV oder vom KI-Dienst */
+export const DERIVED_LABEL = "vom KI-Dienst aus der Erfahrung abgeleitet";
+/** Höchste Stufe, die je aus einem CV vorgeschlagen wird (Junior-Niveau: Anwenden). Darüber wählt nur die Person selbst. */
+export const MAX_PROPOSED_LEVEL = 2;
 export type CvTerm = { term: string; label: string; source: CvSource; projects: number; months: number; lastYear: number | null; level: string | null };
 
 /** Begriffe eines CV mit Beleg. Gleiche Begriffe (nach Bereinigung) fallen zusammen. */
@@ -135,8 +282,10 @@ export function collectTerms(cv: Cv, today: string): CvTerm[] {
 
 /** Stufe, die das Programm vorschlägt: Sprachen wie im CV; sonst 1 ohne Projektbeleg, 2 mit – nie höher. */
 export function proposedLevel(t: Pick<CvTerm, "source" | "projects" | "level">, scale: string): string | null {
-  if (scale === "CEFR") return t.level && validLevel("CEFR", t.level) ? t.level : null;
-  return t.projects > 0 ? "2" : "1";
+  if (scale === "CEFR") return t.source !== "ABGELEITET" && t.level && validLevel("CEFR", t.level) ? t.level : null;
+  // abgeleitet: die Stufe des KI-Dienstes gilt nur als 1 oder 2 – alles andere wird auf die Grenze zurückgeführt
+  if (t.source === "ABGELEITET") return Number(t.level) >= MAX_PROPOSED_LEVEL ? String(MAX_PROPOSED_LEVEL) : "1";
+  return t.projects > 0 ? String(MAX_PROPOSED_LEVEL) : "1";
 }
 
 export type EntryLite = { id: string; code: string; name: string; area: string; scale: string; status: string };
@@ -146,6 +295,7 @@ export type MapRow = { term: string; kind: string; entryCodes: string[] };
 export function areaFits(source: CvSource, area: string): boolean {
   if (source === "SPRACHE") return area === "LANGUAGE";
   if (source === "BRANCHE") return area === "INDUSTRY";
+  if (source === "ABGELEITET") return area !== "LANGUAGE"; // Sprachen werden nie abgeleitet
   return area !== "LANGUAGE" && area !== "INDUSTRY";
 }
 

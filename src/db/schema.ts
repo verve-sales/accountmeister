@@ -3241,6 +3241,8 @@ export const skillCvUploads = pgTable(
     profilId: text("profil_id").notNull(),
     status: text("status").notNull().default("PREVIEW"), // PREVIEW | APPLIED | SUPERSEDED (durch einen neueren ersetzt) | REVOKED
     nameMismatch: boolean("name_mismatch").notNull().default(false),
+    /** e174: Die Datei hatte keine bekannte Form und wurde vom KI-Dienst gedeutet (ohne Kontaktdaten) */
+    viaAi: boolean("via_ai").notNull().default(false),
     positions: jsonb("positions").$type<string[]>().notNull().default([]),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
@@ -3258,15 +3260,15 @@ export const skillCvTerms = pgTable(
     uploadId: text("upload_id").notNull().references(() => skillCvUploads.id, { onDelete: "cascade" }),
     term: text("term").notNull(), // bereinigt, klein geschrieben
     label: text("label").notNull(), // wie im CV, ohne Klammerzusatz
-    source: text("source").notNull(), // KOMPETENZ | ZERTIFIKAT | BRANCHE | SPRACHE
+    source: text("source").notNull(), // KOMPETENZ | ZERTIFIKAT | BRANCHE | SPRACHE | ABGELEITET (e174: vom KI-Dienst aus der Erfahrung abgeleitet)
     projects: integer("projects").notNull().default(0),
     months: integer("months").notNull().default(0),
     lastYear: integer("last_year"),
-    level: text("level"), // nur bei Sprachen: Niveau aus dem CV
+    level: text("level"), // bei Sprachen: Niveau aus dem CV; bei ABGELEITET: Stufe 1 oder 2
     /** Handzuordnung in der Vorschau: Katalognummer oder "-" für „kein Eintrag“ */
     choice: text("choice"),
   },
-  (t) => [uniqueIndex("skill_cv_terms_uq").on(t.uploadId, t.source, t.term), index("skill_cv_terms_ws_term_idx").on(t.workspaceId, t.term), check("skill_cv_terms_source_ck", sql`${t.source} in ('KOMPETENZ','ZERTIFIKAT','BRANCHE','SPRACHE')`)],
+  (t) => [uniqueIndex("skill_cv_terms_uq").on(t.uploadId, t.source, t.term), index("skill_cv_terms_ws_term_idx").on(t.workspaceId, t.term), check("skill_cv_terms_source_ck", sql`${t.source} in ('KOMPETENZ','ZERTIFIKAT','BRANCHE','SPRACHE','ABGELEITET')`)],
 );
 
 /** e172: Vorschlag aus dem CV je Person und Katalogeintrag – keine Einstufung, bis die Person entscheidet. */

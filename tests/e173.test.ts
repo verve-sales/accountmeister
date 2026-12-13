@@ -146,8 +146,9 @@ describe("e173 Datenschutzinformation bestätigen", () => {
     expect(text).toMatch(/sechs Wochen/);
     for (const sent of ["Namen", "dienstliche Mailadresse", "Zielstufen", "Praxisbestätigungen", "Selbsteinschätzungen"]) expect(text).toContain(sent);
     for (const never of ["dein Team", "wer dich bestätigt hat", "Inhalte deines CV", "Ratecard-Level", "Gehalt"]) expect(text).toContain(never);
-    expect(text).toMatch(/keinem KI-Dienst/);
-    expect(PRIVACY_VERSION).toMatch(/^\d{4}-\d{2}$/);
+    // e174: der KI-Dienst wird genannt – wann er liest, womit nicht, und dass der CV nie an die Academy geht
+    for (const s of ["Langdock", "ohne Kontaktdaten", "höchstens auf Stufe 2", "Projekt- und Kundenangaben im CV sieht der KI-Dienst", "An die Academy geht dein CV nie"]) expect(text).toContain(s);
+    expect(PRIVACY_VERSION).toMatch(/^\d{4}-\d{2}(\.\d+)?$/);
   });
 
   it("der Bereich zeigt bis zur Bestätigung nur die Information – die Sperre sitzt im gemeinsamen Rahmen aller Seiten", () => {

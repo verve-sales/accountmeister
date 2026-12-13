@@ -35,7 +35,7 @@ export async function CvCard({ actor, userId, self }: { actor: Actor; userId: st
           <thead><tr><th>Datei</th><th>Hochgeladen</th><th>Von</th><th>Stand</th><th></th></tr></thead>
           <tbody>{o.uploads.map((u) => (
             <tr key={u.id}>
-              <td>{u.fileName}</td><td>{when(u.at)}</td><td>{u.by}</td><td>{STATUS[u.status] ?? u.status}</td>
+              <td>{u.fileName}{u.viaAi && <span className="muted text-xs"> · mit KI-Dienst gelesen</span>}</td><td>{when(u.at)}</td><td>{u.by}</td><td>{STATUS[u.status] ?? u.status}</td>
               <td style={{ textAlign: "right" }}>
                 {u.status === "PREVIEW" && canUpload && <Link href={`/kompetenzen/cv/${u.id}`} className="btn btn-secondary btn-small">Vorschau öffnen</Link>}
                 {u.status === "APPLIED" && canUpload && (
@@ -56,7 +56,7 @@ export async function CvCard({ actor, userId, self }: { actor: Actor; userId: st
       {canUpload && (
         <form action={skillsCvUploadAction} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="userId" value={userId} />
-          <label className="text-sm">CV-Datei (JSON, Version 1.0, höchstens 1 MB)<br /><input type="file" name="file" accept=".json,application/json" required className="input" /></label>
+          <label className="text-sm">CV-Datei (JSON, höchstens 1 MB – jede Form; der KI-Dienst liest mit, wenn er eingeschaltet ist)<br /><input type="file" name="file" accept=".json,application/json" required className="input" /></label>
           <PendingButton className="btn btn-small" busy="Prüfe …">Hochladen und Vorschau zeigen</PendingButton>
         </form>
       )}

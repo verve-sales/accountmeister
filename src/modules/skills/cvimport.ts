@@ -4,7 +4,7 @@ import { db, schema } from "@/db/client";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
-import { CV_SOURCES, areaFits, buildSuggestions, cleanLabel, collectTerms, evidenceText, matchTerm, parseCv, sameName, type CvSource, type CvTerm, type EntryLite, type MapRow, type Suggestion, type Via } from "./cv";
+import { CV_SOURCES, DERIVED_LABEL, NO_CV_ID, areaFits, buildSuggestions, cleanLabel, collectTerms, evidenceText, matchTerm, proposedLevel, parseCv, sameName, type CvSource, type CvTerm, type DerivedSkill, type EntryLite, type MapRow, type Suggestion, type Via } from "./cv";
 import { hasRole } from "@/modules/identity/actor";
 import { relationAllows, requirePerson } from "./policy";
 
@@ -40,10 +40,33 @@ async function loadUpload(actor: Actor, uploadId: string) {
   return up;
 }
 
-/** Datei prüfen und als Entwurf festhalten (nur bereinigte Begriffe). Gibt die Kennung des Entwurfs für die Vorschau zurück. */
-export async function uploadCv(actor: Actor, userId: string, fileName: string, raw: string): Promise<{ uploadId: string; nameMismatch: boolean; terms: number }> {
+/** Darf der Akteur für diese Person einen CV hochladen? Gefragt wird das, bevor eine Datei unbekannter Form an den KI-Dienst geht. */
+export async function assertCanUploadCv(actor: Actor, userId: string): Promise<void> {
+  await requirePerson(actor, "person.cvUpload", userId);
+}
+
+/**
+ * Der Katalog in Kurzform für den KI-Dienst (Nummer | Bereich | Name | Beschreibung) – nur gültige Einträge, ohne
+ * Sprachen. Enthält keine Personendaten. Gefragt wird das Recht zum Hochladen für die Person.
+ */
+export async function catalogBrief(actor: Actor, userId: string): Promise<{ text: string; codes: Set<string> }> {
+  await requirePerson(actor, "person.cvUpload", userId);
+  const rows = await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, actor.workspaceId), eq(schema.skillEntries.status, "VALID")), columns: { code: true, area: true, name: true, description: true } });
+  const usable = rows.filter((e) => e.area !== "LANGUAGE").sort((a, b) => a.code.localeCompare(b.code));
+  const one = (s: string | null) => (s ?? "").replace(/[\n|]+/g, " ").trim().slice(0, 200);
+  return { text: usable.map((e) => `${e.code} | ${e.area} | ${one(e.name)} | ${one(e.description)}`).join("\n"), codes: new Set(usable.map((e) => e.code)) };
+}
+
+/**
+ * Datei prüfen und als Entwurf festhalten (nur bereinigte Begriffe). Gibt die Kennung des Entwurfs für die Vorschau
+ * zurück. „derived“ sind vom KI-Dienst aus der Erfahrung abgeleitete Katalogeinträge – schon an der Datei geprüft; hier
+ * zählen nur gültige Einträge, und die Grenze „höchstens Stufe 2“ zieht die Regel (proposedLevel), nicht der Aufrufer.
+ */
+export async function uploadCv(actor: Actor, userId: string, fileName: string, raw: string, opts: { viaAi?: boolean; derived?: DerivedSkill[] } = {}): Promise<{ uploadId: string; nameMismatch: boolean; terms: number; derived: number }> {
   await requirePerson(actor, "person.cvUpload", userId);
   const cv = parseCv(raw);
+  // nennt die Datei keine eigene Kennung, steht die Person selbst dafür – die Bindung an eine fremde Datei entfällt dann
+  if (cv.profil.id === NO_CV_ID) cv.profil.id = `person:${userId}`;
   const user = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { id: true, email: true, displayName: true } });
   if (!user) throw new NotFoundError("Person");
   if (cv.profil.email && cv.profil.email.toLowerCase() !== user.email.toLowerCase()) throw new ValidationError("Die Mailadresse in der Datei gehört nicht zu dieser Person. Es wurde nichts übernommen.");
@@ -51,30 +74,40 @@ export async function uploadCv(actor: Actor, userId: string, fileName: string, r
   if (bound && bound.profilId !== cv.profil.id) throw new ValidationError("Diese Datei trägt eine andere CV-Kennung als die bisher für diese Person übernommene. Es wurde nichts übernommen.");
   const other = await db.query.skillCvUploads.findFirst({ where: and(eq(schema.skillCvUploads.workspaceId, actor.workspaceId), eq(schema.skillCvUploads.profilId, cv.profil.id), inArray(schema.skillCvUploads.status, BOUND), ne(schema.skillCvUploads.userId, userId)), columns: { id: true } });
   if (other) throw new ValidationError("Diese CV-Kennung ist bereits einer anderen Person zugeordnet. Es wurde nichts übernommen.");
-  const terms = collectTerms(cv, todayIso());
+  const terms: (CvTerm & { choice?: string })[] = collectTerms(cv, todayIso());
   if (!terms.length) throw new ValidationError("Die Datei enthält keine Kompetenzen, Sprachen, Branchen oder Zertifikate.");
+  let derivedCount = 0;
+  if (opts.derived?.length) {
+    const valid = await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, actor.workspaceId), eq(schema.skillEntries.status, "VALID"), inArray(schema.skillEntries.code, opts.derived.map((d) => d.code))), columns: { code: true, area: true } });
+    const ok = new Set(valid.filter((e) => areaFits("ABGELEITET", e.area)).map((e) => e.code));
+    for (const d of opts.derived.filter((x) => ok.has(x.code))) {
+      // gespeichert wird nur der Eintrag mit Beleg in Zahlen – kein Text aus dem CV und keiner vom KI-Dienst
+      terms.push({ term: `ki:${d.code.toLowerCase()}`, label: DERIVED_LABEL, source: "ABGELEITET", projects: d.projects, months: d.months, lastYear: d.lastYear, level: d.level, choice: d.code });
+      derivedCount++;
+    }
+  }
   const nameMismatch = !sameName(user.displayName, cv.profil.name);
   const uploadId = await db.transaction(async (tx) => {
     // ein Entwurf je Person: ein älterer, nicht übernommener fällt weg
     await tx.delete(schema.skillCvUploads).where(and(eq(schema.skillCvUploads.userId, userId), eq(schema.skillCvUploads.workspaceId, actor.workspaceId), eq(schema.skillCvUploads.status, "PREVIEW")));
     const [up] = await tx
       .insert(schema.skillCvUploads)
-      .values({ workspaceId: actor.workspaceId, userId, uploadedBy: actor.userId, fileName: fileName.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 120) || "cv.json", checksum: createHash("sha256").update(raw).digest("hex"), profilId: cv.profil.id, nameMismatch, positions: cv.profil.positionen.map((p) => cleanLabel(p).slice(0, 120)).filter(Boolean).slice(0, 10) })
+      .values({ workspaceId: actor.workspaceId, userId, uploadedBy: actor.userId, fileName: fileName.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 120) || "cv.json", checksum: createHash("sha256").update(raw).digest("hex"), profilId: cv.profil.id, nameMismatch, viaAi: opts.viaAi === true, positions: cv.profil.positionen.map((p) => cleanLabel(p).slice(0, 120)).filter(Boolean).slice(0, 10) })
       .returning({ id: schema.skillCvUploads.id });
     await tx.insert(schema.skillCvTerms).values(terms.map((t) => ({ workspaceId: actor.workspaceId, userId, uploadId: up!.id, ...t })));
-    await recordAudit(tx, actor, "skills.cv_uploaded", "USER", userId, { begriffe: terms.length, namensabweichung: nameMismatch });
+    await recordAudit(tx, actor, "skills.cv_uploaded", "USER", userId, { begriffe: terms.length, namensabweichung: nameMismatch, kiGelesen: opts.viaAi === true });
     return up!.id;
   });
-  return { uploadId, nameMismatch, terms: terms.length };
+  return { uploadId, nameMismatch, terms: terms.length - derivedCount, derived: derivedCount };
 }
 
-export type PreviewRow = { termId: string; label: string; source: CvSource; evidence: string; via: Via; choice: string | null; entries: { code: string; name: string }[] };
+export type PreviewRow = { termId: string; label: string; source: CvSource; evidence: string; via: Via; choice: string | null; entries: { code: string; name: string }[]; /** vom KI-Dienst abgeleitet: mit der vorgeschlagenen Stufe (1 oder 2) */ derivedLevel: string | null };
 export type CvPreview = {
-  upload: { id: string; userId: string; fileName: string; status: string; nameMismatch: boolean; uploadedAt: Date; positions: string[] };
+  upload: { id: string; userId: string; fileName: string; status: string; nameMismatch: boolean; viaAi: boolean; uploadedAt: Date; positions: string[] };
   person: string;
   rows: PreviewRow[];
   suggestions: (Suggestion & { name: string; evidence: string })[];
-  counts: { direkt: number; tabelle: number; hand: number; ohne: number };
+  counts: { direkt: number; tabelle: number; hand: number; ohne: number; abgeleitet: number };
   /** Einträge, die sich von Hand zuordnen lassen – je Herkunft des Begriffs */
   options: Record<CvSource, { code: string; name: string }[]>;
 };
@@ -91,22 +124,23 @@ export async function cvPreview(actor: Actor, uploadId: string): Promise<CvPrevi
   ]);
   const terms = rows.map(asTerm);
   const byId = new Map(entries.map((e) => [e.id, e]));
-  const counts = { direkt: 0, tabelle: 0, hand: 0, ohne: 0 };
+  const counts = { direkt: 0, tabelle: 0, hand: 0, ohne: 0, abgeleitet: 0 };
   const out: PreviewRow[] = rows
     .map((r, i) => {
       const t = terms[i]!;
       const m = matchTerm(t, t.choice, entries, map);
-      if (m.via === "DIRECT") counts.direkt++;
+      if (t.source === "ABGELEITET") counts.abgeleitet += m.entries.length ? 1 : 0;
+      else if (m.via === "DIRECT") counts.direkt++;
       else if (m.via === "MAP") counts.tabelle++;
       else if (m.via === "CHOICE") counts.hand++;
       else counts.ohne++;
-      return { termId: r.id, label: r.label, source: t.source, evidence: t.source === "KOMPETENZ" ? evidenceText(t) : t.source === "SPRACHE" ? (t.level ?? "Niveau nicht lesbar") : "", via: m.via, choice: r.choice, entries: m.entries.map((e) => ({ code: e.code, name: e.name })) };
+      return { termId: r.id, label: r.label, source: t.source, evidence: t.source === "KOMPETENZ" || t.source === "ABGELEITET" ? evidenceText(t) : t.source === "SPRACHE" ? (t.level ?? "Niveau nicht lesbar") : "", via: m.via, choice: r.choice, entries: m.entries.map((e) => ({ code: e.code, name: e.name })), derivedLevel: t.source === "ABGELEITET" ? proposedLevel(t, "LEVEL_4") : null };
     })
     .sort((a, b) => a.source.localeCompare(b.source) || a.label.localeCompare(b.label, "de"));
   const suggestions = buildSuggestions(terms, entries, map).map((s) => ({ ...s, name: byId.get(s.entryId)!.name, evidence: evidenceText(s) }));
   const valid = entries.filter((e) => e.status === "VALID").sort((a, b) => a.name.localeCompare(b.name, "de"));
   const options = Object.fromEntries(CV_SOURCES.map((s) => [s, valid.filter((e) => areaFits(s, e.area)).map((e) => ({ code: e.code, name: e.name }))])) as CvPreview["options"];
-  return { upload: { id: up.id, userId: up.userId, fileName: up.fileName, status: up.status, nameMismatch: up.nameMismatch, uploadedAt: up.uploadedAt, positions: up.positions }, person: user?.displayName ?? "?", rows: out, suggestions, counts, options };
+  return { upload: { id: up.id, userId: up.userId, fileName: up.fileName, status: up.status, nameMismatch: up.nameMismatch, viaAi: up.viaAi, uploadedAt: up.uploadedAt, positions: up.positions }, person: user?.displayName ?? "?", rows: out, suggestions, counts, options };
 }
 
 /** Handzuordnung in der Vorschau: Katalognummer, „-“ (kein Eintrag) oder leer (wieder automatisch). Stufen lassen sich nicht ändern. */
@@ -177,7 +211,7 @@ export async function applyCv(actor: Actor, uploadId: string, confirmName: boole
       await tx.update(schema.skillCvUploads).set({ status: "SUPERSEDED" }).where(and(inArray(schema.skillCvUploads.id, older.map((o) => o.id)), eq(schema.skillCvUploads.status, "APPLIED")));
     }
     for (const r of rows) {
-      if (!r.choice || r.choice === "-" || map.has(r.term)) continue;
+      if (!r.choice || r.choice === "-" || r.source === "ABGELEITET" || map.has(r.term)) continue;
       await tx.insert(schema.skillTermMap).values({ workspaceId: actor.workspaceId, term: r.term, label: r.label, kind: "PROPOSED", entryCodes: [r.choice], decidedBy: actor.userId }).onConflictDoNothing();
     }
     await tx.update(schema.skillCvUploads).set({ status: "APPLIED", appliedAt: new Date() }).where(eq(schema.skillCvUploads.id, up.id));
@@ -229,7 +263,7 @@ export async function resetCv(actor: Actor, userId: string): Promise<void> {
 
 export type CvOverview = {
   canUpload: boolean;
-  uploads: { id: string; fileName: string; status: string; at: Date; by: string; mine: boolean }[];
+  uploads: { id: string; fileName: string; status: string; at: Date; by: string; mine: boolean; viaAi: boolean }[];
   open: number;
   accepted: number;
   rejected: number;
@@ -253,9 +287,9 @@ export async function cvOverview(actor: Actor, userId: string): Promise<CvOvervi
   const applied = ups.find((u) => u.status === "APPLIED");
   // gezeigt wird jeder Upload – auch ersetzte und zurückgenommene: Die Person sieht, wer wann eine Datei über sie hochgeladen hat
   const terms = applied ? await db.query.skillCvTerms.findMany({ where: and(eq(schema.skillCvTerms.uploadId, applied.id), eq(schema.skillCvTerms.workspaceId, ws)) }) : [];
-  const keywords = terms.filter((t) => t.source !== "SPRACHE" && !matchTerm(asTerm(t), t.choice, entries, map).entries.length).map((t) => t.label).sort((a, b) => a.localeCompare(b, "de"));
+  const keywords = terms.filter((t) => t.source !== "SPRACHE" && t.source !== "ABGELEITET" && !matchTerm(asTerm(t), t.choice, entries, map).entries.length).map((t) => t.label).sort((a, b) => a.localeCompare(b, "de"));
   const n = (st: string) => sugg.filter((s) => s.status === st).length;
-  return { canUpload, uploads: shown.map((u) => ({ id: u.id, fileName: u.fileName, status: u.status, at: u.uploadedAt, by: names.find((x) => x.id === u.uploadedBy)?.displayName ?? "?", mine: u.uploadedBy === actor.userId })), open: n("OPEN"), accepted: n("ACCEPTED"), rejected: n("REJECTED"), keywords };
+  return { canUpload, uploads: shown.map((u) => ({ id: u.id, fileName: u.fileName, status: u.status, at: u.uploadedAt, by: names.find((x) => x.id === u.uploadedBy)?.displayName ?? "?", mine: u.uploadedBy === actor.userId, viaAi: u.viaAi })), open: n("OPEN"), accepted: n("ACCEPTED"), rejected: n("REJECTED"), keywords };
 }
 
 /** Tageslauf: nicht übernommene Entwürfe, die älter als ein Tag sind, löschen. */

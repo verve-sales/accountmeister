@@ -657,7 +657,8 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
 
   it("außerhalb des Bereichs wird er nur von Aktionen und Tageslauf angesprochen", () => {
     const users = walk(path.join(root, "src")).filter((f) => !f.includes(`${path.sep}modules${path.sep}skills${path.sep}`) && !f.includes(`${path.sep}app${path.sep}kompetenzen${path.sep}`) && imports(f).some((i) => i.startsWith("@/modules/skills/")));
-    expect(users.map((f) => path.relative(root, f)).sort()).toEqual(["src/app/actions.ts", "src/modules/notifications/worker.ts"]);
+    // e174: cvread verbindet den Bereich mit dem KI-Baustein – der Bereich selbst kennt den KI-Baustein nicht
+    expect(users.map((f) => path.relative(root, f)).sort()).toEqual(["src/app/actions.ts", "src/modules/cvread/service.ts", "src/modules/notifications/worker.ts"]);
   });
 
   it("jede Funktion, die für einen Akteur arbeitet, prüft das Recht über die zentrale Stelle", () => {
@@ -674,7 +675,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(52);
+    expect(checked).toBe(54);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

@@ -8,6 +8,7 @@ Diese Datei hält fest, was gebaut ist, wie es eingeschaltet wird und was späte
 | Teil | Wo | Schalter |
 | --- | --- | --- |
 | CV-Upload, Zuordnung, Vorschau, Vorschläge (höchstens Stufe 2) | `skills/cv.ts` (reine Rechnung), `skills/cvimport.ts`, `/kompetenzen/cv/[id]`, Karte an der Person | keiner – wirkt sofort |
+| KI-Dienst liest mit (e174): leitet aus der belegten Erfahrung Katalogeinträge ab, auch Core-Fähigkeiten; liest Dateien unbekannter Form. Kontaktdaten gehen nicht mit, jede Ableitung braucht eine wörtliche Textstelle, höchstens Stufe 2 | `cvread/service.ts` (Annahmestelle), `ai/prompts` (`CV_READ_SYSTEM`), Prüfung in `skills/cv.ts` (`groundCv`) | wirkt, sobald `AI_PROVIDER` eingeschaltet ist; Modell je Aufgabe unter Verwaltung → KI („CV-Datei lesen und Skills ableiten“) |
 | Begriffe ohne Katalogeintrag (zuordnen, Katalogwunsch, Stichwort; Liste ab drei Personen; Nachziehen) | `skills/terms.ts`, `/kompetenzen/begriffe` | keiner |
 | Selbsteinschätzung im Accountmeister | `skills/self.ts`, `/kompetenzen/einschaetzung` | `ACADEMY_SELF_SOURCE=accountmeister` (Standard `academy`) |
 | Personendaten an die Academy (Abruf `PUT /persons/{oid}`) | `skills/academy.ts` | `ACADEMY_PERSON_SYNC=on` **und** `ACADEMY_EMAIL_DOMAINS` gesetzt (Standard aus) |
@@ -39,6 +40,15 @@ hinaus, und die Selbsteinschätzung kommt weiter aus der Academy. Die Schalter l
   `PRIVACY_VERSION`, und alle bestätigen vor der nächsten Nutzung neu. Eine laufende Übermittlung an die Academy hält
   eine neue Fassung nicht an.
 
+## Entschieden am 14.12.2026
+
+- Der KI-Dienst (Langdock) liest beim CV-Upload mit und soll herausholen, was die Erfahrung hergibt – höchstens auf
+  Junior-Niveau (Stufe 2), weil ohnehin die Teamleitung sieht und die Person entscheidet. Damit gilt die frühere
+  Aussage „kein CV-Inhalt an einen KI-Dienst“ nicht mehr; die Datenschutzinformation nennt den KI-Dienst (Fassung
+  2026-12.2, alle bestätigen neu). An die Academy geht weiterhin kein CV-Inhalt.
+- Zwei Dateiformen liest die Regel ohne KI: „CV Version 1.0“ und „Master-JSON“ (für eine Ausschreibung aufbereiteter
+  CV; gebunden wird an `berater_id`, die Kontaktmail der Datei wird nicht gelesen).
+
 ## Offen
 
 - Der CV-Upload durch die Teamleitung ist auch möglich, bevor die Person die Datenschutzinformation bestätigt hat
@@ -57,6 +67,9 @@ hinaus, und die Selbsteinschätzung kommt weiter aus der Academy. Die Schalter l
   einzelnen Auslöser an Deaktivieren, Umbenennen oder Import, die man vergessen könnte.
 - **Abhängigkeiten:** Der Bereich hängt weiter nur an Identität, Audit, Fehlern, Konfiguration und Datenbank. Die
   Benachrichtigung der Person schicken Aktion und Tageslauf, nicht der Bereich selbst.
+- **KI-Dienst nur an einer Stelle:** Der Bereich Kompetenzen kennt den KI-Baustein nicht. `cvread/service.ts`
+  verbindet beide: erst das Recht, dann die Datei ohne Kontaktdaten an den KI-Dienst, dann die Prüfung jeder Angabe an
+  der Datei. Gespeichert wird kein Text des KI-Dienstes und kein Beleg-Zitat – nur Eintrag, Stufe und Zahlen.
 - **Keine Stufe von außen:** Upload, Vorschau und Übernahme nehmen keine Stufe entgegen; einschätzen kann nur die
   Person selbst (die Dienste nehmen keine fremde Person an). Beides prüfen Architekturtests in `tests/e172.test.ts`.
 

@@ -3252,9 +3252,9 @@ export async function skillsCvUploadAction(fd: FormData) {
     const file = fd.get("file");
     if (!(file instanceof File) || file.size === 0) throw new ValidationError("Bitte eine CV-Datei (JSON) auswählen.");
     if (!/\.json$/i.test(file.name) && file.type !== "application/json") throw new ValidationError("Bitte eine JSON-Datei hochladen.");
-    const { uploadCv } = await import("@/modules/skills/cvimport");
-    const r = await uploadCv(actor, userId, file.name, await file.text());
-    throw new PendingInfo(`Datei geprüft: ${r.terms} Begriffe gelesen. Bitte die Zuordnung ansehen und übernehmen – gespeichert ist bisher nur der Entwurf.`, `/kompetenzen/cv/${r.uploadId}`);
+    const { uploadCvFile } = await import("@/modules/cvread/service");
+    const r = await uploadCvFile(actor, userId, file.name, await file.text());
+    throw new PendingInfo(`Datei geprüft: ${r.terms} Begriffe gelesen${r.viaAi ? `, ${r.derived} ${r.derived === 1 ? "Eintrag" : "Einträge"} hat der KI-Dienst aus der Erfahrung abgeleitet${r.dropped ? ` (${r.dropped} Angaben verworfen, weil sie sich nicht an der Datei festmachen ließen)` : ""}` : ""}${r.aiFailed ? " – der KI-Dienst hat diesmal nichts beigetragen, die Datei wurde nach Regel gelesen" : ""}. Bitte die Zuordnung ansehen und übernehmen – gespeichert ist bisher nur der Entwurf.`, `/kompetenzen/cv/${r.uploadId}`);
   }, "");
 }
 

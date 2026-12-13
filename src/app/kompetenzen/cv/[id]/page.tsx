@@ -23,7 +23,7 @@ export default async function CvPreviewPage({ params, searchParams }: { params: 
   if (!p) notFound();
   const personPath = p.upload.userId === actor.userId ? "/kompetenzen" : `/kompetenzen/person/${p.upload.userId}`;
   const preview = p.upload.status === "PREVIEW";
-  const open = p.rows.filter((r) => r.entries.length === 0);
+  const open = p.rows.filter((r) => r.entries.length === 0 && r.source !== "ABGELEITET");
   const matched = p.rows.filter((r) => r.entries.length > 0);
   return (
     <div className="space-y-5">
@@ -31,12 +31,14 @@ export default async function CvPreviewPage({ params, searchParams }: { params: 
       <h1 className="text-2xl font-semibold">CV-Vorschau: {p.person}</h1>
       <SkillTabs actor={actor} active="team" />
       <Feedback params={sp} />
-      <p className="page-lead">Datei „{p.upload.fileName}“. Gelesen wurden nur Begriffe mit Beleg – kein Profiltext, keine Kunden, keine Aufgaben. {preview ? "Bisher ist nur dieser Entwurf gespeichert; ohne Übernahme wird er nach einem Tag gelöscht." : "Dieser Upload ist nicht mehr im Entwurf."}</p>
+      <p className="page-lead">Datei „{p.upload.fileName}“. Gespeichert sind nur Begriffe und Katalogeinträge mit Beleg in Zahlen – kein Profiltext, keine Kunden, keine Aufgaben. {preview ? "Bisher ist nur dieser Entwurf gespeichert; ohne Übernahme wird er nach einem Tag gelöscht." : "Dieser Upload ist nicht mehr im Entwurf."}</p>
+      {p.upload.viaAi && <p className="text-sm" style={{ color: "var(--warn)" }}>An dieser Datei hat der KI-Dienst mitgelesen – ohne Kontaktdaten. Er hat aus der Erfahrung {p.counts.abgeleitet} {p.counts.abgeleitet === 1 ? "Katalogeintrag" : "Katalogeinträge"} abgeleitet, jeweils mit einer wörtlichen Textstelle aus der Datei und höchstens auf Stufe 2. Bitte besonders genau ansehen: Was nicht passt, unter „Zugeordnete Begriffe“ auf „kein Eintrag“ setzen. Über alles Übrige entscheidet die Person selbst.</p>}
       {p.upload.positions.length > 0 && <p className="text-sm muted">Positionen laut CV (Hinweis für das passende Profil): {p.upload.positions.join(" · ")}</p>}
       <p className="flex flex-wrap gap-2 text-sm">
         <span className="chip"><strong>{p.counts.direkt}</strong> direkte Treffer</span>
         <span className="chip"><strong>{p.counts.tabelle}</strong> über die Zuordnungstabelle</span>
         <span className="chip"><strong>{p.counts.hand}</strong> von Hand</span>
+        {p.counts.abgeleitet > 0 && <span className="chip"><strong>{p.counts.abgeleitet}</strong> vom KI-Dienst abgeleitet</span>}
         <span className="chip"><strong>{p.counts.ohne}</strong> ohne Katalogeintrag</span>
       </p>
 
@@ -75,7 +77,7 @@ export default async function CvPreviewPage({ params, searchParams }: { params: 
           <thead><tr><th>Begriff</th><th>Art</th><th>Katalogeintrag</th><th>Weg</th>{preview && <th>Ändern</th>}</tr></thead>
           <tbody>{matched.map((r) => (
             <tr key={r.termId}>
-              <td>{r.label}</td><td>{CV_SOURCE_LABEL[r.source]}</td><td>{r.entries.map((e) => e.name).join(" · ")}</td><td>{VIA[r.via]}</td>
+              <td>{r.label}{r.derivedLevel && <span className="muted text-xs"> · Stufe {r.derivedLevel} · {r.evidence}</span>}</td><td>{CV_SOURCE_LABEL[r.source]}</td><td>{r.entries.map((e) => e.name).join(" · ")}</td><td>{r.derivedLevel ? "aus der Erfahrung abgeleitet" : VIA[r.via]}</td>
               {preview && <td><ChoiceForm uploadId={p.upload.id} termId={r.termId} choice={r.choice} options={p.options[r.source]} /></td>}
             </tr>
           ))}</tbody>

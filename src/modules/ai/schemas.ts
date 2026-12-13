@@ -503,3 +503,18 @@ export const timesheetReadSchema = z.object({
   orderNumbers: z.array(z.string().trim().max(30)).max(5).optional().default([]),
 });
 export type TimesheetRead = z.infer<typeof timesheetReadSchema>;
+
+/** e174: CV-Datei – Begriffe aus der Datei und abgeleitete Katalogeinträge. Eine abgeleitete Stufe gilt später höchstens als 2 (Grenze im Bereich Kompetenzen). */
+const cvStr = (max: number) => z.string().trim().max(max);
+export const cvReadSchema = z.object({
+  name: cvStr(200),
+  id: cvStr(100).nullish(),
+  positionen: z.array(cvStr(200)).max(50).optional().default([]),
+  kompetenzen: z.array(cvStr(200)).max(1000).optional().default([]),
+  zertifikate: z.array(cvStr(200)).max(200).optional().default([]),
+  sprachen: z.array(z.object({ sprache: cvStr(100), niveau: cvStr(30).nullish() })).max(50).optional().default([]),
+  branchen: z.array(cvStr(200)).max(100).optional().default([]),
+  projekte: z.array(z.object({ von: cvStr(10).nullish(), bis: cvStr(10).nullish(), kompetenzen: z.array(cvStr(200)).max(300).optional().default([]) })).max(300).optional().default([]),
+  abgeleitet: z.array(z.object({ eintrag: cvStr(10), stufe: z.coerce.number().catch(1), projekte: z.array(z.coerce.number().int()).max(300).optional().default([]), beleg: cvStr(400) })).max(200).optional().default([]),
+});
+export type CvRead = z.infer<typeof cvReadSchema>;

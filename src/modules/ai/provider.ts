@@ -127,6 +127,9 @@ export type StaffingAdInput = {
 export type StaffingTextInput = { text: string; opportunityTitle: string; accountName: string };
 /** e68: Angebot, Bestellung oder Projekteinzelvertrag vorlesen (Auftragseingang) */
 export type TimesheetReadInput = { text: string; fileName: string };
+/** e174: CV-Datei lesen und Skills ableiten – text ist die Datei ohne Kontaktdaten, catalog der Katalog (Nummer, Bereich, Name, Beschreibung) */
+export type CvReadInput = { text: string; fileName: string; catalog: string };
+export const CV_READ_PROMPT_VERSION = "cv-read.v2";
 export type OrderDocumentInput = { text: string; fileName: string; ownCompany: string[]; knownAccounts: string[]; knownPersons: string[] };
 
 /** Aufgabenbezogene Modellwahl (Verwaltung → KI). Anbieter ohne Modellwahl ignorieren sie. */
@@ -186,6 +189,8 @@ export interface AIProvider {
   readOrderDocument?(input: OrderDocumentInput, opts?: TaskOptions): Promise<unknown>;
   /** Timesheet lesen (e92), nur wenn die Regeln nichts finden: Tageswerte mit wörtlicher Belegstelle – optional. */
   readTimesheet?(input: TimesheetReadInput, opts?: TaskOptions): Promise<unknown>;
+  /** CV-Datei lesen (e174): Begriffe, die wörtlich in der Datei stehen, und aus der Erfahrung abgeleitete Katalogeinträge mit wörtlichem Beleg (höchstens Stufe 2). Optional. */
+  readCv?(input: CvReadInput, opts?: TaskOptions): Promise<unknown>;
   /** Verbrauch des letzten Aufrufs (Kostenspur), falls der Anbieter ihn liefert. */
   lastUsage?(): Usage | null;
   /** Verfügbare Modelle im Arbeitsraum des Anbieters (für die Konfigurationsseite). */

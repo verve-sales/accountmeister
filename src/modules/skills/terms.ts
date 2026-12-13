@@ -35,7 +35,7 @@ async function countTerms(workspaceId: string): Promise<{ all: Map<string, Count
   const labels = new Map<string, string>();
   const open = new Set<string>();
   for (const t of terms) {
-    if (t.source === "SPRACHE") continue;
+    if (t.source === "SPRACHE" || t.source === "ABGELEITET") continue;
     users.set(t.term, (users.get(t.term) ?? new Set()).add(t.userId));
     if (!labels.has(t.term)) labels.set(t.term, t.label);
     const m = matchTerm({ term: t.term, source: t.source as CvSource }, null, entries, map);
