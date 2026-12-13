@@ -3373,6 +3373,17 @@ export async function skillsAcademyMembershipAction(fd: FormData) {
   }, "Teilnahme an der Academy gespeichert.");
 }
 
+export async function skillsPrivacyAckAction(fd: FormData) {
+  const back = fdText(fd, "back", 200);
+  return run(/^\/kompetenzen(\/[A-Za-z0-9/_-]*)?$/.test(back) ? back : "/kompetenzen", async (actor) => {
+    if (fd.get("gelesen") !== "on") throw new ValidationError("Bitte bestätige, dass du die Information gelesen hast.");
+    const { ackPrivacy } = await import("@/modules/skills/privacy");
+    await ackPrivacy(actor);
+    // ab jetzt darf die Person an die Academy gemeldet werden
+    after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
+  }, "Danke – die Datenschutzinformation ist bestätigt.");
+}
+
 export async function skillsRetryClarifiedAction() {
   return run("/kompetenzen/austausch", async (actor) => {
     const { retryClarified } = await import("@/modules/skills/academy");

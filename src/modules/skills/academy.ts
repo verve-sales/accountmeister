@@ -10,6 +10,7 @@ import { ENTRY_CODE, normalizeLevel, wireLevel } from "./levels";
 import { createHash } from "node:crypto";
 import { purgeStalePreviews } from "./cvimport";
 import { requireArea, requirePerson, selfInAccountmeister } from "./policy";
+import { ackedUserIds } from "./privacy";
 
 /**
  * e129 Austausch mit der Verve Academy. Der Accountmeister ruft fünf Abrufe der Academy auf und bietet selbst keine
@@ -345,14 +346,22 @@ export async function buildConfirmations(workspaceId: string, userId: string): P
   return { confirmations };
 }
 
-/** e172: Darf diese Person an die Academy gehen? Teilnahme-Merkmal und – wenn eingestellt – eine Mail der eigenen Domains. */
-export function academyEligible(u: { email: string; academyParticipant: boolean }, domains: string = getConfig().ACADEMY_EMAIL_DOMAINS): boolean {
-  if (!u.academyParticipant) return false;
+/**
+ * e172: Darf diese Person an die Academy gehen? Teilnahme-Merkmal, – wenn eingestellt – eine Mail der eigenen Domains
+ * und (e173) die bestätigte Datenschutzinformation: Vorher verlassen weder Name noch Mail den Accountmeister.
+ */
+export function academyEligible(u: { email: string; academyParticipant: boolean; privacyAck: boolean }, domains: string = getConfig().ACADEMY_EMAIL_DOMAINS): boolean {
+  if (!u.academyParticipant || !u.privacyAck) return false;
   const allowed = domains.split(",").map((d) => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
   return !allowed.length || allowed.includes(u.email.toLowerCase().split("@")[1] ?? "");
 }
 
-type PersonRow = { id: string; email: string; displayName: string; status: string; academyParticipant: boolean; academyRole: string; externalSubject: string | null };
+type PersonRow = { id: string; email: string; displayName: string; status: string; academyParticipant: boolean; academyRole: string; externalSubject: string | null; privacyAck: boolean };
+/** Personen mit dem Merkmal, ob sie die Datenschutzinformation bestätigt haben */
+async function withAck<T extends { id: string }>(workspaceId: string, users: T[]): Promise<(T & { privacyAck: boolean })[]> {
+  const acked = await ackedUserIds(workspaceId);
+  return users.map((u) => ({ ...u, privacyAck: acked.has(u.id) }));
+}
 const PERSON_COLS = { id: true, email: true, displayName: true, status: true, academyParticipant: true, academyRole: true, externalSubject: true } as const;
 
 /** Abruf 6: Personendaten. „active“ ist nur wahr, solange die Person aktiv ist und teilnimmt. */
@@ -369,7 +378,7 @@ const hashOf = (b: PersonBody) => createHash("sha256").update(JSON.stringify([b.
  */
 export async function markChangedPersons(workspaceId: string, domains?: string): Promise<number> {
   const [users, rows] = await Promise.all([
-    db.query.users.findMany({ where: eq(schema.users.workspaceId, workspaceId), columns: PERSON_COLS }),
+    db.query.users.findMany({ where: eq(schema.users.workspaceId, workspaceId), columns: PERSON_COLS }).then((u) => withAck(workspaceId, u)),
     db.query.skillOutbox.findMany({ where: and(eq(schema.skillOutbox.workspaceId, workspaceId), eq(schema.skillOutbox.kind, "PERSON")) }),
   ]);
   const byUser = new Map(rows.map((r) => [r.userId, r]));
@@ -442,7 +451,7 @@ export async function pushPending(workspaceId: string, opts: { userId?: string; 
   const isOpen = (o: (typeof all)[number]) => !o.sentAt || o.sentAt < o.dirtyAt;
   const pending = all.filter((o) => isOpen(o) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere)).sort((a, b) => ORDER[a.kind]! - ORDER[b.kind]!);
   if (!pending.length) return out;
-  const users = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), inArray(schema.users.id, [...new Set(pending.map((p) => p.userId))])), columns: PERSON_COLS });
+  const users = await withAck(workspaceId, await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), inArray(schema.users.id, [...new Set(pending.map((p) => p.userId))])), columns: PERSON_COLS }));
   const userOf = new Map(users.map((u) => [u.id, u]));
   // Personen, deren Personendaten bei der Academy angekommen sind (nur von Belang, wenn der Personenabgleich läuft)
   const announced = new Set(all.filter((o) => o.kind === "PERSON" && o.sentHash).map((o) => o.userId));
@@ -511,7 +520,7 @@ export async function reconcileSelf(actor: Actor, client: AcademyClient = academ
   await requireArea(actor, "exchange.run");
   const ws = actor.workspaceId;
   const [users, byCode, mine] = await Promise.all([
-    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: PERSON_COLS }),
+    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: PERSON_COLS }).then((u) => withAck(ws, u)),
     entryMap(ws),
     db.query.personSkillAssessments.findMany({ where: and(eq(schema.personSkillAssessments.workspaceId, ws), eq(schema.personSkillAssessments.kind, "SELF")), columns: { userId: true, entryId: true, level: true } }),
   ]);
@@ -572,7 +581,7 @@ export async function runAcademyDaily(): Promise<Record<string, number> & { neue
   return out;
 }
 
-export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number; /** e172 */ personSync: boolean; selfSource: string; clarification: number; participants: number };
+export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number; /** e172 */ personSync: boolean; selfSource: string; clarification: number; participants: number; /** e173: aktive Personen ohne bestätigte Datenschutzinformation */ withoutAck: number };
 
 /** Stand des Austauschs – Zahlen, keine Inhalte und keine Namen. */
 export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
@@ -581,14 +590,14 @@ export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
   const [state, outbox, users] = await Promise.all([
     db.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, ws) }),
     db.query.skillOutbox.findMany({ where: eq(schema.skillOutbox.workspaceId, ws) }),
-    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: { id: true, externalSubject: true, email: true, academyParticipant: true } }),
+    db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), eq(schema.users.status, "ACTIVE")), columns: { id: true, externalSubject: true, email: true, academyParticipant: true } }).then((u) => withAck(ws, u)),
   ]);
   const cfg = getConfig();
   const personSync = personSyncEnabled();
   const selfHere = selfInAccountmeister();
   // was der Versand zurzeit gar nicht anfasst (ausgeschaltete Art), zählt nicht als ausstehend
   const open = outbox.filter((o) => (!o.sentAt || o.sentAt < o.dirtyAt) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere));
-  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError && !o.blockedReason).length, personSync, selfSource: cfg.ACADEMY_SELF_SOURCE, clarification: open.filter((o) => o.blockedReason).length, participants: users.filter((u) => academyEligible(u)).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
+  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError && !o.blockedReason).length, personSync, selfSource: cfg.ACADEMY_SELF_SOURCE, clarification: open.filter((o) => o.blockedReason).length, participants: users.filter((u) => academyEligible(u)).length, withoutAck: users.filter((u) => !u.privacyAck).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
 }
 
 /** Austausch von Hand auslösen (Geschäftsführung oder Verwaltung). */

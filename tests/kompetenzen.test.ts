@@ -662,7 +662,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
 
   it("jede Funktion, die für einen Akteur arbeitet, prüft das Recht über die zentrale Stelle", () => {
     let checked = 0;
-    for (const name of ["persons.ts", "profiles.ts", "catalog.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts"]) {
+    for (const name of ["persons.ts", "profiles.ts", "catalog.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts", "privacy.ts"]) {
       const src = readFileSync(path.join(root, "src/modules/skills", name), "utf8");
       const parts = src.split(/\nexport (?:async )?function /).slice(1);
       for (const part of parts) {
@@ -674,12 +674,12 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(48);
+    expect(checked).toBe(52);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {
-    const src = ["persons.ts", "profiles.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts"].map((n) => readFileSync(path.join(root, "src/modules/skills", n), "utf8")).join("\n");
-    for (const table of ["personSkillProfiles", "personSkillAssessments", "personSkillConfirmations", "personDevelopment", "skillAccessLog", "skillProfiles", "skillEntries", "skillCvUploads", "skillCvTerms", "skillCvSuggestions", "skillTermMap"]) {
+    const src = ["persons.ts", "profiles.ts", "academy.ts", "cvimport.ts", "self.ts", "terms.ts", "privacy.ts"].map((n) => readFileSync(path.join(root, "src/modules/skills", n), "utf8")).join("\n");
+    for (const table of ["personSkillProfiles", "personSkillAssessments", "personSkillConfirmations", "personDevelopment", "skillAccessLog", "skillProfiles", "skillEntries", "skillCvUploads", "skillCvTerms", "skillCvSuggestions", "skillTermMap", "skillPrivacyAcks"]) {
       const calls = [...src.matchAll(new RegExp(`query\\.${table}\\.find(?:Many|First)\\(\\{[^\\n]*`, "g"))].map((m) => m[0]);
       expect(calls.length, table).toBeGreaterThan(0);
       for (const c of calls) expect(c.includes(`schema.${table}.workspaceId`), `${table}: ${c.slice(0, 120)}`).toBe(true);

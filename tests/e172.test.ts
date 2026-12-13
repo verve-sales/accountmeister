@@ -12,6 +12,7 @@ import { areaFits, buildSuggestions, calendarMonths, cefrOf, cleanLabel, collect
 import { applyCv, cvOverview, cvPreview, discardCv, purgeStalePreviews, rederiveSuggestions, resetCv, revokeCv, setCvChoice, uploadCv } from "@/modules/skills/cvimport";
 import { academyMembership, assignProfile, confirmPractice, setAcademyMembership } from "@/modules/skills/persons";
 import { canPerson, selfInAccountmeister } from "@/modules/skills/policy";
+import { PRIVACY_VERSION } from "@/modules/skills/privacy";
 import { saveProfile, setProfileStatus } from "@/modules/skills/profiles";
 import { decideSuggestion, moveToSuccessor, selfView, setSelf } from "@/modules/skills/self";
 import { STANDARD_CATALOG } from "@/modules/skills/standard-catalog";
@@ -69,7 +70,12 @@ type World = Awaited<ReturnType<typeof world>>;
 async function world() {
   const s = await ensureSeed();
   await applyCatalog(s.workspaceId, CATALOG);
-  const mkUser = async (name: string, withOid = true) => (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)`, externalSubject: withOid ? oid() : null }).returning())[0]!;
+  // e173: alle Testpersonen haben die Datenschutzinformation bestätigt – die Wirkung der fehlenden Bestätigung prüft tests/e173.test.ts
+  const mkUser = async (name: string, withOid = true) => {
+    const row = (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)`, externalSubject: withOid ? oid() : null }).returning())[0]!;
+    await db.insert(schema.skillPrivacyAcks).values({ userId: row.id, workspaceId: s.workspaceId, version: PRIVACY_VERSION });
+    return row;
+  };
   const mkTeam = async (name: string) => (await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team ${name} ${u()} (fiktiv)` }).returning())[0]!;
   const [tA, tB] = [await mkTeam("A"), await mkTeam("B")];
   const [la, la2, lb, m1, m2, m3, so] = [await mkUser("Lea Leitung"), await mkUser("Lio Zweitleitung"), await mkUser("Ben Leitung"), await mkUser("Mia Mitglied"), await mkUser("Max Mitglied"), await mkUser("Moe Mitglied"), await mkUser("Sam Salesops")];
@@ -876,10 +882,10 @@ describe("e172 Academy: Personen, Selbsteinschätzungen, Abruf", () => {
     ["mehrere Domains, Großschreibung, mit @", "A@Zweite.Example", true, " verve.example , @zweite.example ", true],
     ["Subdomain zählt nicht als eigene Domain", "a@x.verve.example", true, "verve.example", false],
     ["Mail ohne @", "kaputt", true, "verve.example", false],
-  ])("wer geht an die Academy: %s", (_n, email, participant, domains, want) => expect(academyEligible({ email, academyParticipant: participant }, domains)).toBe(want));
+  ])("wer geht an die Academy: %s", (_n, email, participant, domains, want) => expect(academyEligible({ email, academyParticipant: participant, privacyAck: true }, domains)).toBe(want));
 
   it("Personendaten: genau Mail, Name, Rolle, aktiv – nichts sonst; Admin gibt es nicht", () => {
-    const row = { id: "x", email: "Nora.Neu@Verve.Example", displayName: "  Nora   Neu (fiktiv) ", status: "ACTIVE", academyParticipant: true, academyRole: "admin", externalSubject: oid() };
+    const row = { id: "x", email: "Nora.Neu@Verve.Example", displayName: "  Nora   Neu (fiktiv) ", status: "ACTIVE", academyParticipant: true, academyRole: "admin", externalSubject: oid(), privacyAck: true };
     const b = personBody(row, "");
     expect(b).toEqual({ email: "nora.neu@verve.example", name: "Nora Neu (fiktiv)", academyRole: "learner", active: true });
     expect(personBody({ ...row, academyRole: "author" }, "").academyRole).toBe("author");
@@ -1118,7 +1124,7 @@ describe("e172 Academy: Personen, Selbsteinschätzungen, Abruf", () => {
 
   it("Teilnahme und Academy-Rolle legt nur die Geschäftsführung fest; die Person und ihre Leitung sehen sie", async () => {
     const p = await w.member();
-    expect(await academyMembership(p.actor, p.row.id)).toEqual({ participant: true, role: "learner", canEdit: false });
+    expect(await academyMembership(p.actor, p.row.id)).toEqual({ participant: true, role: "learner", canEdit: false, privacyAckAt: expect.any(Date) });
     expect((await academyMembership(w.ceo, p.row.id)).canEdit).toBe(true);
     expect((await academyMembership(w.la, p.row.id)).canEdit).toBe(false);
     await expect(academyMembership(w.lb, p.row.id)).rejects.toBeInstanceOf(NotFoundError);

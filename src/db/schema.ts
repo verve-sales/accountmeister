@@ -3217,6 +3217,17 @@ export const skillOutbox = pgTable(
   (t) => [uniqueIndex("skill_outbox_uq").on(t.userId, t.kind), check("skill_outbox_kind_ck", sql`${t.kind} in ('PERSON','TARGETS','CONFIRMATIONS','ASSESSMENTS')`)],
 );
 
+/**
+ * e173: Bestätigung der Datenschutzinformation zu Kompetenzen und Academy – je Person, mit dem Stand des Textes.
+ * Ändert sich der Text (neue Version), wird neu bestätigt; frühere Bestätigungen bleiben im Audit.
+ */
+export const skillPrivacyAcks = pgTable("skill_privacy_acks", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+  version: text("version").notNull(),
+  ackAt: timestamp("ack_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** e172: Hochgeladene CV-Datei je Person – nur Name, Prüfsumme, Kennung und Zeitpunkt; die Datei selbst wird nicht aufbewahrt. */
 export const skillCvUploads = pgTable(
   "skill_cv_uploads",

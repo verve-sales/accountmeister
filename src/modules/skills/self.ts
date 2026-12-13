@@ -6,6 +6,7 @@ import type { Actor } from "@/modules/identity/actor";
 import { evidenceText } from "./cv";
 import { AREAS, higher, validLevel, type Area } from "./levels";
 import { requirePerson, selfInAccountmeister } from "./policy";
+import { requireAck } from "./privacy";
 import { markDirty } from "./profiles";
 
 /**
@@ -81,6 +82,7 @@ async function writeSelf(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 export async function setSelf(actor: Actor, entryId: string, level: string | null, lastUsed: number | null = null, source: string | undefined = undefined): Promise<void> {
   await requirePerson(actor, "person.selfAssess", actor.userId);
   if (!selfInAccountmeister(source)) throw new ConflictError(NOT_YET);
+  await requireAck(actor);
   const entry = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, entryId), eq(schema.skillEntries.workspaceId, actor.workspaceId)) });
   if (!entry) throw new NotFoundError("Katalogeintrag");
   if (lastUsed !== null && (!Number.isInteger(lastUsed) || lastUsed < 1970 || lastUsed > new Date().getFullYear())) throw new ValidationError("„Zuletzt genutzt“ ist ein Jahr zwischen 1970 und heute.");
@@ -106,6 +108,7 @@ export async function decideSuggestion(actor: Actor, suggestionId: string, decis
   if (!s || s.userId !== actor.userId) throw new NotFoundError("Vorschlag");
   await requirePerson(actor, "person.selfAssess", s.userId);
   if (!selfInAccountmeister(source)) throw new ConflictError(NOT_YET);
+  await requireAck(actor);
   if (s.status !== "OPEN") throw new ConflictError("Über diesen Vorschlag ist bereits entschieden.");
   const entry = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, s.entryId), eq(schema.skillEntries.workspaceId, actor.workspaceId)) });
   if (!entry) throw new NotFoundError("Katalogeintrag");
@@ -125,6 +128,7 @@ export async function decideSuggestion(actor: Actor, suggestionId: string, decis
 export async function moveToSuccessor(actor: Actor, entryId: string, source: string | undefined = undefined): Promise<string> {
   await requirePerson(actor, "person.selfAssess", actor.userId);
   if (!selfInAccountmeister(source)) throw new ConflictError(NOT_YET);
+  await requireAck(actor);
   const ws = actor.workspaceId;
   const old = await db.query.skillEntries.findFirst({ where: and(eq(schema.skillEntries.id, entryId), eq(schema.skillEntries.workspaceId, ws)) });
   if (!old || old.status !== "RETIRED" || old.successors.length !== 1) throw new ValidationError("Dieser Eintrag hat nicht genau einen Nachfolger.");

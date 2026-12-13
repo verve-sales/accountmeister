@@ -554,6 +554,13 @@
       "when": 1797164629971,
       "tag": "0078_kompetenzen_initialisierung",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797170691990,
+      "tag": "0079_datenschutz_bestaetigung",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { higher, rank, validLevel } from "./levels";
 import { canArea, relationAllows, requireArea, requirePerson, visibleUserIds, type PersonCap, type Relation } from "./policy";
+import { privacyAckOf } from "./privacy";
 import { markDirty } from "./profiles";
 
 /**
@@ -279,14 +280,14 @@ export async function saveGoals(actor: Actor, userId: string, text: string): Pro
   });
 }
 
-export type AcademyMembership = { participant: boolean; role: "learner" | "author"; canEdit: boolean };
+export type AcademyMembership = { participant: boolean; role: "learner" | "author"; canEdit: boolean; /** e173: wann die Person die Datenschutzinformation bestätigt hat (null = noch nicht) */ privacyAckAt: Date | null };
 
 /** e172: Nimmt die Person an der Academy teil, und mit welcher Rolle? Sichtbar für die Person, ihre Teamleitung und die Geschäftsführung. */
 export async function academyMembership(actor: Actor, userId: string): Promise<AcademyMembership> {
   await requirePerson(actor, "person.view", userId);
   const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { academyParticipant: true, academyRole: true } });
   if (!u) throw new NotFoundError("Person");
-  return { participant: u.academyParticipant, role: u.academyRole === "author" ? "author" : "learner", canEdit: await canArea(actor, "academy.persons") };
+  return { participant: u.academyParticipant, role: u.academyRole === "author" ? "author" : "learner", canEdit: await canArea(actor, "academy.persons"), privacyAckAt: await privacyAckOf(actor, userId) };
 }
 
 /** e172: Teilnahme und Academy-Rolle festlegen – nur die Geschäftsführung. „Admin“ gibt es hier nicht; das vergibt die Academy. */

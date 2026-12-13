@@ -72,6 +72,7 @@ export async function CvCard({ actor, userId, self }: { actor: Actor; userId: st
         </details>
       )}
       <div className="text-sm" style={{ borderTop: "1px solid var(--border)", paddingTop: ".7rem" }}>
+        <div style={{ marginBottom: ".3rem" }}><strong>Datenschutzinformation:</strong> {m.privacyAckAt ? `bestätigt am ${when(m.privacyAckAt)}` : <span style={{ color: "var(--warn)" }}>noch nicht bestätigt – {self ? "du wirst" : "die Person wird"} erst danach an die Academy gemeldet</span>}</div>
         <strong>Academy:</strong> {m.participant ? `nimmt teil · Rolle ${m.role === "author" ? "Autor:in" : "Lernende:r"}` : "nimmt nicht teil"}
         {m.canEdit && (
           <form action={skillsAcademyMembershipAction} className="flex flex-wrap items-center gap-3" style={{ marginTop: ".4rem" }}>

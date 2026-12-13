@@ -14,6 +14,7 @@ Diese Datei hält fest, was gebaut ist, wie es eingeschaltet wird und was späte
 | Selbsteinschätzungen an die Academy (`PUT /persons/{oid}/assessments`), Abruf nimmt nur noch Kursbelege | `skills/academy.ts` | `ACADEMY_SELF_SOURCE=accountmeister` |
 | Vollabgleich vor dem Stichtag | Reiter „Austausch Academy“ | – |
 | Teilnahme an der Academy und Academy-Rolle je Person | Karte an der Person (nur Geschäftsführung) | – |
+| Datenschutzinformation bestätigen (e173): vor der ersten Nutzung des Bereichs; ohne sie keine Selbsteinschätzung und keine Meldung an die Academy | `skills/privacy.ts`, `kompetenzen/layout.tsx`, `/kompetenzen/datenschutz` | keiner – gilt sofort für alle |
 | Mail folgt bei der Anmeldung dem Identitätsanbieter | `identity/oidc.ts` | keiner – eigene Änderung, gilt immer |
 
 Mit den Standardschaltern ändert sich am Austausch mit der Academy nichts: Es gehen weder Namen noch Mailadressen
@@ -27,18 +28,26 @@ hinaus, und die Selbsteinschätzung kommt weiter aus der Academy. Die Schalter l
    Stichtag `ACADEMY_SELF_SOURCE=accountmeister`. Der Schalter kennt nur diese Richtung – ein Zurückschalten würde hier
    abgegebene Einschätzungen beim nächsten Abruf durch den Stand der Academy ersetzen.
 
-## Offen (Stand 13.12.2026)
+## Entschieden am 13.12.2026
 
-- **Wo die Selbsteinschätzung liegt.** Das Academy-Team empfiehlt, sie in der Academy zu lassen und die CV-Vorschläge
-  über ihren Abruf `PUT /persons/{oid}/suggestions` zu schicken. Dann entfallen Stichtag, Vollabgleich und der Bereich
-  „Meine Einschätzung“; dazu käme ein Versand der Vorschläge. Entscheidet die Geschäftsführung.
-- Nachschlagen der Entra-Kennung neuer Personen bei Microsoft (braucht die Freigabe im Entra-Admin) – nicht gebaut.
-  Bis dahin wartet eine Person, bis sie sich einmal angemeldet hat.
+- Die Selbsteinschätzung zieht in den Accountmeister um; die Academy schließt ihre Eingabe sofort (live gab es keine).
+  Die Academy bekommt keinen CV-Import; CVs werden nur hier eingelesen.
+- Die Entra-Kennung bleibt der Schlüssel. Nachschlagen bei Microsoft entfällt: Die Person meldet sich für die
+  Einschätzung ohnehin zuerst hier an (Onboarding: erst Accountmeister, dann Academy).
+- Löschfrist in der Academy: sechs Wochen nach dem Austritt. Die Beschäftigten bestätigen eine digitale
+  Datenschutzinformation vor der Nutzung (e173). Der Text steht in `skills/privacy.ts`; ändert er sich, steigt
+  `PRIVACY_VERSION`, und alle bestätigen vor der nächsten Nutzung neu. Eine laufende Übermittlung an die Academy hält
+  eine neue Fassung nicht an.
+
+## Offen
+
+- Der CV-Upload durch die Teamleitung ist auch möglich, bevor die Person die Datenschutzinformation bestätigt hat
+  (so kann vor dem ersten Arbeitstag vorbereitet werden). Soll er erst danach gehen, ist das eine Zeile in `uploadCv`.
+- Was mit den Kompetenzdaten im Accountmeister nach einem Austritt geschieht, ist nicht festgelegt; die sechs Wochen
+  gelten für die Academy.
 - Vorgang für Wiedereintritt mit neuem Microsoft-Konto – nicht gebaut; die Academy antwortet mit 409, der Fall steht
   unter „braucht Klärung“.
-- Kennzeichnung der Teams als fachliche Linie – nicht gebaut; als Teamleitung zählt wie bisher jede Leitung außer
-  Sales Operations.
-- Datenschutz (Information der Beschäftigten, Zweck des CV, Löschfrist nach Austritt) – vor dem Einschalten klären.
+- Kennzeichnung der Teams als fachliche Linie – nicht gebaut.
 
 ## Architektur
 
