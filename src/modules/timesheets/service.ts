@@ -11,7 +11,7 @@ import { canonicalMime, extensionOf, extractDocumentText } from "@/modules/docum
 import { readStoredFile, relativePathFor, storeFile } from "@/modules/documents/storage";
 import { addWorkdays, holidaysNrw, isWorkday, plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { bookingFor } from "./booking";
-import { daysOf, fmtHours, lastFirst, mentionsPerson, parseTimesheetText, sumHours, type TsEntry, type TsParse } from "./parse";
+import { MAX_HOURS_PER_DAY, daysOf, fmtHours, lastFirst, mentionsPerson, parseTimesheetText, sumHours, tooLongDays, type TsEntry, type TsParse } from "./parse";
 import { ABRECHENBAR } from "@/modules/kennzahlen/regeln";
 
 /**
@@ -191,8 +191,6 @@ export function checkTimesheet(r: TsParse, text: string, ctx: { e: EngLite; pers
   const end = ctx.e.actualEnd ?? ctx.e.plannedEnd;
   const outside = r.entries.filter((x) => (start && x.date < start) || (end && x.date > end));
   if (outside.length) checks.push({ level: "warn", text: `${outside.length} ${outside.length === 1 ? "Tag liegt" : "Tage liegen"} außerhalb der Laufzeit des Einsatzes (${start ? fmtDate(start) : "?"} – ${end ? fmtDate(end) : "offen"}).` });
-  const long = r.entries.filter((x) => x.hours > 10);
-  if (long.length) checks.push({ level: "warn", text: `${long.length} ${long.length === 1 ? "Tag hat" : "Tage haben"} mehr als 10 Stunden.` });
   const off = r.entries.filter((x) => !isWorkday(x.date));
   if (off.length) checks.push({ level: "info", text: `${off.length} ${off.length === 1 ? "Eintrag" : "Einträge"} an Wochenende oder Feiertag (NRW): ${off.slice(0, 4).map((x) => fmtDate(x.date)).join(", ")}.` });
   // Bestellnummer: steht die des Einsatzes im Timesheet?
@@ -240,6 +238,7 @@ async function uploadTimesheetBuffer(actor: Actor, input: { engagementId: string
   const extract = await extractDocumentText(buf, ext as never);
   const read = await readTimesheet(actor, extract.text, file.name);
   if (read.granularity === "WOCHE") throw new ValidationError("Dieses Timesheet enthält nur Wochensummen. Gebucht wird je Tag – bitte den Export mit Tageswerten hochladen.");
+  assertDailyLimit(read.entries, "upload");
   const month = read.month ?? (input.month && /^\d{4}-\d{2}$/.test(input.month) ? input.month : previousMonth());
   const existing = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.engagementId, e.id), eq(schema.timesheets.month, month)) });
   if (existing && existing.sha256 === sha) return { ts: existing, unchanged: true };
@@ -302,6 +301,21 @@ async function requireTimesheet(actor: Actor, id: string) {
 }
 
 /**
+ * e176: Ein Timesheet mit mehr als 10 Stunden an einem Tag wird abgelehnt – beim Hochladen und beim Bestätigen, für
+ * alle, die hochladen (Berater, Sales Operations, Backoffice). Die Meldung nennt die Tage. Genau 10 Stunden sind erlaubt.
+ */
+export function assertDailyLimit(entries: { date: string; hours: number }[], at: "upload" | "confirm"): void {
+  const long = tooLongDays(entries);
+  if (!long.length) return;
+  const days = long.slice(0, 6).map((d) => `${fmtDate(d.date)} (${fmtHours(d.hours)} h)`).join(", ");
+  const more = long.length > 6 ? ` und ${long.length - 6} weitere` : "";
+  throw new ValidationError(
+    `Mehr als ${MAX_HOURS_PER_DAY} Stunden an einem Tag werden nicht angenommen: ${days}${more}. ` +
+      (at === "upload" ? "Das Timesheet wurde nicht gespeichert – bitte korrigieren und neu hochladen." : "Bitte die Tageswerte korrigieren oder ein korrigiertes Timesheet hochladen."),
+  );
+}
+
+/**
  * Bestätigen – niederschwellig auf Basis der Gesamtstunden. Danach liegt das Original in SharePoint
  * (Bibliothek „Timesheets“, Ordner JJJJ-MM, „Nachname, Vorname – Kunde – JJJJ-MM“).
  */
@@ -314,6 +328,7 @@ export async function confirmTimesheet(actor: Actor, raw: Record<string, string 
   const hours = days ? sumHours(days) : given ? parseHours(given) : Number(ts.readHours ?? NaN);
   if (!Number.isFinite(hours) || hours <= 0 || hours > 400) throw new ValidationError(days ? "Die Tageswerte ergeben keine gültige Summe." : "Bitte die Gesamtstunden des Monats eintragen (z. B. 160).");
   const entries = days ?? ts.entries;
+  assertDailyLimit(entries, "confirm"); // gilt auch für Timesheets, die vor e176 hochgeladen wurden
   const approved = raw.customerApproved === "on" || raw.customerApproved === "true" ? true : ts.customerApproved;
   const corrected = ts.readHours !== null && Math.abs(Number(ts.readHours) - hours) > 0.01;
   const changedDays = days ? days.filter((d) => ts.entries.find((x) => x.date === d.date)?.hours !== d.hours).length + ts.entries.filter((x) => !days.some((d) => d.date === x.date)).length : 0;
@@ -631,6 +646,7 @@ export async function uploadAndMatch(actor: Actor, file: UploadFile | null, mont
   const extract = await extractDocumentText(f.buf, f.ext as never);
   const read = parseTimesheetText(extract.text);
   if (read.granularity === "WOCHE") throw new ValidationError("Dieses Timesheet enthält nur Wochensummen. Gebucht wird je Tag – bitte den Export mit Tageswerten hochladen.");
+  assertDailyLimit(read.entries, "upload");
   const month = read.month ?? (monthHint && /^\d{4}-\d{2}$/.test(monthHint) ? monthHint : previousMonth());
   const allOwn = (await db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), eq(schema.engagements.internalUserId, actor.userId)) })).filter((e) => e.status !== "ABGEBROCHEN");
   const own = allOwn.filter((e) => activeIn(e, month));

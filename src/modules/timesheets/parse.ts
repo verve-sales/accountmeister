@@ -110,3 +110,12 @@ export function mentionsPerson(text: string, name: string): boolean {
 export const sumHours = (entries: { hours: number }[]) => Math.round(entries.reduce((s, e) => s + e.hours, 0) * 100) / 100;
 export const fmtHours = (h: number | string | null | undefined) => (h === null || h === undefined || h === "" ? "–" : Number(h).toLocaleString("de-DE", { maximumFractionDigits: 2 }));
 export const daysOf = (h: number) => Math.round((h / 8) * 100) / 100;
+
+/** e176: Mehr als so viele Stunden an einem Tag nimmt der Accountmeister nicht an (genau 10 ist erlaubt). */
+export const MAX_HOURS_PER_DAY = 10;
+/** Tage, deren Stunden zusammen über der Grenze liegen – mehrere Zeilen desselben Tages zählen zusammen. */
+export function tooLongDays(entries: { date: string; hours: number }[]): { date: string; hours: number }[] {
+  const perDay = new Map<string, number>();
+  for (const e of entries) perDay.set(e.date, Math.round(((perDay.get(e.date) ?? 0) + e.hours) * 100) / 100);
+  return [...perDay].filter(([, h]) => h > MAX_HOURS_PER_DAY).map(([date, hours]) => ({ date, hours })).sort((a, b) => a.date.localeCompare(b.date));
+}

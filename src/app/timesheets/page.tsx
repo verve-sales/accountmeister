@@ -156,7 +156,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           </div>
         </details>
       )}
-      <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>
+      <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Ein Timesheet mit mehr als 10 Stunden an einem Tag wird abgelehnt. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>
       {pilot && (
         <details className="card text-sm">
           <summary className="cursor-pointer font-semibold">Rückmeldung zum Pilot</summary>
