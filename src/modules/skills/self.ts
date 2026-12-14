@@ -15,7 +15,7 @@ import { markDirty } from "./profiles";
  * Bis zum Stichtag (Schalter ACADEMY_SELF_SOURCE) wird in der Academy eingeschätzt – dann ist hier nur lesbar.
  */
 
-const NOT_YET = "Die Selbsteinschätzung wird bis zum Stichtag in der Academy abgegeben. Hier lässt sie sich danach pflegen.";
+const NOT_YET = "Die Selbsteinschätzung im Accountmeister ist noch nicht freigeschaltet – das schaltet die Geschäftsführung ein.";
 
 export type SelfEntry = { id: string; code: string; name: string; description: string | null; scale: string; anchors: Record<string, string | null> | null; tracksLastUsed: boolean; level: string | null; lastUsed: number | null; at: Date | null; required: string | null };
 export type SelfSuggestion = { id: string; entryId: string; code: string; name: string; scale: string; level: string; evidence: string; terms: string[]; anchors: Record<string, string | null> | null };

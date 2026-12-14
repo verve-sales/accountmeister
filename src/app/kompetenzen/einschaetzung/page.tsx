@@ -17,7 +17,7 @@ function Anchors({ e }: { e: Pick<SelfEntry, "scale" | "anchors"> }) {
   if (!a || !Object.values(a).some(Boolean)) return null;
   return (
     <details className="text-xs muted"><summary className="cursor-pointer">Was heißt welche Stufe?</summary>
-      <ul style={{ margin: ".3rem 0 0 1rem" }}>{levelsOf(e.scale).filter((l) => a[l]).map((l) => <li key={l}><strong>{levelText(l)}:</strong> {a[l]}</li>)}</ul>
+      <ul style={{ margin: ".3rem 0 0 1rem" }}>{/* e177: jede Stufe zeigen – fehlt im Katalog die Beschreibung einer Stufe, steht das da, statt dass die Stufe verschwindet */}{levelsOf(e.scale).map((l) => <li key={l}><strong>{levelText(l)}:</strong> {a[l] || <span className="muted">im Katalog noch nicht beschrieben</span>}</li>)}</ul>
     </details>
   );
 }
@@ -35,7 +35,7 @@ export default async function SelfAssessmentPage({ searchParams }: { searchParam
       <SkillTabs actor={actor} active="einschaetzung" />
       <Feedback params={sp} />
       <p className="page-lead">Hier schätzt du dich selbst ein – niemand sonst kann das für dich tun. Deine Teamleitung und die Geschäftsführung sehen deine Einschätzung; es gibt keinen Gesamtwert und keine Rangliste.</p>
-      {!v.enabled && <p className="empty">Bis zum Stichtag wird die Selbsteinschätzung in der Academy abgegeben. Diese Seite zeigt deinen Stand; ändern lässt er sich hier danach.</p>}
+      {!v.enabled && <p className="empty">Die Selbsteinschätzung im Accountmeister ist noch nicht freigeschaltet. Du siehst hier deinen Stand und die Vorschläge aus deinem CV; übernehmen und ändern kannst du sie, sobald die Geschäftsführung die Selbsteinschätzung hier einschaltet.</p>}
 
       {v.suggestions.length > 0 && (
         <section className="card space-y-3" id="vorschlaege">

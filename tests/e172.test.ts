@@ -592,7 +592,7 @@ describe("e172 Selbsteinschätzung im Accountmeister", () => {
     expect(selfInAccountmeister(AM)).toBe(true);
     const p = await w.member();
     await expect(setSelf(p.actor, w.e("VK-0081"), "2")).rejects.toBeInstanceOf(ConflictError);
-    await expect(setSelf(p.actor, w.e("VK-0081"), "2", null, "academy")).rejects.toThrow(/bis zum Stichtag in der Academy/);
+    await expect(setSelf(p.actor, w.e("VK-0081"), "2", null, "academy")).rejects.toThrow(/noch nicht freigeschaltet/);
     expect(await selfOf(p.row.id)).toHaveLength(0);
     expect((await selfView(p.actor)).enabled).toBe(false);
   });
