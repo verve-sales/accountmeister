@@ -1184,7 +1184,7 @@ describe("e172 Architektur", () => {
   });
   it("einschätzen kann nur die Person selbst: die Dienste nehmen keine fremde Person entgegen", () => {
     const src = read("src/modules/skills/self.ts");
-    for (const fn of ["setSelf", "moveToSuccessor", "selfView"]) {
+    for (const fn of ["setSelf", "setSelfMany", "decideSuggestions", "moveToSuccessor", "selfView"]) {
       const head = src.slice(src.indexOf(`export async function ${fn}(`), src.indexOf(")", src.indexOf(`export async function ${fn}(`)));
       expect(head, fn).not.toMatch(/userId/);
     }

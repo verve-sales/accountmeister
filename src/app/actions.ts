@@ -3305,25 +3305,47 @@ export async function skillsCvResetAction(fd: FormData) {
   }, "Alles aus dem CV entfernt – Uploads, Begriffe und Vorschläge. Abgegebene Einschätzungen und Bestätigungen sind geblieben.");
 }
 
+const FORM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** e178: Ein Bereich des Katalogs wird in einem Arbeitsgang gespeichert; danach bleibt der Bereich aufgeklappt. */
 export async function skillsSelfSetAction(fd: FormData) {
-  const anchor = fdText(fd, "anchor", 20).replace(/[^A-Za-z0-9-]/g, "");
-  return run(`/kompetenzen/einschaetzung${anchor ? `#${anchor}` : ""}`, async (actor) => {
-    const { setSelf } = await import("@/modules/skills/self");
-    const level = fdText(fd, "level", 2);
-    const lu = fdText(fd, "lastUsed", 4);
-    await setSelf(actor, fdId(fd, "entryId"), level || null, lu ? Number(lu) : null);
+  const area = fdText(fd, "area", 20).replace(/[^A-Z]/g, "");
+  return run(`/kompetenzen/einschaetzung${area ? `?bereich=${area}#bereich-${area}` : ""}`, async (actor) => {
+    const { setSelfMany } = await import("@/modules/skills/self");
+    const items: { entryId: string; level: string | null; lastUsed: number | null }[] = [];
+    for (const [key, value] of fd.entries()) {
+      if (!key.startsWith("level:") || typeof value !== "string") continue;
+      const entryId = key.slice(6);
+      if (!FORM_UUID.test(entryId)) throw new ValidationError("Unbekannter Eintrag in der Eingabe.");
+      const lu = String(fd.get(`lastUsed:${entryId}`) ?? "").trim().slice(0, 6);
+      // Gespeichert wird nur, was die Person in diesem Formular angefasst hat: Stand beim Laden („was“) gegen Eingabe.
+      // Ein Feld, das einen älteren Stand zeigt (zweiter Tab, gerade übernommener Vorschlag), ändert so nichts.
+      if (`${value}|${lu}` === String(fd.get(`was:${entryId}`) ?? "\u0000")) continue;
+      items.push({ entryId, level: value.slice(0, 2) || null, lastUsed: lu ? Number(lu) : null });
+    }
+    const { saved } = await setSelfMany(actor, items);
+    if (!saved) throw new PendingInfo("Nichts geändert – es war nichts zu speichern.");
     after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
-  }, "Einschätzung gespeichert.");
+    throw new PendingInfo(saved === 1 ? "1 Einschätzung gespeichert." : `${saved} Einschätzungen gespeichert.`);
+  }, "");
 }
 
+/** e178: Die Vorschläge aus dem CV werden als Liste bestätigt – je Zeile eine Stufe, „verwerfen“ oder „später“. */
 export async function skillsSuggestionAction(fd: FormData) {
   return run("/kompetenzen/einschaetzung", async (actor) => {
-    const { decideSuggestion } = await import("@/modules/skills/self");
-    const decision = fdText(fd, "decision", 6);
-    if (decision !== "ACCEPT" && decision !== "REJECT") throw new ValidationError("Unbekannte Entscheidung.");
-    await decideSuggestion(actor, fdId(fd, "suggestionId"), decision, fdText(fd, "level", 2) || null);
+    const { decideSuggestions } = await import("@/modules/skills/self");
+    const items: { suggestionId: string; decision: "ACCEPT" | "REJECT"; level: string | null }[] = [];
+    for (const [key, value] of fd.entries()) {
+      if (!key.startsWith("s:") || typeof value !== "string") continue;
+      const suggestionId = key.slice(2);
+      if (!FORM_UUID.test(suggestionId)) throw new ValidationError("Unbekannter Vorschlag in der Eingabe.");
+      if (value === "") continue; // später entscheiden
+      items.push(value === "REJECT" ? { suggestionId, decision: "REJECT", level: null } : { suggestionId, decision: "ACCEPT", level: value.slice(0, 2) });
+    }
+    if (!items.length) throw new PendingInfo("Nichts entschieden – alle Vorschläge stehen auf „später entscheiden“.");
+    const { accepted, rejected } = await decideSuggestions(actor, items);
     after(async () => { await (await import("@/modules/skills/academy")).pushSoon(actor.workspaceId, actor.userId); });
-    throw new PendingInfo(decision === "ACCEPT" ? "Übernommen – das ist jetzt deine Einschätzung." : "Vorschlag verworfen – er kommt nicht wieder.");
+    throw new PendingInfo([accepted ? `${accepted} übernommen – das ${accepted === 1 ? "ist" : "sind"} jetzt deine ${accepted === 1 ? "Einschätzung" : "Einschätzungen"}` : "", rejected ? `${rejected} verworfen – ${rejected === 1 ? "er kommt" : "sie kommen"} nicht wieder` : ""].filter(Boolean).join("; ") + ".");
   }, "");
 }
 

@@ -675,7 +675,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(54);
+    expect(checked).toBe(56);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

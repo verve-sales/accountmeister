@@ -140,6 +140,8 @@ function enhance(table: HTMLTableElement) {
       if (keep) { state.q = text; persist(); }
     };
     input.addEventListener("input", () => applyFilter(input.value));
+    // e178: Steht die Liste in einem Formular, darf die Eingabetaste im Filter das Formular nicht absenden
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
     wrap.prepend(input, count);
   }
   const applyAll = () => {
