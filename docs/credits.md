@@ -17,8 +17,8 @@ dauert, wird im Januar neu gepitcht.
 | Credit-Pate | alle eingereichten Pitches | bis 5 Credits freigeben, in Moco anlegen, abnehmen |
 | Geschäftsführung | alle eingereichten Pitches | unbegrenzt; legt den Paten fest |
 
-Der Credit-Pate ist ein eigenes Recht (`users.credit_sponsor`), das die Geschäftsführung auf „Pitches prüfen“ an eine
-Teamleitung vergibt; es wirkt nur, solange die Person ein Linienteam leitet. Niemand entscheidet über den eigenen Pitch.
+Der Credit-Pate ist die Rolle „Credit-Pate“ unter Einrichtung › Verwaltung › Zugänge und Rollen. Nur die Geschäftsführung vergibt sie, nur
+arbeitsraumweit und nur an eine Teamleitung; sie wirkt nur, solange die Person ein Linienteam leitet. Niemand entscheidet über den eigenen Pitch.
 Sind mehr als 5 Credits beantragt, entscheidet über den Pitch nur die Geschäftsführung – auch wenn sie weniger freigibt.
 Alle Rechte stehen in `credits/pitches.ts` (`relationTo`, `mayDecide`).
 

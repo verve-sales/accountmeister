@@ -5,8 +5,8 @@ import { PendingButton } from "@/components/PendingButton";
 import { hasRole } from "@/modules/identity/actor";
 import { getCurrentActor } from "@/modules/identity/session";
 import { mocoWriteOn } from "@/modules/credits/moco";
-import { acceptDeadline, canReview, pitchStatusLabel, reviewList, sponsorCandidates, SPONSOR_MAX_CREDITS, type PitchStatus } from "@/modules/credits/pitches";
-import { creditPitchReviewAction, creditSponsorAction } from "../../actions";
+import { acceptDeadline, canReview, pitchStatusLabel, reviewList, sponsorNames, SPONSOR_MAX_CREDITS, type PitchStatus } from "@/modules/credits/pitches";
+import { creditPitchReviewAction } from "../../actions";
 
 export const metadata = { title: "Credits – Pitches prüfen" };
 
@@ -22,7 +22,7 @@ export default async function CreditReviewPage({ searchParams }: { searchParams:
   if (!(await canReview(actor))) notFound();
   const { rows, role } = await reviewList(actor);
   const ceo = hasRole(actor, "CEO");
-  const candidates = ceo ? await sponsorCandidates(actor) : null;
+  const sponsors = ceo ? await sponsorNames(actor) : null;
   const write = mocoWriteOn();
   const today = new Date().toISOString().slice(0, 10);
   const sorted = [...rows].sort((a, b) => ORDER.indexOf(a.pitch.status as PitchStatus) - ORDER.indexOf(b.pitch.status as PitchStatus));
@@ -34,6 +34,11 @@ export default async function CreditReviewPage({ searchParams }: { searchParams:
       </div>
       <p className="page-lead">{role === "LEAD" ? "Die eingereichten Pitches deiner Teammitglieder – zum Lesen. Freigeben, in Moco anlegen und abnehmen dürfen der Credit-Pate und die Geschäftsführung." : role === "SPONSOR" ? `Alle eingereichten Pitches. Als Credit-Pate gibst du bis ${SPONSOR_MAX_CREDITS} Credits je Pitch frei, legst das Projekt in Moco an und nimmst ab – darüber entscheidet die Geschäftsführung. Über deinen eigenen Pitch entscheidest du nicht.` : "Alle eingereichten Pitches. Die Geschäftsführung gibt unbegrenzt frei."} Entwürfe erscheinen hier nicht.</p>
       <Feedback params={sp} />
+      {sponsors && (
+        <div className="callout" id="pate" data-tone={sponsors.length ? undefined : "warn"}><div>
+          <strong>Credit-Pate:</strong> {sponsors.length ? sponsors.join(", ") : "noch niemand festgelegt – bis dahin entscheidest nur du."} Der Pate gibt neben dir Pitches bis {SPONSOR_MAX_CREDITS} Credits frei, legt in Moco an und nimmt ab. Du vergibst die Rolle „Credit-Pate“ unter <Link href="/verwaltung" className="link">Einrichtung › Verwaltung › Zugänge und Rollen</Link> an eine Teamleitung.
+        </div></div>
+      )}
       {sorted.length === 0 && <section className="card"><p className="empty">Keine eingereichten Pitches.</p></section>}
       {sorted.map(({ pitch: p, name, mayDecide, yearApproved, yearPitches, deciderName }) => {
         const st = p.status as PitchStatus;
@@ -93,24 +98,6 @@ export default async function CreditReviewPage({ searchParams }: { searchParams:
         );
       })}
 
-      {candidates && (
-        <section className="card" id="pate">
-          <h2 className="font-semibold mb-1">Credit-Pate</h2>
-          <p className="muted text-sm mb-2">Der Credit-Pate ist eine Teamleitung, die neben der Geschäftsführung Pitches bis {SPONSOR_MAX_CREDITS} Credits freigibt, in Moco anlegt und abnimmt. Er sieht dafür alle eingereichten Pitches. Das Recht vergibst nur du; es wirkt nur, solange die Person ein Linienteam leitet.</p>
-          {candidates.length === 0 ? <p className="empty">Es gibt keine Teamleitung eines Linienteams.</p> : (
-            <div className="table-wrap"><table className="list text-sm">
-              <thead><tr><th>Teamleitung</th><th>Credit-Pate</th><th></th></tr></thead>
-              <tbody>{candidates.map((c) => (
-                <tr key={c.userId}>
-                  <td>{c.name}</td>
-                  <td>{c.sponsor ? <span className="status status-ok">Pate</span> : <span className="status status-quiet">nein</span>}</td>
-                  <td><form action={creditSponsorAction} data-inline><input type="hidden" name="userId" value={c.userId} /><input type="hidden" name="on" value={c.sponsor ? "0" : "1"} /><button className="btn btn-secondary btn-small" type="submit">{c.sponsor ? "Recht entziehen" : "Als Pate festlegen"}</button></form></td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </section>
-      )}
     </div>
   );
 }

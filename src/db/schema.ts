@@ -29,7 +29,8 @@ import { sql } from "drizzle-orm";
 // Enums (fachliche Zustände, Briefing Kap. 9.2 / 15.3 / 16.2)
 // ---------------------------------------------------------------------------
 
-export const roleEnum = pgEnum("role", ["ANKER", "BD", "PRINCIPAL", "CEO", "ADMIN", "SALES_OPS", "COACH"]);
+// e185: CREDIT_PATE – gibt neben der Geschäftsführung Credit-Pitches frei (bis 5 Credits); nur arbeitsraumweit, nur für Teamleitungen
+export const roleEnum = pgEnum("role", ["ANKER", "BD", "PRINCIPAL", "CEO", "ADMIN", "SALES_OPS", "COACH", "CREDIT_PATE"]);
 export const roleScopeEnum = pgEnum("role_scope", ["WORKSPACE", "ACCOUNT"]);
 export const userStatusEnum = pgEnum("user_status", ["ACTIVE", "INACTIVE"]);
 
@@ -131,8 +132,6 @@ export const users = pgTable(
     timezone: text("timezone").notNull().default("Europe/Berlin"),
     externalSubject: text("external_subject"), // stabile Kennung des Identitätsanbieters (OIDC sub/oid)
     mocoUserId: integer("moco_user_id"), // Moco-Anbindung (Etappe 31): Moco-User-ID
-    /** e184: Credit-Pate – darf neben der Geschäftsführung Credit-Pitches freigeben (bis 5 Credits), in Moco anlegen und abnehmen */
-    creditSponsor: boolean("credit_sponsor").notNull().default(false),
     preferredHat: text("preferred_hat"), // Hut (Etappe 37): zuletzt gewählte Arbeitsrolle (BD, ANKER, PRINCIPAL, CEO, SALES_OPS, COACH)
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     /** e172: nimmt an der Academy teil (Konto dort wird angelegt und aktuell gehalten) – je Person abschaltbar */

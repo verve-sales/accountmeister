@@ -603,6 +603,13 @@
       "when": 1797434885832,
       "tag": "0085_credit_pitches",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797436766867,
+      "tag": "0086_credit_pate_rolle",
+      "breakpoints": true
     }
   ]
 }

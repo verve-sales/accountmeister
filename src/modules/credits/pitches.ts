@@ -14,7 +14,7 @@ import { plusDaysIso, todayIso } from "@/modules/work/calendar";
  * Wer was darf, steht nur hier:
  * - Jede interne Person legt eigene Pitches an und sieht nur die eigenen.
  * - Die Teamleitung (Leitung eines Linienteams) sieht die Pitches ihrer Teammitglieder – lesend.
- * - Der Credit-Pate (eigenes Recht, vergibt die Geschäftsführung an eine Teamleitung) sieht alle eingereichten Pitches,
+ * - Der Credit-Pate (Rolle unter Einrichtung › Verwaltung › Zugänge und Rollen, vergibt die Geschäftsführung an eine Teamleitung) sieht alle eingereichten Pitches,
  *   gibt bis 5 Credits frei, legt in Moco an und nimmt ab.
  * - Die Geschäftsführung sieht alles und gibt unbegrenzt frei.
  * - Niemand entscheidet über den eigenen Pitch.
@@ -50,24 +50,38 @@ export type Relation = "OWN" | "CEO" | "SPONSOR" | "LEAD" | "NONE";
 
 const isCeo = (a: Actor) => hasRole(a, "CEO");
 
-/** Credit-Pate: das Recht steht an der Person und wirkt nur, solange sie ein Linienteam leitet. */
+/** Wer die Rolle arbeitsraumweit und heute gültig hat. */
+async function roleHolderIds(workspaceId: string, role: "CEO" | "CREDIT_PATE"): Promise<string[]> {
+  const today = todayIso();
+  const rows = await db.query.roleAssignments.findMany({ where: and(eq(schema.roleAssignments.workspaceId, workspaceId), eq(schema.roleAssignments.role, role), isNull(schema.roleAssignments.accountId)), columns: { userId: true, validFrom: true, validTo: true } });
+  const ids = [...new Set(rows.filter((r) => (!r.validFrom || r.validFrom <= today) && (!r.validTo || r.validTo >= today)).map((r) => r.userId))];
+  if (!ids.length) return [];
+  return (await db.query.users.findMany({ where: and(inArray(schema.users.id, ids), eq(schema.users.workspaceId, workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true } })).map((u) => u.id);
+}
+
+/**
+ * Credit-Pate: die Rolle „Credit-Pate“ (Einrichtung › Verwaltung › Zugänge und Rollen, vergibt die Geschäftsführung). Sie wirkt nur, solange
+ * die Person ein Linienteam leitet.
+ */
 export async function isSponsor(actor: Actor): Promise<boolean> {
-  const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, actor.userId), eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { creditSponsor: true } });
-  return !!u?.creditSponsor && (await lineLeadUserIds(actor.workspaceId, [actor.userId])).has(actor.userId);
+  return actor.roles.has("CREDIT_PATE") && (await lineLeadUserIds(actor.workspaceId, [actor.userId])).has(actor.userId);
 }
 
 export async function sponsorIds(workspaceId: string): Promise<string[]> {
-  const rows = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), eq(schema.users.status, "ACTIVE"), eq(schema.users.creditSponsor, true)), columns: { id: true } });
-  const leads = await lineLeadUserIds(workspaceId, rows.map((r) => r.id));
-  return rows.map((r) => r.id).filter((id) => leads.has(id));
+  const ids = await roleHolderIds(workspaceId, "CREDIT_PATE");
+  const leads = await lineLeadUserIds(workspaceId, ids);
+  return ids.filter((id) => leads.has(id));
 }
 
-async function ceoIds(workspaceId: string): Promise<string[]> {
-  const rows = await db.query.roleAssignments.findMany({ where: and(eq(schema.roleAssignments.workspaceId, workspaceId), eq(schema.roleAssignments.role, "CEO")), columns: { userId: true, accountId: true } });
-  const ids = [...new Set(rows.filter((r) => !r.accountId).map((r) => r.userId))];
+/** Namen der Paten – für den Hinweis auf den Credits-Seiten der Geschäftsführung. */
+export async function sponsorNames(actor: Actor): Promise<string[]> {
+  if (!isCeo(actor)) throw new ForbiddenError("Den Credit-Paten legt die Geschäftsführung fest.");
+  const ids = await sponsorIds(actor.workspaceId);
   if (!ids.length) return [];
-  return (await db.query.users.findMany({ where: and(inArray(schema.users.id, ids), eq(schema.users.status, "ACTIVE")), columns: { id: true } })).map((u) => u.id);
+  return (await db.query.users.findMany({ where: inArray(schema.users.id, ids), columns: { displayName: true } })).map((u) => u.displayName).sort((a, b) => a.localeCompare(b, "de"));
 }
+
+const ceoIds = (workspaceId: string) => roleHolderIds(workspaceId, "CEO");
 
 /** Wer entscheidet: die Paten; gibt es keinen, die Geschäftsführung. Über 5 Credits immer die Geschäftsführung. */
 export async function deciderIds(workspaceId: string, credits: number, ownerId: string): Promise<string[]> {
@@ -292,30 +306,6 @@ export function checkinDay(today: string, plannedDone: string): string | null {
 
 /** Bis wann ein Projekt des Jahres abgenommen werden kann. */
 export const acceptDeadline = (year: number) => `${year + 1}-01-31`;
-
-// --- Credit-Pate (vergibt die Geschäftsführung) -------------------------------------------------------------------
-
-export type SponsorCandidate = { userId: string; name: string; sponsor: boolean };
-
-/** Teamleitungen (Linie) mit dem Kennzeichen, wer Pate ist – nur für die Geschäftsführung. */
-export async function sponsorCandidates(actor: Actor): Promise<SponsorCandidate[]> {
-  if (!isCeo(actor)) throw new ForbiddenError("Den Credit-Paten legt die Geschäftsführung fest.");
-  const users = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true, creditSponsor: true } });
-  const leads = await lineLeadUserIds(actor.workspaceId, users.map((u) => u.id));
-  return users.filter((u) => leads.has(u.id) || u.creditSponsor).map((u) => ({ userId: u.id, name: u.displayName, sponsor: u.creditSponsor && leads.has(u.id) })).sort((a, b) => a.name.localeCompare(b.name, "de"));
-}
-
-export async function setSponsor(actor: Actor, userId: string, on: boolean): Promise<void> {
-  if (!isCeo(actor)) throw new ForbiddenError("Den Credit-Paten legt die Geschäftsführung fest.");
-  const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true, creditSponsor: true } });
-  if (!u) throw new NotFoundError("Person");
-  if (on && !(await lineLeadUserIds(actor.workspaceId, [userId])).has(userId)) throw new ValidationError("Credit-Pate kann nur sein, wer ein Linienteam leitet.");
-  if (u.creditSponsor === on) return;
-  await db.transaction(async (tx) => {
-    await tx.update(schema.users).set({ creditSponsor: on }).where(eq(schema.users.id, u.id));
-    await recordAudit(tx, actor, "credits.sponsor_set", "USER", u.id, { pate: on });
-  });
-}
 
 // --- Für die Credit-Übersicht ---------------------------------------------------------------------------------------
 

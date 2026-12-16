@@ -1,4 +1,5 @@
 import { and, arrayContains, desc, eq, inArray, sql } from "drizzle-orm";
+import { lineLeadUserIds } from "@/modules/identity/line";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
@@ -292,6 +293,11 @@ export async function assignRole(actor: Actor, raw: unknown) {
   if (!user) throw new NotFoundError("Person");
   const scope = input.accountId ? "ACCOUNT" : "WORKSPACE";
   if (scope === "ACCOUNT" && input.role !== "BD" && input.role !== "PRINCIPAL" && input.role !== "COACH") throw new ValidationError("Kundenbezogen werden nur BD, Principal und Coach vergeben.");
+  // e185: Credit-Pate – vergibt nur die Geschäftsführung, und nur an eine Teamleitung (Leitung eines Linienteams)
+  if (input.role === "CREDIT_PATE") {
+    if (!hasRole(actor, "CEO")) throw new ForbiddenError("Den Credit-Paten legt die Geschäftsführung fest.");
+    if (!(await lineLeadUserIds(actor.workspaceId, [user.id])).has(user.id)) throw new ValidationError(`${user.displayName} leitet kein Linienteam – Credit-Pate kann nur eine Teamleitung sein. Linienteams stehen unter Kompetenzen › Personen.`);
+  }
   // BD sieht über canViewAccount/canViewSetup automatisch alles, was der zugeordnete Kunde umfasst (hasRole ignoriert
   // den accountId-Parameter bei Workspace-Scope) – eine arbeitsraumweite BD-Rolle würde also versehentlich alle
   // Kunden sichtbar machen. Anders als Principal/CEO ist das für BD nie beabsichtigt, deshalb hart erzwungen.
@@ -318,6 +324,7 @@ export async function revokeRole(actor: Actor, roleAssignmentId: string) {
   const r = await db.query.roleAssignments.findFirst({ where: and(eq(schema.roleAssignments.id, roleAssignmentId), eq(schema.roleAssignments.workspaceId, actor.workspaceId)) });
   if (!r) throw new NotFoundError("Rolle");
   if (r.userId === actor.userId && r.role === "ADMIN") throw new ValidationError("Die eigene Verwaltungsrolle kann nicht entzogen werden.");
+  if (r.role === "CREDIT_PATE" && !hasRole(actor, "CEO")) throw new ForbiddenError("Den Credit-Paten legt die Geschäftsführung fest.");
   await db.delete(schema.roleAssignments).where(eq(schema.roleAssignments.id, roleAssignmentId));
   await recordAudit(db, actor, "role.revoked", "USER", r.userId, { role: r.role, scope: r.scope });
 }

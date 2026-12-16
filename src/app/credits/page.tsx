@@ -4,7 +4,8 @@ import { CreditsCard } from "@/components/CreditsCard";
 import { Feedback } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
-import { canReview, myPitches, pitchStatusLabel, SPONSOR_MAX_CREDITS, type PitchStatus } from "@/modules/credits/pitches";
+import { hasRole } from "@/modules/identity/actor";
+import { canReview, myPitches, pitchStatusLabel, sponsorNames, SPONSOR_MAX_CREDITS, type PitchStatus } from "@/modules/credits/pitches";
 import { myCredits, myPreviousCredits } from "@/modules/teamlead/revenue";
 import { creditPitchSaveAction, creditPitchStepAction } from "../actions";
 
@@ -21,6 +22,8 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
   if (!actor) redirect("/anmelden");
   const today = new Date().toISOString().slice(0, 10);
   const [pitches, credits, prev, review] = await Promise.all([myPitches(actor), myCredits(actor, today).catch(() => null), myPreviousCredits(actor, today).catch(() => null), canReview(actor)]);
+  // e185: die Geschäftsführung sieht hier, wer Credit-Pate ist, und kommt mit einem Klick zum Festlegen
+  const sponsors = hasRole(actor, "CEO") ? await sponsorNames(actor) : null;
   const editId = typeof sp.pitch === "string" ? sp.pitch : "";
   const edit = pitches.find((p) => p.id === editId && ["ENTWURF", "EINGEREICHT", "ZURUECK"].includes(p.status)) ?? null;
   const year = Number(today.slice(0, 4));
@@ -32,6 +35,12 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
       </div>
       <p className="page-lead">Deine Credits und deine Pitches für interne Projekte. Ein Credit ist ein Tag (8 Stunden). Interne Projekte zählen ab {2027} nur mit Pitch und erst nach der Abnahme. Projekte laufen längstens bis zum 31.12.; was länger dauert, pitchst du im Januar neu.</p>
       <Feedback params={sp} />
+      {sponsors && (
+        <div className="callout" data-tone={sponsors.length ? undefined : "warn"}><div>
+          <strong>Credit-Pate:</strong> {sponsors.length ? sponsors.join(", ") : "noch niemand festgelegt – bis dahin entscheidest nur du über Pitches."}{" "}
+          <Link href="/verwaltung" className="link">{sponsors.length ? "Ändern unter Einrichtung › Verwaltung › Zugänge und Rollen" : "Jetzt festlegen: Einrichtung › Verwaltung › Zugänge und Rollen, Rolle „Credit-Pate“"}</Link>
+        </div></div>
+      )}
       {credits && <CreditsCard c={credits} />}
       {prev && <CreditsCard c={prev} previous />}
 

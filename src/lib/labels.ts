@@ -54,7 +54,7 @@ export const influenceLabel: Record<string, string> = { UNBEKANNT: "unbekannt", 
 export const interviewStatusLabel: Record<string, string> = { LAUFEND: "Läuft", ABGESCHLOSSEN: "Abgeschlossen", VERWORFEN: "Verworfen" };
 export const extractStatusLabel: Record<string, string> = { OK: "Vollständig", TEILWEISE: "Teilweise", LEER: "Kein Text", FEHLER: "Fehler" };
 export const intakeStatusLabel: Record<string, string> = { ENTWURF: "Entwurf", UEBERNOMMEN: "Übernommen", VERWORFEN: "Verworfen" };
-export const roleLabel: Record<string, string> = { ANKER: "Kontaktpate", BD: "BD", PRINCIPAL: "Principal", CEO: "Geschäftsführung", ADMIN: "Administration", SALES_OPS: "Sales Operations", COACH: "Coach (nur lesen)" };
+export const roleLabel: Record<string, string> = { ANKER: "Kontaktpate", BD: "BD", PRINCIPAL: "Principal", CEO: "Geschäftsführung", ADMIN: "Administration", SALES_OPS: "Sales Operations", COACH: "Coach (nur lesen)", CREDIT_PATE: "Credit-Pate (gibt Credit-Pitches frei)" };
 
 export function fmtDate(d: string | Date | null | undefined, tz = "Europe/Berlin"): string {
   if (!d) return "–";

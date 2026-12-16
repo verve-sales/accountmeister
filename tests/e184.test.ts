@@ -7,7 +7,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import { ledLineTeamIds, lineLeadsOf, lineLeadUserIds, lineMemberIds } from "@/modules/identity/line";
 import { acceptAndLock, createInMoco, creditProjectName, lockPitch, runCreditGuard } from "@/modules/credits/moco";
-import { acceptDeadline, acceptPitch, canReview, checkinDay, decidePitch, deciderIds, isSponsor, mayDecide, myPitches, PITCH_REQUIRED_FROM, reportDone, reviewList, savePitch, setSponsor, sponsorCandidates, SPONSOR_MAX_CREDITS, submitPitch, withdrawPitch, type PitchInput } from "@/modules/credits/pitches";
+import { acceptDeadline, acceptPitch, canReview, checkinDay, decidePitch, deciderIds, isSponsor, mayDecide, myPitches, PITCH_REQUIRED_FROM, reportDone, reviewList, savePitch, sponsorIds, sponsorNames, SPONSOR_MAX_CREDITS, submitPitch, withdrawPitch, type PitchInput } from "@/modules/credits/pitches";
+import { assignRole, revokeRole } from "@/modules/governance/service";
 import { canSeeRateCardDetails, isTeamLead as rateCardTeamLead, manageableUserIds } from "@/modules/ratecard/service";
 import { creditsFor, creditYears, myCredits, myPreviousCredits } from "@/modules/teamlead/revenue";
 import { actorFor, ensureSeed } from "./helpers";
@@ -35,21 +36,22 @@ async function world() {
   // Arbeitsteam „Management“: die Leitungen sind dort Mitglieder, geleitet von jemandem ohne Linienteam
   await join(tWork.id, wl.id, "LEITUNG"); await join(tWork.id, la.id, "MITGLIED"); await join(tWork.id, lb.id, "MITGLIED"); await join(tWork.id, m1.id, "MITGLIED");
   const ceo = await actorFor("clemens");
-  await db.update(schema.users).set({ creditSponsor: false }).where(eq(schema.users.workspaceId, ws));
-  await db.update(schema.users).set({ creditSponsor: true }).where(eq(schema.users.id, lb.id));
+  await db.delete(schema.roleAssignments).where(and(eq(schema.roleAssignments.workspaceId, ws), eq(schema.roleAssignments.role, "CREDIT_PATE")));
+  await db.insert(schema.roleAssignments).values({ workspaceId: ws, userId: lb.id, role: "CREDIT_PATE", scope: "WORKSPACE" });
   await db.update(schema.users).set({ mocoUserId: ++mocoSeq }).where(and(eq(schema.users.id, ceo.userId)));
   return { ws, mkUser, mkTeam, join, A, ceo, la: await A(la.id), sponsor: await A(lb.id), m1: await A(m1.id), m2: await A(m2.id), mb: await A(mb.id), wl: await A(wl.id), rows: { la, lb, m1, m2, mb, wl }, teams: { tA, tB, tWork } };
 }
 
+// Moco-Nummern über alle Test-Clients hinweg eindeutig (die Projektnummer ist je Arbeitsraum eindeutig)
+let fakeSeq = 100_000_000 + Math.floor(Math.random() * 1_000_000_000);
 type Call = { what: string; payload: Record<string, unknown> };
 function fakeMoco(over: { noCompany?: boolean; failContract?: boolean; failUpdate?: boolean; leaderInTeam?: number } = {}) {
   const calls: Call[] = [];
-  let seq = 900_000 + Math.floor(Math.random() * 90_000);
   const client = {
     companies: async () => (over.noCompany ? [{ id: 1, name: "Kunde AG (fiktiv)" }] : [{ id: 1, name: "Kunde AG (fiktiv)" }, { id: 77, name: "Verve Consulting GmbH" }]),
-    createProject: async (p: Record<string, unknown>) => { calls.push({ what: "project", payload: p }); const id = ++seq; return { id, identifier: `P${id}`, name: String(p.name), contracts: over.leaderInTeam ? [{ id: 4711, user_id: over.leaderInTeam }] : [] }; },
-    createProjectTask: async (projectId: number, p: Record<string, unknown>) => { calls.push({ what: "task", payload: { projectId, ...p } }); return { id: ++seq, name: String(p.name) }; },
-    createProjectContract: async (projectId: number, p: Record<string, unknown>) => { if (over.failContract) throw new Error("Moco Person eintragen: HTTP 503"); calls.push({ what: "contract", payload: { projectId, ...p } }); return { id: ++seq }; },
+    createProject: async (p: Record<string, unknown>) => { calls.push({ what: "project", payload: p }); const id = ++fakeSeq; return { id, identifier: `P${id}`, name: String(p.name), contracts: over.leaderInTeam ? [{ id: 4711, user_id: over.leaderInTeam }] : [] }; },
+    createProjectTask: async (projectId: number, p: Record<string, unknown>) => { calls.push({ what: "task", payload: { projectId, ...p } }); return { id: ++fakeSeq, name: String(p.name) }; },
+    createProjectContract: async (projectId: number, p: Record<string, unknown>) => { if (over.failContract) throw new Error("Moco Person eintragen: HTTP 503"); calls.push({ what: "contract", payload: { projectId, ...p } }); return { id: ++fakeSeq }; },
     removeProjectContract: async (projectId: number, contractId: number) => { calls.push({ what: "contract.remove", payload: { projectId, contractId } }); },
     updateProjectContract: async (projectId: number, contractId: number, p: Record<string, unknown>) => { if (over.failUpdate) throw new Error("Moco: HTTP 503"); calls.push({ what: "contract.update", payload: { projectId, contractId, ...p } }); },
     project: async () => null,
@@ -126,33 +128,62 @@ describe("e184 Credit-Pate und Rechte an Pitches", () => {
   let w: World;
   beforeAll(async () => { w = await world(); });
 
-  it("Pate ist, wer das Recht hat UND ein Linienteam leitet", async () => {
+  const pate = (userId: string) => db.insert(schema.roleAssignments).values({ workspaceId: w.ws, userId, role: "CREDIT_PATE", scope: "WORKSPACE" }).returning();
+  const unpate = (userId: string) => db.delete(schema.roleAssignments).where(and(eq(schema.roleAssignments.userId, userId), eq(schema.roleAssignments.role, "CREDIT_PATE")));
+
+  it("Pate ist, wer die Rolle hat UND ein Linienteam leitet", async () => {
     expect(await isSponsor(w.sponsor)).toBe(true);
     expect(await isSponsor(w.la)).toBe(false);
-    await db.update(schema.users).set({ creditSponsor: true }).where(eq(schema.users.id, w.m2.userId));
-    expect(await isSponsor(w.m2)).toBe(false);
-    await db.update(schema.users).set({ creditSponsor: false }).where(eq(schema.users.id, w.m2.userId));
+    await pate(w.m2.userId);
+    expect(await isSponsor(await w.A(w.m2.userId))).toBe(false);
+    expect(await sponsorIds(w.ws)).toEqual([w.sponsor.userId]);
+    await unpate(w.m2.userId);
   });
 
-  it("den Paten legt nur die Geschäftsführung fest – und nur eine Teamleitung", async () => {
-    for (const a of [w.la, w.sponsor, w.m1]) {
-      await expect(setSponsor(a, w.la.userId, true)).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(sponsorCandidates(a)).rejects.toBeInstanceOf(ForbiddenError);
-    }
-    await expect(setSponsor(w.ceo, w.m1.userId, true)).rejects.toBeInstanceOf(ValidationError);
-    await expect(setSponsor(w.ceo, w.wl.userId, true)).rejects.toBeInstanceOf(ValidationError);
-    const c = await sponsorCandidates(w.ceo);
-    expect(c.find((x) => x.userId === w.sponsor.userId)!.sponsor).toBe(true);
-    expect(c.find((x) => x.userId === w.la.userId)!.sponsor).toBe(false);
-    expect(c.some((x) => x.userId === w.m1.userId || x.userId === w.wl.userId)).toBe(false);
+  it("die Rolle steht in der Rechtevergabe zur Auswahl – als „Credit-Pate“", async () => {
+    const { roleLabel } = await import("@/lib/labels");
+    expect(roleLabel.CREDIT_PATE).toMatch(/^Credit-Pate/);
+    expect(schema.roleEnum.enumValues).toContain("CREDIT_PATE");
+    expect(read("src/db/migrations/0086_credit_pate_rolle.sql")).toMatch(/ALTER TYPE "public"\."role" ADD VALUE 'CREDIT_PATE'/);
   });
 
-  it("festlegen und entziehen steht im Protokoll und wirkt sofort", async () => {
-    await setSponsor(w.ceo, w.la.userId, true);
-    expect(await isSponsor(w.la)).toBe(true);
-    await setSponsor(w.ceo, w.la.userId, false);
-    expect(await isSponsor(w.la)).toBe(false);
-    expect(await db.query.auditEvents.findMany({ where: and(eq(schema.auditEvents.objectId, w.la.userId), eq(schema.auditEvents.action, "credits.sponsor_set")) })).toHaveLength(2);
+  // Geschäftsführung mit Verwaltungsrolle – so ist es in der Praxis; die Rechtevergabe selbst verlangt die Verwaltungsrolle
+  const gf = async () => {
+    const row = await w.mkUser("Gesa Geschäftsführung");
+    await db.insert(schema.roleAssignments).values([{ workspaceId: w.ws, userId: row.id, role: "CEO", scope: "WORKSPACE" }, { workspaceId: w.ws, userId: row.id, role: "ADMIN", scope: "WORKSPACE" }]);
+    return w.A(row.id);
+  };
+
+  it("die Rolle vergibt nur die Geschäftsführung – und nur an eine Teamleitung, nie kundenbezogen", async () => {
+    const admin = await actorFor("admin");
+    const ceo = await gf();
+    await expect(assignRole(admin, { userId: w.la.userId, role: "CREDIT_PATE" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(assignRole(w.la, { userId: w.la.userId, role: "CREDIT_PATE" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(assignRole(ceo, { userId: w.m1.userId, role: "CREDIT_PATE" })).rejects.toThrow(/leitet kein Linienteam/);
+    await expect(assignRole(ceo, { userId: w.wl.userId, role: "CREDIT_PATE" })).rejects.toThrow(/leitet kein Linienteam/);
+    const acc = (await db.query.accounts.findFirst({ where: eq(schema.accounts.workspaceId, w.ws) }))!;
+    await expect(assignRole(ceo, { userId: w.la.userId, role: "CREDIT_PATE", accountId: acc.id })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("vergeben und entziehen wirkt sofort und steht im Protokoll; entziehen darf nur die Geschäftsführung", async () => {
+    const ceo = await gf();
+    await assignRole(ceo, { userId: w.la.userId, role: "CREDIT_PATE" });
+    expect(await isSponsor(await w.A(w.la.userId))).toBe(true);
+    expect((await sponsorNames(w.ceo)).sort()).toEqual([w.la.displayName, w.sponsor.displayName].sort());
+    const row = (await db.query.roleAssignments.findFirst({ where: and(eq(schema.roleAssignments.userId, w.la.userId), eq(schema.roleAssignments.role, "CREDIT_PATE")) }))!;
+    await expect(revokeRole(await actorFor("admin"), row.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await revokeRole(ceo, row.id);
+    expect(await isSponsor(await w.A(w.la.userId))).toBe(false);
+    const audits = await db.query.auditEvents.findMany({ where: eq(schema.auditEvents.objectId, w.la.userId) });
+    expect(audits.filter((a) => a.action === "role.assigned" || a.action === "role.revoked").length).toBeGreaterThanOrEqual(2);
+    await expect(sponsorNames(w.la)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("eine abgelaufene Rolle zählt nicht", async () => {
+    const [r] = await pate(w.la.userId);
+    await db.update(schema.roleAssignments).set({ validTo: "2020-01-01" }).where(eq(schema.roleAssignments.id, r!.id));
+    expect(await sponsorIds(w.ws)).not.toContain(w.la.userId);
+    await unpate(w.la.userId);
   });
 
   it("Grenze: der Pate entscheidet bis 5 Credits, die Geschäftsführung unbegrenzt, sonst niemand", () => {
@@ -267,9 +298,9 @@ describe("e184 Pitch: einreichen und entscheiden", () => {
   });
 
   it("gibt es keinen Paten, entscheidet die Geschäftsführung", async () => {
-    await db.update(schema.users).set({ creditSponsor: false }).where(eq(schema.users.id, w.sponsor.userId));
+    await db.delete(schema.roleAssignments).where(and(eq(schema.roleAssignments.userId, w.sponsor.userId), eq(schema.roleAssignments.role, "CREDIT_PATE")));
     expect(await deciderIds(w.ws, 2, w.m1.userId)).toContain(w.ceo.userId);
-    await db.update(schema.users).set({ creditSponsor: true }).where(eq(schema.users.id, w.sponsor.userId));
+    await db.insert(schema.roleAssignments).values({ workspaceId: w.ws, userId: w.sponsor.userId, role: "CREDIT_PATE", scope: "WORKSPACE" });
   });
 
   it("der Pate gibt bis 5 Credits frei – 5,5 nicht; die Geschäftsführung auch 40", async () => {
@@ -831,7 +862,7 @@ describe("e184 Architektur und Oberfläche", () => {
     for (const f of ["src/app/credits/page.tsx", "src/app/credits/pruefen/page.tsx"]) {
       const src = read(f);
       expect(src, f).not.toMatch(/@\/db\/|drizzle-orm/);
-      expect(src, f).not.toMatch(/\.creditSponsor|teamMembers/);
+      expect(src, f).not.toMatch(/roleAssignments|teamMembers/);
     }
     expect(read("src/modules/credits/moco.ts")).toMatch(/mayDecide\(relation, Math\.max\(credits, pitch\.effortDays\)\)/);
   });
@@ -841,7 +872,7 @@ describe("e184 Architektur und Oberfläche", () => {
     expect(page).toMatch(/if \(!\(await canReview\(actor\)\)\) notFound\(\)/);
     expect(page.match(/role !== "LEAD" &&/g)!.length).toBe(4);
     expect(page).toMatch(/name="seen" value=\{p\.updatedAt\.toISOString\(\)\}/);
-    expect(page).toMatch(/\{candidates && \(/);
+    expect(page).not.toMatch(/creditSponsorAction/);
   });
 
   it("geschrieben wird nach Moco nur mit dem Schalter – und nie eine neue Firma", () => {
@@ -865,10 +896,20 @@ describe("e184 Architektur und Oberfläche", () => {
     expect(page).toMatch(/Wo entsteht der Mehrwert\?/);
   });
 
+  it("e185: die Geschäftsführung sieht auf beiden Credits-Seiten, wer Pate ist, mit Verweis auf Einrichtung › Rechte", () => {
+    for (const f of ["src/app/credits/page.tsx", "src/app/credits/pruefen/page.tsx"]) {
+      const src = read(f);
+      expect(src, f).toMatch(/await sponsorNames\(actor\) : null/);
+      expect(src, f).toMatch(/href="\/verwaltung"/);
+      expect(src, f).toMatch(/\{sponsors && \(/);
+    }
+    expect(read("src/modules/credits/pitches.ts")).not.toMatch(/creditSponsor/);
+  });
+
   it("Migration: Tabelle für Pitches und das Recht Credit-Pate", () => {
     const sql = read("src/db/migrations/0085_credit_pitches.sql");
     expect(sql).toMatch(/CREATE TABLE "credit_pitches"/);
-    expect(sql).toMatch(/ADD COLUMN "credit_sponsor" boolean DEFAULT false NOT NULL/);
+    expect(read("src/db/migrations/0086_credit_pate_rolle.sql")).toMatch(/DROP COLUMN "credit_sponsor"/);
     expect(sql).toMatch(/"moco_started_at" timestamp with time zone/);
     expect(sql).toMatch(/"checkin_on" date/);
     expect(sql).not.toMatch(/pitch_at/);

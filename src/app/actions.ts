@@ -3304,14 +3304,6 @@ export async function creditPitchReviewAction(fd: FormData) {
   }, "");
 }
 
-export async function creditSponsorAction(fd: FormData) {
-  const on = fdText(fd, "on", 2) === "1";
-  return run("/credits/pruefen#pate", async (actor) => {
-    const { setSponsor } = await import("@/modules/credits/pitches");
-    await setSponsor(actor, fdId(fd, "userId"), on);
-  }, on ? "Als Credit-Pate festgelegt." : "Das Recht Credit-Pate ist entzogen.");
-}
-
 export async function skillsSetLineTeamAction(fd: FormData) {
   const isLine = fdText(fd, "isLine", 2) === "1";
   return run("/kompetenzen/team#linienteams", async (actor) => {
