@@ -31,8 +31,8 @@ export default async function GleichlaufPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Nicht im Gleichlauf</h1>
-        <span className="muted text-sm">Wo Accountmeister und Moco gerade nicht übereinstimmen – und seit wann.</span>
+        <h1 className="text-2xl font-semibold">Abgleich mit Moco</h1>
+        <span className="muted text-sm"><strong>Nicht im Gleichlauf:</strong> wo Accountmeister und Moco gerade nicht übereinstimmen – und seit wann.</span>
         <form action={driftCheckNowAction} className="ml-auto"><PendingButton className="btn btn-secondary btn-small" busy="Prüfe …">Jetzt prüfen</PendingButton></form>
       </div>
       <MocoTabs active="gleichlauf" counts={{ gleichlauf: rows.length }} showImport={mocoOn && canRunMocoImport(actor)} />

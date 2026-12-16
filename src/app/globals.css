@@ -1159,3 +1159,17 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 .credit-col[data-before] { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-2) 6px 12px); border-radius: 6px 6px 0 0; }
 .credit-col em { position: absolute; bottom: 38%; font-style: normal; font-size: .6rem; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
 details.role-area-quiet > summary .role-area-title { font-size: 1rem; }
+
+/* e188: übergreifende Bausteine – nur Darstellung */
+/* Tabellen: die Leitspalte bricht nicht mehr in schmale Textsäulen um; seitliches Scrollen zeigt einen Schatten an der Kante */
+.table-wrap > table.list th:first-child:not(:only-child), .table-wrap > table.list td:first-child:not(:only-child) { min-width: 13rem; }
+.table-wrap > table.list td:first-child:has(> input[type="checkbox"]:only-child), .table-wrap > table.list th:first-child:has(> input[type="checkbox"]:only-child), .table-wrap > table.list th:first-child:empty { min-width: 0; }
+.table-wrap { background: linear-gradient(to right, var(--surface) 30%, rgba(255,255,255,0)) left center / 28px 100% no-repeat local, linear-gradient(to left, var(--surface) 30%, rgba(255,255,255,0)) right center / 28px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, rgba(16,24,40,.16), rgba(16,24,40,0)) left center / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(16,24,40,.16), rgba(16,24,40,0)) right center / 10px 100% no-repeat scroll; }
+/* Zahlen- und Statusspalten bleiben so schmal wie ihr Inhalt */
+table.list td .status { white-space: nowrap; }
+/* Textaktionen in Tabellen und Karten sind als Aktionen erkennbar: Aufklapper ohne Knopfform tragen Linkfarbe */
+table.list td details > summary:not(.btn):not([class*="status"]), dd details > summary:not(.btn) { color: var(--accent); cursor: pointer; font-weight: 500; }
+table.list td details > summary:not(.btn):hover, dd details > summary:not(.btn):hover { text-decoration: underline; }
+/* leere Startseite ohne fachliche Rolle: Wegweiser statt grauer Zeile */
+.empty-guide { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.empty-guide strong { display: block; font-size: 1.02rem; }

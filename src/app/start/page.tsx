@@ -246,7 +246,10 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         {actor.roles.has("SALES_OPS") ? (
           <SalesOpsStart actor={actor} />
         ) : (
-          <p className="muted text-sm">Für dein Konto ist keine fachliche Rolle hinterlegt. {actor.roles.has("ADMIN") ? <Link href="/verwaltung">Zur Verwaltung</Link> : "Bitte an die Betriebsverwaltung wenden."}</p>
+          <section className="card empty-guide">
+            <div style={{ flex: 1, minWidth: "16rem" }}><strong>Für dein Konto ist keine fachliche Rolle hinterlegt.</strong><span className="muted text-sm">{actor.roles.has("ADMIN") ? "Als Betriebsverwaltung pflegst du Zugänge, Rollen, Fristen und Einstellungen – Kundeninhalte siehst du nicht." : "Bitte an die Betriebsverwaltung wenden."}</span></div>
+            {actor.roles.has("ADMIN") && <Link href="/verwaltung" className="btn">Zur Verwaltung</Link>}
+          </section>
         )}
       </div>
     );

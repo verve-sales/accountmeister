@@ -49,7 +49,7 @@ export default async function SharePointPage({ searchParams }: { searchParams: S
               {status.libraries.map((l) => (
                 <tr key={l.name}>
                   <td>{l.name}</td>
-                  <td>{!l.present ? <span style={{ color: AMBER }}>fehlt</span> : l.columnsMissing.length ? <span style={{ color: AMBER }}>Spalten fehlen: {l.columnsMissing.join(", ")}</span> : <span style={{ color: GREEN }}>vollständig</span>}</td>
+                  <td>{!l.present ? <span className="status status-warn">fehlt</span> : l.columnsMissing.length ? <span style={{ color: AMBER }}>Spalten fehlen: {l.columnsMissing.join(", ")}</span> : <span style={{ color: GREEN }}>vollständig</span>}</td>
                 </tr>
               ))}
             </tbody>

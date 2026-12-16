@@ -167,7 +167,7 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           <div><dt>Laufzeit</dt><dd>{fmtDate(e.actualStart ?? e.plannedStart)} – {e.plannedEnd ? fmtDate(e.plannedEnd) : "offen"}{e.plannedEnd && e.daysToEnd !== null ? <div className="muted text-xs">{e.daysToEnd < 0 ? `seit ${-e.daysToEnd} Tagen vorbei` : `noch ${e.daysToEnd} Tage`}</div> : null}</dd></div>
           <div><dt>{e.freelancerId ? "Freelancer" : "Besetzt mit"}</dt><dd>{e.freelancerId ? <Link href={`/besetzung/freelancer/${e.freelancerId}`}>{e.freelancerName}</Link> : e.freelancerName}</dd></div>
           <div><dt>Betreuung</dt><dd>{e.careNames.length ? e.careNames.join(", ") : <span style={{ color: RED }}>offen</span>}</dd></div>
-          <div><dt>Bestellnummer</dt><dd>{e.orderReference ? <strong>{e.orderReference}</strong> : <span className="muted">fehlt</span>}
+          <div><dt>Bestellnummer</dt><dd>{e.orderReference ? <strong>{e.orderReference}</strong> : <span className="status status-warn">fehlt</span>}
                 {!final && (a.manage || a.care) && (
             <details className="inline-block" data-inline>
               <summary className="text-xs" style={{ cursor: "pointer" }}>{e.orderReference ? "ändern" : "nachtragen"}</summary>

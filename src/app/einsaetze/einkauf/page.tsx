@@ -60,7 +60,7 @@ export default async function EinkaufPage({ searchParams }: { searchParams: Sear
                     <td style={{ whiteSpace: "nowrap" }}>{r.start ? fmtDate(r.start) : "?"} – {r.end ? fmtDate(r.end) : "offen"}</td>
                     <td>{scope(r)}</td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      {r.missing ? <strong className="kpi-tone" data-tone="bad">fehlt</strong> : <><strong>{num(r.ek)}</strong> {unit(r.rateUnit)}</>}
+                      {r.missing ? <span className="status status-warn">fehlt</span> : <><strong>{num(r.ek)}</strong> {unit(r.rateUnit)}</>}
                       <div className="muted text-xs">{r.validFrom && !r.missing ? `seit ${fmtDate(r.validFrom)}` : r.profileEk ? `im Profil: ${num(r.profileEk)} ${unit(r.profileUnit)}` : !r.hasPeriod ? "noch keine Konditionen am Einsatz" : ""}</div>
                       {r.next ? <div className="text-xs">ab {fmtDate(r.next.validFrom)}: {r.next.ek == null ? "kein Satz" : `${num(r.next.ek)} ${unit(r.rateUnit)}`}</div> : null}
                     </td>

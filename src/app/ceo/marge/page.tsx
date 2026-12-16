@@ -62,11 +62,11 @@ export default async function MargePage({ searchParams }: { searchParams: Promis
                 <tr key={x.engagementId}>
                   <td><Link href={`/einsaetze/${x.engagementId}`}><strong>{x.freelancer}</strong></Link></td>
                   <td>{x.accountName}</td>
-                  <td>{x.sheet === "FEHLT" ? <span className="kpi-tone" data-tone="bad">fehlt</span> : x.sheet === "VORLAEUFIG" ? <span className="kpi-tone" data-tone="warn">vorläufig</span> : SHEET[x.sheet]}</td>
+                  <td>{x.sheet === "FEHLT" ? <span className="status status-warn">fehlt</span> : x.sheet === "VORLAEUFIG" ? <span className="kpi-tone" data-tone="warn">vorläufig</span> : SHEET[x.sheet]}</td>
                   <td style={right}>{x.hours == null ? "–" : fmtHours(x.hours)}</td>
                   <td style={right}>{x.planHours == null ? "–" : fmtHours(x.planHours)}{x.hours != null && x.planHours != null ? <div className="muted text-xs">{signed(x.hours - x.planHours, (n) => fmtHours(n))}</div> : null}</td>
                   <td style={right}>{rate(x.vkHour)}</td>
-                  <td style={right}>{x.ekHour == null ? <span className="kpi-tone" data-tone="bad">fehlt</span> : rate(x.ekHour)}</td>
+                  <td style={right}>{x.ekHour == null ? <span className="status status-warn">fehlt</span> : rate(x.ekHour)}</td>
                   <td style={right}>{eur(x.revenue)}</td>
                   <td style={right}>{eur(x.cost)}</td>
                   <td style={right}><strong>{eur(x.margin)}</strong></td>
