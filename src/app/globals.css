@@ -1004,3 +1004,8 @@ table.list th { white-space: normal; vertical-align: bottom; line-height: 1.25; 
 /* e152: „Als Nächstes“ am Einsatz – der erste Punkt trägt, die weiteren stehen ruhiger darunter */
 .next-steps > li:first-child { font-size: 1rem; padding-bottom: .15rem; }
 .next-steps > li + li { color: var(--text-2); border-top: 1px dashed var(--border); padding-top: .45rem; }
+
+/* e181: Quote einer Kennzahl – grün ab 95 %, gelb ab 80 %, darunter rot */
+.kpi-tone[data-tone="ok"] { color: #2f8a4a; }
+.kpi-tone[data-tone="warn"] { color: #a86500; }
+.kpi-tone[data-tone="bad"] { color: var(--danger, #b42318); }

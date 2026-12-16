@@ -173,14 +173,22 @@ export interface MocoWriteClient {
 export type MocoActivity = { id: number; date: string; hours: number; description: string; billed: boolean; locked: boolean; projectId: number | null; taskId: number | null; userId: number | null; /** e117: abrechenbar und Stundensatz laut Moco (für den geleisteten Umsatz) */ billable?: boolean; hourlyRate?: number | null; /** e123: Kunde und Projektname (interne [Credit]-Projekte) */ customerName?: string | null; projectName?: string | null };
 export type MocoTask = { id: number; name: string; active: boolean; billable: boolean };
 /** e113: Rechnung in Moco (nur gelesen) – Projekt und Leistungszeitraum für den Abgleich mit den Timesheets */
-export type MocoInvoice = { id: number; identifier: string; title: string; date: string; status: string; projectId: number | null; servicePeriodFrom: string | null; servicePeriodTo: string | null; netTotal: number | null };
+export type MocoInvoice = { id: number; identifier: string; title: string; date: string; status: string; projectId: number | null; servicePeriodFrom: string | null; servicePeriodTo: string | null; netTotal: number | null; /** e181: für offene Forderungen */ dueDate?: string | null; grossTotal?: number | null; customerId?: number | null; currency?: string | null };
+/** e181: Zahlungseingang zu einer Rechnung (nur gelesen) */
+export type MocoPayment = { invoiceId: number; date: string; paidTotal: number };
+export function pickPayment(raw: Record<string, unknown>): MocoPayment {
+  const inv = (raw.invoice ?? {}) as Record<string, unknown>;
+  return { invoiceId: Number(inv.id ?? raw.invoice_id), date: String(raw.date ?? ""), paidTotal: Number(raw.paid_total ?? 0) || 0 };
+}
 export function pickInvoice(raw: Record<string, unknown>): MocoInvoice {
   const s = (k: string) => (raw[k] ? String(raw[k]) : null);
-  return { id: Number(raw.id), identifier: String(raw.identifier ?? raw.id), title: String(raw.title ?? ""), date: String(raw.date ?? ""), status: String(raw.status ?? ""), projectId: raw.project_id != null ? Number(raw.project_id) : null, servicePeriodFrom: s("service_period_from"), servicePeriodTo: s("service_period_to"), netTotal: raw.net_total != null ? Number(raw.net_total) : null };
+  return { id: Number(raw.id), identifier: String(raw.identifier ?? raw.id), title: String(raw.title ?? ""), date: String(raw.date ?? ""), status: String(raw.status ?? ""), projectId: raw.project_id != null ? Number(raw.project_id) : null, servicePeriodFrom: s("service_period_from"), servicePeriodTo: s("service_period_to"), netTotal: raw.net_total != null ? Number(raw.net_total) : null, dueDate: s("due_date"), grossTotal: raw.gross_total != null ? Number(raw.gross_total) : null, customerId: raw.customer_id != null ? Number(raw.customer_id) : null, currency: s("currency") };
 }
 export interface MocoTimeClient {
   /** e113: Rechnungen im Zeitraum (Rechnungsdatum); braucht in Moco das Leserecht für Rechnungen */
-  invoices?(p: { from: string; to: string }): Promise<MocoInvoice[]>;
+  invoices?(p: { from: string; to: string; /** e181: nur diese Status (Moco: draft, created, sent, partially_paid, paid, overdue, ignored) */ status?: string[] }): Promise<MocoInvoice[]>;
+  /** e181: Zahlungseingänge im Zeitraum (Zahlungsdatum) */
+  invoicePayments?(p: { from: string; to: string }): Promise<MocoPayment[]>;
   activities(p: { from: string; to: string; projectId?: number; userId?: number }): Promise<MocoActivity[]>;
   projectTasks(projectId: number): Promise<MocoTask[]>;
   createActivity(p: { date: string; project_id: number; task_id: number; hours: number; description: string }, asUserId: number): Promise<MocoActivity>;
@@ -436,8 +444,11 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     const off = await this.post(`projects/${projectId}/contracts/${contractId}`, { active: false }, "PUT");
     if (!off.ok) throw new Error(`Moco Zuweisung entfernen ${contractId}: HTTP ${del.status}/${off.status} ${await HttpMocoClient.detail(off)}`.trim());
   }
-  async invoices(p: { from: string; to: string }) {
-    return (await this.getAll("invoices", { date_from: p.from, date_to: p.to })).map(pickInvoice);
+  async invoices(p: { from: string; to: string; status?: string[] }) {
+    return (await this.getAll("invoices", { date_from: p.from, date_to: p.to, status: p.status?.length ? p.status.join(",") : undefined })).map(pickInvoice);
+  }
+  async invoicePayments(p: { from: string; to: string }) {
+    return (await this.getAll("invoices/payments", { date_from: p.from, date_to: p.to })).map(pickPayment);
   }
   // e93: Zeiterfassung
   async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
@@ -605,10 +616,14 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
   static taskRows = new Map<number, MocoTask[]>();
   static failDates = new Set<string>();
   static addActivity(a: Omit<MocoActivity, "id"> & { userId: number }) { const row = { ...a, id: ++FixtureMocoClient.seq }; FixtureMocoClient.activityRows.push(row); return row; }
-  static resetActivities() { FixtureMocoClient.activityRows = []; FixtureMocoClient.taskRows.clear(); FixtureMocoClient.failDates.clear(); FixtureMocoClient.invoiceRows = []; }
+  static resetActivities() { FixtureMocoClient.activityRows = []; FixtureMocoClient.taskRows.clear(); FixtureMocoClient.failDates.clear(); FixtureMocoClient.invoiceRows = []; FixtureMocoClient.paymentRows = []; }
   static invoiceRows: MocoInvoice[] = [];
-  async invoices(p: { from: string; to: string }) {
-    return FixtureMocoClient.invoiceRows.filter((i) => i.date >= p.from && i.date <= p.to).map((i) => ({ ...i }));
+  async invoices(p: { from: string; to: string; status?: string[] }) {
+    return FixtureMocoClient.invoiceRows.filter((i) => i.date >= p.from && i.date <= p.to && (!p.status?.length || p.status.includes(i.status))).map((i) => ({ ...i }));
+  }
+  static paymentRows: MocoPayment[] = [];
+  async invoicePayments(p: { from: string; to: string }) {
+    return FixtureMocoClient.paymentRows.filter((x) => x.date >= p.from && x.date <= p.to).map((x) => ({ ...x }));
   }
   async activities(p: { from: string; to: string; projectId?: number; userId?: number }) {
     return FixtureMocoClient.activityRows.filter((a) => a.date >= p.from && a.date <= p.to && (!p.projectId || a.projectId === p.projectId) && (!p.userId || a.userId === p.userId)).map((a) => ({ ...a }));

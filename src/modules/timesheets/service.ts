@@ -425,7 +425,8 @@ export async function timesheetFile(actor: Actor, id: string): Promise<{ data: B
 
 // ── Sichten ────────────────────────────────────────────────────────────
 type EngRow = typeof schema.engagements.$inferSelect;
-const activeIn = (e: EngRow, month: string) => {
+/** Lief der Einsatz im Monat? Dann wird für ihn ein Timesheet erwartet (Freelancer wie Interne). */
+export const activeIn = (e: Pick<EngRow, "status" | "actualStart" | "plannedStart" | "actualEnd" | "plannedEnd">, month: string) => {
   const { from, to } = monthBounds(month);
   const start = e.actualStart ?? e.plannedStart;
   const end = e.actualEnd ?? e.plannedEnd;
@@ -486,12 +487,20 @@ export async function timesheetZip(actor: Actor, month: string, opts: { filter?:
   return { data, fileName: `Timesheets_${month}${acc ? `_${safe(acc).replace(/\s+/g, "-")}` : ""}.zip`, count: rows.length };
 }
 
+/**
+ * e181: Die Einsätze, für die es im Monat ein Timesheet geben soll oder gibt – die eine Regel für die Monatstafel und die
+ * Kennzahl „Timesheets eingereicht“: der Einsatz lief im Monat, oder es liegt für den Monat schon ein Timesheet vor.
+ */
+export async function engagementsDueIn(workspaceId: string, month: string): Promise<EngRow[]> {
+  const withTs = new Set((await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, workspaceId), eq(schema.timesheets.month, month)), columns: { engagementId: true } })).map((t) => t.engagementId));
+  return (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, workspaceId) })).filter((e) => activeIn(e, month) || withTs.has(e.id));
+}
+
 /** Monatstafel des Backoffice: jeder Einsatz, der im Monat lief, mit Stand, Menge, Abrechnungsweg und Abrechnung. */
 export async function board(actor: Actor, month = previousMonth()) {
   if (!(await canUploadForAll(actor))) throw new ForbiddenError("Die Monatstafel sehen Sales Operations und das Backoffice.");
   const today = todayIso();
-  const withTs = new Set((await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, actor.workspaceId), eq(schema.timesheets.month, month)), columns: { engagementId: true } })).map((t) => t.engagementId));
-  const engs = (await db.query.engagements.findMany({ where: eq(schema.engagements.workspaceId, actor.workspaceId) })).filter((e) => activeIn(e, month) || withTs.has(e.id));
+  const engs = await engagementsDueIn(actor.workspaceId, month);
   const ids = engs.map((e) => e.id);
   const userIds = [...new Set(engs.flatMap((e) => [e.bdUserId, e.internalUserId]).filter((x): x is string => !!x))];
   const [accs, fls, users, rows, settings, periods, members, mh] = await Promise.all([

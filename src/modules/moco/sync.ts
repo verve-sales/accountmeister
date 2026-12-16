@@ -440,6 +440,14 @@ export async function runDailyMocoSync(opts: { client?: MocoClient & import("./c
     const h = await syncMocoHours(ws.id, { client: opts.client });
     out.stundenEinsaetze = (out.stundenEinsaetze ?? 0) + h.einsaetze;
     out.abgerechnet = (out.abgerechnet ?? 0) + h.abgerechnet;
+    // e181: offene Rechnungen für die Backoffice-Kennzahl „Ausstehende Forderungen“
+    try {
+      const { syncReceivables } = await import("./receivables");
+      const r = await syncReceivables(ws.id, { client: opts.client });
+      out.offeneRechnungen = (out.offeneRechnungen ?? 0) + r.invoices;
+    } catch (e) {
+      console.error("Moco-Tagesabgleich: offene Rechnungen", (e as Error).message);
+    }
   }
   return out;
 }

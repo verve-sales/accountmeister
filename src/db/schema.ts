@@ -2883,6 +2883,18 @@ export const timesheets = pgTable(
   (t) => [uniqueIndex("timesheets_eng_month_uq").on(t.engagementId, t.month), index("timesheets_ws_month_idx").on(t.workspaceId, t.month)],
 );
 
+/**
+ * e181: Offene Rechnungen laut Moco – der letzte Abruf je Arbeitsraum (täglich und auf Knopfdruck). Nur gelesen; Moco führt.
+ * Sichtbar für Backoffice und Geschäftsführung (Kennzahl „Ausstehende Forderungen“).
+ */
+export const receivablesSnapshots = pgTable("receivables_snapshots", {
+  workspaceId: text("workspace_id").primaryKey().references(() => workspaces.id),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  ok: boolean("ok").notNull().default(true),
+  note: text("note"),
+  invoices: jsonb("invoices").$type<{ id: number; identifier: string; title: string; date: string; dueDate: string | null; status: string; gross: number; paid: number; customerId: number | null; projectId: number | null; currency: string | null }[]>().notNull().default([]),
+});
+
 /** e93: Stunden je Einsatz und Monat laut Moco (Tagesabgleich) – Vergleich mit dem Timesheet. */
 export const mocoHours = pgTable(
   "moco_hours",

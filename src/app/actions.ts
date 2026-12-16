@@ -651,6 +651,16 @@ export async function confirmImportAction(fd: FormData) {
   }, "Import bestätigt und protokolliert.");
 }
 
+/** e181: offene Rechnungen jetzt aus Moco holen (Backoffice-Kennzahlen) */
+export async function refreshReceivablesAction() {
+  return run("/abrechnung/kennzahlen#forderungen", async (actor) => {
+    const { refreshReceivables } = await import("@/modules/kennzahlen/backoffice");
+    const r = await refreshReceivables(actor);
+    if (!r.ok) throw new ValidationError(`Moco ließ sich nicht lesen: ${r.note ?? "unbekannter Grund"}`);
+    throw new PendingInfo(`${r.invoices} offene ${r.invoices === 1 ? "Rechnung" : "Rechnungen"} aus Moco gelesen.${r.note ? ` ${r.note}` : ""}`);
+  }, "");
+}
+
 /** e179: falsch zugeordneten Import in das richtige Projekt hängen */
 export async function reassignImportAction(fd: FormData) {
   const data = formToObject(fd);

@@ -279,7 +279,9 @@ export async function syncMocoBilling(workspaceId: string, client: MocoTimeClien
     if (!inv && !allBilled) continue;
     const ref = inv ? `Rechnung ${inv.identifier}` : "Stunden in Moco abgerechnet";
     if (ts.billedAt && ts.billedRef) continue;
-    await db.update(schema.timesheets).set(ts.billedAt ? { billedRef: ref, billedMocoInvoiceId: inv?.id ?? null } : { billedAt: inv?.date ? new Date(`${inv.date}T12:00:00Z`) : new Date(), billedBy: null, billedRef: ref, billedMocoInvoiceId: inv?.id ?? null }).where(eq(schema.timesheets.id, ts.id));
+    // e181: war schon von Hand abgehakt und Moco nennt ein früheres Rechnungsdatum, gilt das Rechnungsdatum (Kennzahl „Rechnung in 3 Arbeitstagen“)
+    const invAt = inv?.date ? new Date(`${inv.date}T12:00:00Z`) : null;
+    await db.update(schema.timesheets).set(ts.billedAt ? { billedRef: ref, billedMocoInvoiceId: inv?.id ?? null, ...(invAt && invAt < ts.billedAt ? { billedAt: invAt } : {}) } : { billedAt: inv?.date ? new Date(`${inv.date}T12:00:00Z`) : new Date(), billedBy: null, billedRef: ref, billedMocoInvoiceId: inv?.id ?? null }).where(eq(schema.timesheets.id, ts.id));
     if (!ts.billedAt) {
       await db.insert(schema.auditEvents).values({ workspaceId, actorUserId: null, action: "timesheet.billed", objectType: "TIMESHEET", objectId: ts.id, changes: { quelle: "Moco-Abgleich", bezug: ref } });
       n++;
