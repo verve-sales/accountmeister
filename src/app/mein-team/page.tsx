@@ -133,7 +133,8 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                     <>
                       <div><strong>{r.credits.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })}</strong> <span className="muted text-xs">· {r.credits.pct} %</span></div>
                       <CreditBar c={r.credits} compact />
-                      <div className="muted text-xs">{r.credits.faktura.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Faktura{r.credits.internal ? ` · ${r.credits.internal.toLocaleString("de-DE", { maximumFractionDigits: 1 })} intern` : ""}{r.credits.projects.some((p) => p.capped) ? " · gedeckelt" : ""}{r.credits.projects.some((p) => p.cap == null) ? " · Budget fehlt" : ""}</div>
+                      <div className="muted text-xs">{r.credits.faktura.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Faktura{r.credits.internal ? ` · ${r.credits.internal.toLocaleString("de-DE", { maximumFractionDigits: 1 })} intern` : ""}{r.credits.projects.some((p) => p.capped) ? " · gedeckelt" : ""}{r.credits.projects.some((p) => p.cap == null) ? " · Budget fehlt" : ""}{r.credits.projects.some((p) => p.state === "OFFEN") ? " · Abnahme offen" : ""}</div>
+                      {r.creditsPrev && <div className="muted text-xs" title="Gesamtsicht des Vorjahres – sichtbar bis 31. Januar">{r.creditsPrev.year} gesamt: <strong>{r.creditsPrev.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })}</strong> · {r.creditsPrev.pct} %</div>}
                     </>
                   )}
                 </td>

@@ -3,6 +3,7 @@ import { db, schema } from "@/db/client";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
+import { ledLineTeamIds, lineLeadUserIds, lineMemberIds } from "@/modules/identity/line";
 import { BACKOFFICE_TEAM_KEY, isBackoffice } from "@/modules/conversion/profile";
 import { INTERNAL_ROLES, type InternalRole } from "@/modules/provision/model";
 
@@ -23,15 +24,9 @@ export type RateLevel = { code: string; sortOrder: number; title: string; dayRat
 
 const isCeo = (a: Actor) => hasRole(a, "CEO");
 
-async function ledTeamIds(actor: Actor): Promise<string[]> {
-  const rows = await db.query.teamMembers.findMany({ where: and(eq(schema.teamMembers.userId, actor.userId), eq(schema.teamMembers.role, "LEITUNG")), columns: { teamId: true } });
-  if (!rows.length) return [];
-  const teams = await db.query.teams.findMany({ where: and(inArray(schema.teams.id, rows.map((r) => r.teamId)), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true)), columns: { id: true, key: true } });
-  return teams.filter((t) => t.key !== "SALES_OPS").map((t) => t.id);
-}
-
+/** e184: Teamleitung ist nur, wer ein Linienteam leitet – dieselbe Regel wie im Bereich Kompetenzen (identity/line). */
 export async function isTeamLead(actor: Actor): Promise<boolean> {
-  return (await ledTeamIds(actor)).length > 0;
+  return (await ledLineTeamIds(actor)).length > 0;
 }
 
 export async function canSeeRateCard(actor: Actor): Promise<boolean> {
@@ -102,13 +97,7 @@ export async function manageableUserIds(actor: Actor): Promise<Set<string>> {
     const users = await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true } });
     for (const u of users) out.add(u.id);
   } else {
-    const teams = await ledTeamIds(actor);
-    if (!teams.length) return out;
-    const members = await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, teams), columns: { userId: true } });
-    const ids = [...new Set(members.map((m) => m.userId))];
-    const leads = ids.length ? await db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.userId, ids), eq(schema.teamMembers.role, "LEITUNG")), columns: { userId: true } }) : [];
-    const leadIds = new Set(leads.map((l) => l.userId));
-    for (const id of ids) if (!leadIds.has(id)) out.add(id);
+    for (const id of await lineMemberIds(actor)) out.add(id);
   }
   if (!isCeo(actor)) out.delete(actor.userId);
   return out;
@@ -176,6 +165,8 @@ export async function levelOverview(actor: Actor): Promise<LevelOverview> {
   const sorted = [...levels].sort((a, b) => a.sortOrder - b.sortOrder);
   const rank = new Map(sorted.map((l, i) => [l.code, i]));
   const rows: LevelOverviewRow[] = [];
+  // e184: „Teamleitung“ ist auch in der Anzeige, wer ein Linienteam leitet
+  const lineLeads = await lineLeadUserIds(actor.workspaceId, users.map((u) => u.id));
   for (const u of users) {
     const mine = members.filter((m) => m.userId === u.id);
     const a = assigned.find((x) => x.userId === u.id);
@@ -185,7 +176,7 @@ export async function levelOverview(actor: Actor): Promise<LevelOverview> {
       userId: u.id,
       name: u.displayName,
       teams: mine.map((m) => teamName.get(m.teamId)!).sort((x, y) => x.localeCompare(y, "de")),
-      lead: mine.some((m) => m.role === "LEITUNG"),
+      lead: lineLeads.has(u.id),
       level: a ? { code: a.levelCode, title: l?.title ?? "?", dayRate: l?.dayRate ?? null } : null,
     });
   }
@@ -211,10 +202,10 @@ export async function levelRoster(actor: Actor): Promise<{ userId: string; name:
   if (!ids.length) return [];
   const [users, leads, lv] = await Promise.all([
     db.query.users.findMany({ where: inArray(schema.users.id, ids), columns: { id: true, displayName: true } }),
-    db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.userId, ids), eq(schema.teamMembers.role, "LEITUNG")), columns: { userId: true } }),
+    lineLeadUserIds(actor.workspaceId, ids),
     levelsFor(actor, ids),
   ]);
-  const leadIds = new Set(leads.map((l) => l.userId));
+  const leadIds = leads;
   return users.map((u) => ({ userId: u.id, name: u.displayName, lead: leadIds.has(u.id), level: lv.get(u.id) ?? null })).sort((a, b) => Number(b.lead) - Number(a.lead) || a.name.localeCompare(b.name, "de"));
 }
 

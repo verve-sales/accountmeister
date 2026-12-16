@@ -131,6 +131,8 @@ export const users = pgTable(
     timezone: text("timezone").notNull().default("Europe/Berlin"),
     externalSubject: text("external_subject"), // stabile Kennung des Identitätsanbieters (OIDC sub/oid)
     mocoUserId: integer("moco_user_id"), // Moco-Anbindung (Etappe 31): Moco-User-ID
+    /** e184: Credit-Pate – darf neben der Geschäftsführung Credit-Pitches freigeben (bis 5 Credits), in Moco anlegen und abnehmen */
+    creditSponsor: boolean("credit_sponsor").notNull().default(false),
     preferredHat: text("preferred_hat"), // Hut (Etappe 37): zuletzt gewählte Arbeitsrolle (BD, ANKER, PRINCIPAL, CEO, SALES_OPS, COACH)
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     /** e172: nimmt an der Academy teil (Konto dort wird angelegt und aktuell gehalten) – je Person abschaltbar */
@@ -3057,6 +3059,62 @@ export const creditBudgets = pgTable(
     syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("credit_budgets_uq").on(t.workspaceId, t.mocoProjectId, t.mocoUserId)],
+);
+
+/**
+ * e184: Pitch für ein internes Credit-Projekt. Die Person reicht ein, Teamleitung (bis 5 Credits) oder Geschäftsführung
+ * geben frei; danach wird das Projekt in Moco angelegt. Credits zählen erst nach der Abnahme.
+ */
+export const creditPitches = pgTable(
+  "credit_pitches",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id),
+    /** Jahr, in dem das Projekt läuft – es endet spätestens am 31.12. dieses Jahres */
+    year: integer("year").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    benefit: text("benefit").notNull(),
+    effortDays: numeric("effort_days", { precision: 6, scale: 1, mode: "number" }).notNull(),
+    doneCriteria: text("done_criteria").notNull(),
+    plannedDone: date("planned_done").notNull(),
+    status: text("status").notNull().default("ENTWURF"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    approvedCredits: numeric("approved_credits", { precision: 6, scale: 1, mode: "number" }),
+    decidedBy: text("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    mocoProjectId: integer("moco_project_id"),
+    mocoTaskId: integer("moco_task_id"),
+    mocoContractId: integer("moco_contract_id"),
+    /** die Anlage in Moco läuft gerade – verhindert zwei gleichzeitige Anlagen */
+    mocoStartedAt: timestamp("moco_started_at", { withTimezone: true }),
+    doneNote: text("done_note"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    acceptedCredits: numeric("accepted_credits", { precision: 6, scale: 1, mode: "number" }),
+    acceptedBy: text("accepted_by").references(() => users.id),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptNote: text("accept_note"),
+    /** Zuordnung in Moco auf inaktiv gesetzt (ausgeschöpft, abgenommen oder Jahresende) */
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    lockReason: text("lock_reason"),
+    /** Hinweise aus dem Tageslauf: ab 80 %, bei 100 %, Anfang Dezember – je einmal */
+    warnedAt: timestamp("warned_at", { withTimezone: true }),
+    fullAt: timestamp("full_at", { withTimezone: true }),
+    yearEndAt: timestamp("year_end_at", { withTimezone: true }),
+    /** Erinnerungen statt Kalendereinträgen: Halbzeit (Tag steht bei der Freigabe fest) und Zieltag – je einmal */
+    checkinOn: date("checkin_on"),
+    checkinAt: timestamp("checkin_at", { withTimezone: true }),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("credit_pitches_user_ix").on(t.workspaceId, t.userId, t.year),
+    uniqueIndex("credit_pitches_moco_uq").on(t.workspaceId, t.mocoProjectId),
+    check("credit_pitches_status_ck", sql`${t.status} in ('ENTWURF','EINGEREICHT','ZURUECK','ABGELEHNT','ZURUECKGEZOGEN','FREIGEGEBEN','ANGELEGT','FERTIG','ABGENOMMEN')`),
+  ],
 );
 
 // ---------------------------------------------------------------------------------------------------------------------

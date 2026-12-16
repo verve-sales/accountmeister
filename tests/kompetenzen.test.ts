@@ -651,7 +651,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
   });
 
   it("der Bereich hängt nur an Identität, Audit, Fehlern, Konfiguration und Datenbank – an keinem anderen Fachmodul", () => {
-    const allowed = [/^\.\//, /^@\/db\/client$/, /^@\/lib\/(errors|config)$/, /^@\/modules\/audit\/audit$/, /^@\/modules\/identity\/actor$/, /^drizzle-orm$/, /^zod$/, /^node:crypto$/];
+    const allowed = [/^\.\//, /^@\/db\/client$/, /^@\/lib\/(errors|config)$/, /^@\/modules\/audit\/audit$/, /^@\/modules\/identity\/(actor|line)$/, /^drizzle-orm$/, /^zod$/, /^node:crypto$/];
     for (const f of walk(path.join(root, "src/modules/skills"))) {
       for (const i of imports(f)) expect(allowed.some((a) => a.test(i)), `${path.relative(root, f)} importiert ${i}`).toBe(true);
     }

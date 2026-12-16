@@ -3255,6 +3255,63 @@ export async function skillsExchangeAction(fd: FormData) {
   }, "");
 }
 
+// --- e184: Credit-Pitches ------------------------------------------------------------------------------------------
+const num = (s: string) => (s.trim() === "" ? NaN : Number(s.trim().replace(",", ".")));
+
+export async function creditPitchSaveAction(fd: FormData) {
+  const id = fdId(fd, "id");
+  const submit = fdText(fd, "submit", 2) === "1";
+  return run(id ? `/credits?pitch=${encodeURIComponent(id)}#formular` : "/credits#formular", async (actor) => {
+    const { savePitch, submitPitch } = await import("@/modules/credits/pitches");
+    const row = await savePitch(actor, id || null, { title: fdText(fd, "title", 200), description: fdText(fd, "description", 5000), benefit: fdText(fd, "benefit", 5000), effortDays: num(fdText(fd, "effortDays", 12)), doneCriteria: fdText(fd, "doneCriteria", 5000), plannedDone: fdText(fd, "plannedDone", 12) });
+    if (submit && (row.status === "ENTWURF" || row.status === "ZURUECK")) await submitPitch(actor, row.id);
+    throw new PendingInfo(submit ? "Pitch eingereicht – Credit-Pate und Geschäftsführung sind benachrichtigt." : "Gespeichert.", "/credits#pitches");
+  }, "");
+}
+
+export async function creditPitchStepAction(fd: FormData) {
+  const what = fdText(fd, "what", 12);
+  return run("/credits#pitches", async (actor) => {
+    const p = await import("@/modules/credits/pitches");
+    const id = fdId(fd, "id");
+    if (what === "submit") await p.submitPitch(actor, id);
+    else if (what === "withdraw") await p.withdrawPitch(actor, id);
+    else if (what === "done") await p.reportDone(actor, id, fdText(fd, "note", 4100));
+    else throw new ValidationError("Unbekannter Schritt.");
+  }, what === "submit" ? "Pitch eingereicht." : what === "withdraw" ? "Pitch zurückgezogen." : "Fertig gemeldet – jetzt wird abgenommen.");
+}
+
+export async function creditPitchReviewAction(fd: FormData) {
+  const id = fdId(fd, "id");
+  const what = fdText(fd, "what", 12);
+  return run(`/credits/pruefen#p-${id}`, async (actor) => {
+    const p = await import("@/modules/credits/pitches");
+    if (what === "approve" || what === "return" || what === "reject") {
+      await p.decidePitch(actor, id, { decision: what === "approve" ? "APPROVE" : what === "return" ? "RETURN" : "REJECT", credits: num(fdText(fd, "credits", 12)), note: fdText(fd, "note", 2100), seen: fdText(fd, "seen", 40) || undefined });
+      throw new PendingInfo(what === "approve" ? "Freigegeben. Als Nächstes: Projekt in Moco anlegen." : what === "return" ? "Zur Überarbeitung zurückgegeben." : "Abgelehnt.");
+    }
+    if (what === "moco") {
+      const { createInMoco } = await import("@/modules/credits/moco");
+      await createInMoco(actor, id);
+      throw new PendingInfo("Projekt in Moco angelegt – die Person kann buchen.");
+    }
+    if (what === "accept") {
+      const { acceptAndLock } = await import("@/modules/credits/moco");
+      const r = await acceptAndLock(actor, id, { credits: num(fdText(fd, "credits", 12)), note: fdText(fd, "note", 2100) });
+      throw new PendingInfo(`Abgenommen – die Credits zählen.${r.pitch.mocoContractId ? (r.locked ? " Das Projekt ist in Moco gesperrt." : " Das Projekt konnte in Moco nicht gesperrt werden – bitte dort die Zuordnung der Person deaktivieren.") : ""}`);
+    }
+    throw new ValidationError("Unbekannter Schritt.");
+  }, "");
+}
+
+export async function creditSponsorAction(fd: FormData) {
+  const on = fdText(fd, "on", 2) === "1";
+  return run("/credits/pruefen#pate", async (actor) => {
+    const { setSponsor } = await import("@/modules/credits/pitches");
+    await setSponsor(actor, fdId(fd, "userId"), on);
+  }, on ? "Als Credit-Pate festgelegt." : "Das Recht Credit-Pate ist entzogen.");
+}
+
 export async function skillsSetLineTeamAction(fd: FormData) {
   const isLine = fdText(fd, "isLine", 2) === "1";
   return run("/kompetenzen/team#linienteams", async (actor) => {

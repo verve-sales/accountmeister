@@ -3,6 +3,7 @@ import { db, schema } from "@/db/client";
 import type { Actor } from "@/modules/identity/actor";
 import { isInternalMocoCompany, type MocoActivity, type MocoClient, type MocoTimeClient } from "@/modules/moco/client";
 import { currentPeriod } from "@/modules/engagements/service";
+import { PITCH_REQUIRED_FROM, pitchesForCredits } from "@/modules/credits/pitches";
 import { manageableUserIds } from "@/modules/ratecard/service";
 import { loadTsSettings, monthBounds, saveTsSettings } from "@/modules/timesheets/service";
 
@@ -85,9 +86,12 @@ export async function storeRevenue(workspaceId: string, acts: MocoActivity[], mo
 export async function syncRevenue(workspaceId: string, client: MocoTimeClient, recentActs: MocoActivity[], recentMonths: string[], today: string): Promise<{ monate: number; personen: number }> {
   const year = today.slice(0, 4);
   const thisMonth = today.slice(0, 7);
+  // e184: Im Januar steht die Vorjahressicht noch da – Dezember-Stunden werden nachgebucht, deshalb lädt der Januar das Vorjahr mit
+  const years = creditYears(today);
+  const inYears = (m: string) => years.some((y) => m.startsWith(y));
   const all: string[] = [];
-  for (let m = 1; m <= 12; m++) {
-    const k = `${year}-${String(m).padStart(2, "0")}`;
+  for (const y of [...years].sort()) for (let m = 1; m <= 12; m++) {
+    const k = `${y}-${String(m).padStart(2, "0")}`;
     if (k <= thisMonth) all.push(k);
   }
   // e161: Frühere Monate ändern sich doch – Stunden werden nachgebucht, ein Projekt wird erst später zum [Credit]-Projekt,
@@ -102,7 +106,7 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
   await syncCreditBudgets(workspaceId, client).catch((e) => console.error("Credit-Budgets", (e as Error).message));
   const older = all.filter((m) => !recentMonths.includes(m) && !done.has(m));
   // zuerst die jüngsten Monate (liegen schon vor) – dann steht sofort etwas da; ältere Monate einzeln, Fortschritt je Monat
-  const recent = recentMonths.filter((m) => m.startsWith(year));
+  const recent = recentMonths.filter(inYears);
   await storeRevenue(workspaceId, recentActs, recent);
   let n = 0;
   for (const m of [...older].reverse()) {
@@ -110,10 +114,12 @@ export async function syncRevenue(workspaceId: string, client: MocoTimeClient, r
     await storeRevenue(workspaceId, await client.activities({ from, to }), [m]);
     done.add(m);
     n++;
-    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter((x) => x.startsWith(year)).sort(), revenueSync: { at: new Date().toISOString(), ok: true, note: `lädt noch: ${n} von ${older.length} früheren Monaten` } }));
+    await saveTsSettings(workspaceId, (s) => ({ ...s, revenueMonths: [...done].filter(inYears).sort(), revenueSync: { at: new Date().toISOString(), ok: true, note: `lädt noch: ${n} von ${older.length} früheren Monaten` } }));
   }
   // alle früheren Monate stehen – ab heute läuft die Wochenfrist
   if (!(await loadTsSettings(workspaceId)).revenueFullAt) await saveTsSettings(workspaceId, (s) => ({ ...s, revenueFullAt: today }));
+  // e184: Verbrauch der Credit-Projekte prüfen (Hinweis ab 80 %, Sperre bei 100 % und nach Jahresende)
+  await (await import("@/modules/credits/moco")).runCreditGuard(workspaceId, { today }).catch((e) => console.error("Credit-Wächter", (e as Error).message));
   const personen = new Set((await db.query.userRevenueMonths.findMany({ where: and(eq(schema.userRevenueMonths.workspaceId, workspaceId), gte(schema.userRevenueMonths.month, `${year}-01`)), columns: { userId: true } })).map((x) => x.userId)).size;
   return { monate: n + recent.length, personen };
 }
@@ -158,7 +164,8 @@ export async function loadRevenueNow(workspaceId: string, client: MocoTimeClient
 export async function syncCreditBudgets(workspaceId: string, client: MocoTimeClient | MocoClient): Promise<number> {
   const c = client as Partial<MocoClient>;
   if (!c.projects) return 0;
-  const projects = (await c.projects({ includeArchived: false })).filter((p) => isCreditProject(p.name) && isInternalMocoCompany(p.customer?.name));
+  // e184: auch archivierte – sonst verlöre ein zum Jahreswechsel archiviertes Projekt in der Vorjahressicht seinen Deckel
+  const projects = (await c.projects({ includeArchived: true })).filter((p) => isCreditProject(p.name) && isInternalMocoCompany(p.customer?.name));
   const rows = projects.flatMap((p) => p.contracts.map((k) => ({ workspaceId, mocoProjectId: p.id, mocoUserId: k.user_id, projectName: p.name, budget: k.budget != null && k.budget > 0 ? k.budget : null, syncedAt: new Date() })));
   await db.transaction(async (tx) => {
     await tx.delete(schema.creditBudgets).where(eq(schema.creditBudgets.workspaceId, workspaceId));
@@ -171,7 +178,14 @@ export async function syncCreditBudgets(workspaceId: string, client: MocoTimeCli
 const REVENUE_VERSION = 4; // 4: nach e162 (vollständiger Abruf) alles noch einmal laden
 const REVENUE_RELOAD_DAYS = 7;
 export const CREDIT_TARGET = 180;
-export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean };
+/** e184: ZAEHLT = zählt; OFFEN = Pitch freigegeben, noch nicht abgenommen; OHNE_PITCH = ab 2027 ohne Pitch angelegt; OHNE_BUDGET = kein freigegebenes Budget (bis 2026) */
+export type CreditState = "ZAEHLT" | "OFFEN" | "OHNE_PITCH" | "OHNE_BUDGET" | "ANDERES_JAHR";
+export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean; state: CreditState; /** freie Tage bis zum Deckel */ rest: number | null; locked: boolean; pitchId: string | null };
+/** Jahre, die die Credit-Anzeige zeigt: das laufende – und im Januar zusätzlich das Vorjahr. */
+export function creditYears(today: string): string[] {
+  const y = Number(today.slice(0, 4));
+  return today.slice(5, 7) === "01" ? [String(y), String(y - 1)] : [String(y)];
+}
 export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -186,20 +200,30 @@ async function computeCredits(workspaceId: string, userIds: string[], year: stri
     db.query.users.findMany({ where: inArray(schema.users.id, userIds), columns: { id: true, mocoUserId: true } }),
     db.query.creditBudgets.findMany({ where: eq(schema.creditBudgets.workspaceId, workspaceId) }),
   ]);
+  // e184: Pitches des Jahres – Deckel und Abnahme. Ab 2027 zählt ein internes Projekt nur mit Pitch und erst nach der Abnahme.
+  const pitches = await pitchesForCredits(workspaceId, userIds);
+  const pitchRequired = Number(year) >= PITCH_REQUIRED_FROM;
   for (const id of userIds) {
     const mocoId = users.find((u) => u.id === id)?.mocoUserId ?? null;
     const fh = rev.filter((r) => r.userId === id).reduce((s, r) => s + r.hours, 0);
     const mine = cred.filter((c) => c.userId === id);
-    const projects: CreditProject[] = [...new Set(mine.map((c) => c.mocoProjectId))].map((pid) => {
+    const myPitches = pitches.filter((p) => p.userId === id && p.mocoProjectId != null);
+    // auch freigegebene Projekte des Jahres ohne gebuchte Stunde stehen in der Übersicht – die Person sieht, was sie buchen darf
+    const projects: CreditProject[] = [...new Set([...mine.map((c) => c.mocoProjectId), ...myPitches.filter((p) => String(p.year) === year && p.status !== "ZURUECKGEZOGEN").map((p) => p.mocoProjectId!)])].map((pid) => {
       const rows = mine.filter((c) => c.mocoProjectId === pid);
       const hours = rows.reduce((s, c) => s + c.hours, 0);
       const days = hours / 8;
       const b = mocoId != null ? budgets.find((x) => x.mocoProjectId === pid && x.mocoUserId === mocoId) : undefined;
-      const budget = b?.budget ?? null;
+      const pitch = myPitches.find((p) => p.mocoProjectId === pid) ?? null;
+      const budget = b?.budget ?? (pitch?.approvedCredits != null ? pitch.approvedCredits * 100 : null);
+      // Deckel: das Budget an der Person in Moco; steht es dort (noch) nicht, die freigegebenen Credits des Pitches
       const cap = budget != null ? budget / 100 : null;
-      // ohne freigegebenes Budget kein Credit (Anmeldung und Abnahme fehlen)
-      const credits = cap == null ? 0 : Math.min(days, cap);
-      return { mocoProjectId: pid, name: (b?.projectName ?? rows[0]!.projectName).replace(/^\s*\[credit\]\s*/i, ""), hours: r1(hours), days: r1(days), budget, cap: cap == null ? null : r1(cap), credits: r1(credits), capped: cap != null && days > cap };
+      // Stunden außerhalb des Projektjahres (z. B. im Dezember auf ein Projekt des Folgejahres gebucht) zählen nie
+      const state: CreditState = pitch ? (String(pitch.year) !== year ? "ANDERES_JAHR" : pitch.status === "ABGENOMMEN" ? "ZAEHLT" : "OFFEN") : pitchRequired ? "OHNE_PITCH" : cap == null ? "OHNE_BUDGET" : "ZAEHLT";
+      // mit Pitch zählt nach der Abnahme das Kleinste aus gebuchten Tagen, Deckel und abgenommenen Credits
+      const credits = state !== "ZAEHLT" || cap == null ? 0 : Math.min(days, cap, pitch?.acceptedCredits ?? Infinity);
+      const name = (b?.projectName ?? rows[0]?.projectName ?? pitch?.title ?? "").replace(/^\s*\[credit\]\s*/i, "");
+      return { mocoProjectId: pid, name, hours: r1(hours), days: r1(days), budget, cap: cap == null ? null : r1(cap), credits: r1(credits), capped: cap != null && days > cap, state, rest: cap == null ? null : r1(Math.max(0, cap - days)), locked: !!pitch?.lockedAt, pitchId: pitch?.id ?? null };
     }).sort((a, b) => b.credits - a.credits);
     const faktura = fh / 8;
     const internal = projects.reduce((s, p) => s + p.credits, 0);
@@ -211,14 +235,20 @@ async function computeCredits(workspaceId: string, userIds: string[], year: stri
 }
 
 /** Eigene Credits (Startseite) – nur die eigenen. */
-export async function myCredits(actor: Actor, today: string): Promise<PersonCredits | null> {
-  const r = await computeCredits(actor.workspaceId, [actor.userId], today.slice(0, 4));
+export async function myCredits(actor: Actor, today: string, year = today.slice(0, 4)): Promise<PersonCredits | null> {
+  const r = await computeCredits(actor.workspaceId, [actor.userId], year);
   const c = r.get(actor.userId) ?? null;
   return c && (c.fakturaHours > 0 || c.projects.length) ? c : null;
 }
 
+/** e184: Im Januar zusätzlich die Gesamtsicht des Vorjahres – sonst null. */
+export async function myPreviousCredits(actor: Actor, today: string): Promise<PersonCredits | null> {
+  const prev = creditYears(today)[1];
+  return prev ? myCredits(actor, today, prev) : null;
+}
+
 /** Credits für die Teamleitung bzw. GF – gleiche Sichtbarkeit wie Ratecard-Level und Umsatz. */
-export async function creditsFor(actor: Actor, userIds: string[], today: string): Promise<Map<string, PersonCredits>> {
+export async function creditsFor(actor: Actor, userIds: string[], today: string, year = today.slice(0, 4)): Promise<Map<string, PersonCredits>> {
   const allowed = await manageableUserIds(actor);
-  return computeCredits(actor.workspaceId, userIds.filter((id) => allowed.has(id)), today.slice(0, 4));
+  return computeCredits(actor.workspaceId, userIds.filter((id) => allowed.has(id)), year);
 }

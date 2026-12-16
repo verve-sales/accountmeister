@@ -63,9 +63,11 @@ import { chance } from "@/modules/kennzahlen/chancen";
 
 /** e123: eigene Credits (Vergütungsmodell) – nur wenn es gebuchte Stunden gibt */
 async function MyCredits({ actor }: { actor: import("@/modules/identity/actor").Actor }) {
-  const { myCredits } = await import("@/modules/teamlead/revenue");
-  const c = await myCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null);
-  return c ? <CreditsCard c={c} /> : null;
+  const { myCredits, myPreviousCredits } = await import("@/modules/teamlead/revenue");
+  const today = new Date().toISOString().slice(0, 10);
+  const [c, prev] = await Promise.all([myCredits(actor, today).catch(() => null), myPreviousCredits(actor, today).catch(() => null)]);
+  // e184: im Januar bleibt die Gesamtsicht des Vorjahres zusätzlich stehen
+  return <>{c && <CreditsCard c={c} />}{prev && <CreditsCard c={prev} previous />}</>;
 }
 
 /** Sekunden seit einem Zeitpunkt (für Laufzeit-Hinweise; außerhalb der Komponente, damit das Rendern rein bleibt). */

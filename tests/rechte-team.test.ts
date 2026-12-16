@@ -12,7 +12,7 @@ const u = () => Math.random().toString(36).slice(2, 8);
 
 async function team() {
   const s = await ensureSeed();
-  const [t] = await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team Linie ${u()} (fiktiv)`, mocoUnitId: 700000 + Math.floor(Math.random() * 90000) }).returning();
+  const [t] = await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team Linie ${u()} (fiktiv)`, isLine: true, mocoUnitId: 700000 + Math.floor(Math.random() * 90000) }).returning();
   const mk = async (name: string) => (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: name }).returning())[0]!;
   const lead = await mk(`Lea Leitung ${u()} (fiktiv)`);
   const zora = await mk(`Zora Zett ${u()} (fiktiv)`);

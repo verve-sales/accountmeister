@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { nextRate, periodOn, vkDayOf } from "@/modules/engagements/service";
 import { levelsFor, type PersonLevel } from "@/modules/ratecard/service";
-import { creditsFor, revenueFor, type PersonCredits, type PersonRevenue } from "./revenue";
+import { creditsFor, creditYears, revenueFor, type PersonCredits, type PersonRevenue } from "./revenue";
 import { monthBounds, previousMonth } from "@/modules/timesheets/service";
 import { plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { GELEISTET, RUNNING } from "@/modules/kennzahlen/regeln";
@@ -51,6 +51,8 @@ export type MemberFacts = {
   revenue: PersonRevenue | null;
   /** e123: Credits im laufenden Jahr – gleiche Sichtbarkeit */
   credits: PersonCredits | null;
+  /** e184: im Januar zusätzlich die Gesamtsicht des Vorjahres */
+  creditsPrev: PersonCredits | null;
   nextEnd: string | null;
   freeSince: string | null;
   timesheets: { expected: number; uploaded: number; confirmed: number; missing: { id: string; label: string }[] };
@@ -77,7 +79,8 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
     ids.length ? db.query.engagements.findMany({ where: and(eq(schema.engagements.workspaceId, actor.workspaceId), inArray(schema.engagements.internalUserId, ids), ne(schema.engagements.status, "ABGEBROCHEN")) }) : [],
     levelsFor(actor, ids),
   ]);
-  const [revenue, credits] = await Promise.all([revenueFor(actor, ids, today), creditsFor(actor, ids, today)]);
+  const prevYear = creditYears(today)[1];
+  const [revenue, credits, creditsPrev] = await Promise.all([revenueFor(actor, ids, today), creditsFor(actor, ids, today), prevYear ? creditsFor(actor, ids, today, prevYear) : Promise.resolve(new Map<string, PersonCredits>())]);
   const runningIds = engs.filter((e) => RUNNING.includes(e.status)).map((e) => e.id);
   const periods = runningIds.length ? await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, runningIds) }) : [];
   // e122: Satz, der heute gilt (bzw. zum Start, wenn der Einsatz erst beginnt) – dazu die nächste abweichende Kondition
@@ -108,6 +111,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
       rate: { visible: levels.has(u.id), level: levels.get(u.id) ?? null },
       revenue: revenue.get(u.id) ?? null,
       credits: credits.get(u.id) ?? null,
+      creditsPrev: creditsPrev.get(u.id) ?? null,
       nextEnd: running.map((e) => e.plannedEnd).filter((x): x is string => !!x).sort()[0] ?? null,
       freeSince: running.length ? null : ended.at(-1) ?? null,
       timesheets: { expected: pe.length, uploaded: ts.length, confirmed: ts.filter((t) => t.status === "BESTAETIGT").length, missing: pe.filter((e) => !ts.some((t) => t.engagementId === e.id)).map((e) => ({ id: e.id, label: `${an.get(e.accountId) ?? "?"}${e.status === "ABGESCHLOSSEN" ? ` (abgeschlossen${e.actualEnd ?? e.plannedEnd ? ` ${(e.actualEnd ?? e.plannedEnd)!.split("-").reverse().join(".")}` : ""})` : ""}` })) },

@@ -1,8 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import { getConfig } from "@/lib/config";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { hasRole, type Actor } from "@/modules/identity/actor";
+import { ledLineTeamIds, lineMemberIds } from "@/modules/identity/line";
 
 /**
  * e129 Kompetenzen – die eine Stelle, an der entschieden wird, wer was darf. Grundsatz: alles ist verboten, was hier
@@ -42,36 +43,12 @@ const CEO_SELF: ReadonlyArray<PersonCap> = ["person.assignProfile", "person.goal
 
 const isCeo = (a: Actor) => hasRole(a, "CEO");
 
-/** Linienteams, die der Akteur leitet (aktiv, im eigenen Arbeitsraum, als Linie gekennzeichnet, nie das Funktionsteam Sales Operations). */
-async function ledTeamIds(actor: Actor): Promise<string[]> {
-  const rows = await db.query.teamMembers.findMany({ where: and(eq(schema.teamMembers.userId, actor.userId), eq(schema.teamMembers.role, "LEITUNG")), columns: { teamId: true } });
-  if (!rows.length) return [];
-  const teams = await db.query.teams.findMany({ where: and(inArray(schema.teams.id, rows.map((r) => r.teamId)), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), eq(schema.teams.isLine, true)), columns: { id: true, key: true } });
-  return teams.filter((t) => t.key !== "SALES_OPS").map((t) => t.id);
-}
-
 export async function isTeamLead(actor: Actor): Promise<boolean> {
-  return (await ledTeamIds(actor)).length > 0;
+  return (await ledLineTeamIds(actor)).length > 0;
 }
 
-/** Personen, deren Bereich der Akteur als Teamleitung sehen darf (ohne sich selbst, ohne Teamleitungen). */
-async function ledMemberIds(actor: Actor): Promise<Set<string>> {
-  const out = new Set<string>();
-  const teams = await ledTeamIds(actor);
-  if (!teams.length) return out;
-  const members = await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, teams), columns: { userId: true } });
-  const ids = [...new Set(members.map((m) => m.userId))];
-  if (!ids.length) return out;
-  const [leadRows, active] = await Promise.all([
-    db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.userId, ids), eq(schema.teamMembers.role, "LEITUNG")), columns: { userId: true, teamId: true } }),
-    db.query.users.findMany({ where: and(inArray(schema.users.id, ids), eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true } }),
-  ]);
-  // „Teamleitung“ ist, wer ein Linienteam leitet – die Leitung einer Arbeitsgruppe macht niemanden zur Teamleitung
-  const lineIds = leadRows.length ? new Set((await db.query.teams.findMany({ where: and(inArray(schema.teams.id, [...new Set(leadRows.map((l) => l.teamId))]), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), eq(schema.teams.isLine, true)), columns: { id: true, key: true } })).filter((t) => t.key !== "SALES_OPS").map((t) => t.id)) : new Set<string>();
-  const leadIds = new Set(leadRows.filter((l) => lineIds.has(l.teamId)).map((l) => l.userId));
-  for (const u of active) if (!leadIds.has(u.id) && u.id !== actor.userId) out.add(u.id);
-  return out;
-}
+/** Personen, deren Bereich der Akteur als Teamleitung sehen darf (ohne sich selbst, ohne Teamleitungen) – die Regel steht in identity/line. */
+const ledMemberIds = (actor: Actor): Promise<Set<string>> => lineMemberIds(actor);
 
 export async function relationTo(actor: Actor, subjectUserId: string): Promise<Relation> {
   if (!subjectUserId) return "NONE";

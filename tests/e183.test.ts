@@ -184,12 +184,10 @@ describe("e183 Linienteams", () => {
     for (const f of ["src/modules/moco/import.ts", "src/modules/moco/sync.ts"]) expect(read(f), f).not.toMatch(/update\(schema\.teams\)\.set\(.*isLine/);
   });
 
-  it("die Regel „Linie“ steht nur in der Rechtestelle des Bereichs", () => {
-    for (const f of ["persons.ts", "profiles.ts", "academy.ts", "cvimport.ts", "self.ts"]) {
-      const src = read(`src/modules/skills/${f}`);
-      if (f !== "persons.ts") expect(src, f).not.toMatch(/isLine/);
-    }
-    expect(read("src/modules/skills/policy.ts")).toMatch(/eq\(schema\.teams\.isLine, true\)/);
+  it("die Regel „Linie“ steht an einer Stelle (identity/line) – Kompetenzen und Ratecard lesen sie von dort", () => {
+    for (const f of ["src/modules/skills/policy.ts", "src/modules/skills/profiles.ts", "src/modules/skills/academy.ts", "src/modules/skills/cvimport.ts", "src/modules/skills/self.ts", "src/modules/ratecard/service.ts"]) expect(read(f), f).not.toMatch(/isLine/);
+    expect(read("src/modules/identity/line.ts")).toMatch(/eq\(schema\.teams\.isLine, true\)/);
+    expect(read("src/modules/skills/policy.ts")).toMatch(/from "@\/modules\/identity\/line"/);
   });
 });
 

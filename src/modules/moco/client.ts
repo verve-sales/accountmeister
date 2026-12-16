@@ -164,6 +164,8 @@ export interface MocoWriteClient {
    * (Moco trägt die Projektleitung dabei von sich aus ins Team ein). Löschen; geht das nicht, inaktiv setzen.
    */
   removeProjectContract(projectId: number, contractId: number): Promise<void>;
+  /** e184: Zuordnung einer Person ändern – aktiv/inaktiv (Sperre der Zeiterfassung) und Budget. Nur an Projekten, die der Accountmeister selbst angelegt hat. */
+  updateProjectContract(projectId: number, contractId: number, p: { active?: boolean; budget?: number }): Promise<void>;
 }
 /**
  * e93: Zeiterfassung (Timesheets Stufe 2). Gebucht wird stellvertretend für die Person (Kopfzeile
@@ -444,6 +446,10 @@ export class HttpMocoClient implements MocoClient, MocoWriteClient, MocoTimeClie
     const off = await this.post(`projects/${projectId}/contracts/${contractId}`, { active: false }, "PUT");
     if (!off.ok) throw new Error(`Moco Zuweisung entfernen ${contractId}: HTTP ${del.status}/${off.status} ${await HttpMocoClient.detail(off)}`.trim());
   }
+  async updateProjectContract(projectId: number, contractId: number, p: { active?: boolean; budget?: number }) {
+    const res = await this.post(`projects/${projectId}/contracts/${contractId}`, p, "PUT");
+    if (!res.ok) throw new Error(`Moco Zuweisung ändern ${contractId}: HTTP ${res.status} ${await HttpMocoClient.detail(res)}`.trim());
+  }
   async invoices(p: { from: string; to: string; status?: string[] }) {
     return (await this.getAll("invoices", { date_from: p.from, date_to: p.to, status: p.status?.length ? p.status.join(",") : undefined })).map(pickInvoice);
   }
@@ -611,6 +617,11 @@ export class FixtureMocoClient implements MocoClient, MocoWriteClient, MocoTimeC
     const pr = FixtureMocoClient.createdProjects.find((x) => x.id === projectId);
     if (pr) pr.contracts = pr.contracts.filter((c) => c.id !== contractId);
   }
+  async updateProjectContract(projectId: number, contractId: number, p: { active?: boolean; budget?: number }) {
+    if (FixtureMocoClient.failContractUpdate) throw new Error("Moco Zuweisung ändern: HTTP 503");
+    FixtureMocoClient.written.push({ what: "contract.update", payload: { projectId, contractId, ...p } });
+  }
+  static failContractUpdate = false;
   // e93: Zeiterfassung im Speicher; Tests legen „fremde“ Einträge mit addActivity an
   static activityRows: (MocoActivity & { userId: number })[] = [];
   static taskRows = new Map<number, MocoTask[]>();
