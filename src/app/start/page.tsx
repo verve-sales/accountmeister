@@ -58,6 +58,7 @@ import { eq } from "drizzle-orm";
 import { Vorschlaege } from "@/components/Arbeitsliste";
 import { canUseAssignments } from "@/modules/assignments/service";
 import { CreditsCard } from "@/components/CreditsCard";
+import { ConsultantHome } from "@/components/ConsultantHome";
 import { einsatzKennzahlen } from "@/modules/kennzahlen/einsaetze";
 import { chance } from "@/modules/kennzahlen/chancen";
 
@@ -264,6 +265,14 @@ export default async function StartPage({ searchParams }: { searchParams: Search
   const { eq: eqs, inArray: inAs, and: ands } = await import("drizzle-orm");
   const memberOf = readOnly ? [] : await dbs.query.setupMemberships.findMany({ where: eqs(ss.setupMemberships.userId, actor.userId), columns: { setupId: true } });
   const obsSetups = memberOf.length ? (await dbs.query.projectSetups.findMany({ where: ands(eqs(ss.projectSetups.workspaceId, actor.workspaceId), inAs(ss.projectSetups.id, memberOf.map((m) => m.setupId))), columns: { id: true, name: true } })).sort((a, b) => a.name.localeCompare(b.name, "de")) : [];
+  // e186: Beraterinnen und Berater (Kontaktpate, BD) beginnen mit ihren vier Aufgaben und ihrem Kalender
+  const consultantView = !readOnly && (views[0] === "ANKER" || views[0] === "BD");
+  const calParam = (params as { kal?: string }).kal;
+  const calMonth = calParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(calParam) ? calParam : today.slice(0, 7);
+  const home = consultantView ? await (await import("@/modules/overview/consultant")).consultantHome(actor, today).catch((e) => { console.error("Berater-Einstieg", (e as Error).message); return null; }) : null;
+  const firstName = actor.displayName.replace(/\(.*?\)/g, "").trim().split(/\s+/)[0] ?? actor.displayName;
+  // Kontaktpaten ohne offene Aufgaben: die Vertriebssicht (Wochenplan, Lage) bleibt vollständig erhalten, steht aber eingeklappt darunter
+  const quietSales = !!home && views[0] === "ANKER" && nDecide + nTasks + nSuggest === 0;
   const roleAreas = views.map((v, i) => views.length === 1 ? (
         <RoleArea key={v} view={v} kpisShown={i === 0} {...props} />
       ) : (
@@ -274,8 +283,9 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       ));
   return (
     <div className="space-y-6">
+      {home && <ConsultantHome h={home} firstName={firstName} today={today} calMonth={calMonth}><AsksCard actor={actor} /></ConsultantHome>}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Start</h1>
+        {home ? <h2 className="start-section" style={{ margin: 0 }}>Deine Kunden und Aufgaben</h2> : <h1 className="text-2xl font-semibold">Start</h1>}
         {obsSetups.length === 1 && <Link href={`/setups/${obsSetups[0]!.id}?reiter=wissen&neu=beobachtung#beobachtung`} className="btn btn-secondary btn-small ml-auto">+ Beobachtung melden</Link>}
         {obsSetups.length > 1 && (
           <details className="nav-more ml-auto" data-inline>
@@ -285,7 +295,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
         )}
       </div>
       <Feedback params={params} />
-      {tsMissing.length > 0 && myTs && (
+      {!home && tsMissing.length > 0 && myTs && (
         <section className="card due-card" aria-label="Für dich fällig">
           <div className="eyebrow">Für dich fällig</div>
           {tsMissing.map((i) => (
@@ -299,8 +309,8 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       )}
       <SosBanner sos={openSos} />
       {wins}
-      <MyCredits actor={actor} />
-      <AsksCard actor={actor} />
+      {!home && <MyCredits actor={actor} />}
+      {!home && <AsksCard actor={actor} />}
       <DriftNotice actor={actor} />
       {/* e140: ein Raster für alle – oben die Kennzahlen der Rolle in einer Leiste, dann Erledigen, dann die Lage */}
       {views[0] === "CEO" && hasRole(actor, "CEO") && <CeoKpiStrip actor={actor} />}
@@ -309,13 +319,25 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       {leads.length > 0 && <TeamLeadArea actor={actor} />}
       {!readOnly && <TeamInbox items={work.queue} back="/start#zu-uebernehmen" />}
       {!readOnly && !(tsMissing.length > 0 && nDecide + nTasks + nSuggest === 0) && !(work.queue.length > 0 && nDecide + nTasks + nSuggest === 0) ? arbeitsliste : null}
-      {timeline}
-      {work.myTeams.length > 0 && (
+      {!quietSales && timeline}
+      {work.myTeams.length > 0 && !(quietSales && work.queue.length === 0) && (
         <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>{work.queue.filter((q) => q.teamId === t.id).length}</strong> im Eingang {t.name}</Link>)}</p>
       )}
       {backoffice && <BackofficeArea actor={actor} />}
-      {roleAreas.length > 0 && <h2 className="start-section">Lage</h2>}
-      {roleAreas}
+      {quietSales ? (
+        <details className="role-area">
+          <summary><span className="role-area-title">Wochenplan und Lage deiner Kunden</span><span className="muted text-sm"> · Aufgabenplan, Chancen, Einsätze, Health-Check – gerade ist nichts offen</span></summary>
+          <div className="space-y-6 mt-4">
+            {work.myTeams.length > 0 && work.queue.length === 0 && <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>0</strong> im Eingang {t.name}</Link>)}</p>}
+            {timeline}{roleAreas}
+          </div>
+        </details>
+      ) : (
+        <>
+          {roleAreas.length > 0 && <h2 className="start-section">Lage</h2>}
+          {roleAreas}
+        </>
+      )}
       <LevelOverviewCard actor={actor} />
     </div>
   );

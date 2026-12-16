@@ -5,12 +5,12 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { todayIso } from "@/modules/work/calendar";
-import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pendingUpload, previousMonth, statusLabel, type TimesheetRow } from "@/modules/timesheets/service";
+import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pendingUpload, previousMonth, statusLabel, workdayAfter, type TimesheetRow } from "@/modules/timesheets/service";
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
-import { CreditsCard } from "@/components/CreditsCard";
-import { myCredits, myPreviousCredits } from "@/modules/teamlead/revenue";
+import { FileDrop } from "@/components/FileDrop";
+import { myCredits } from "@/modules/teamlead/revenue";
 import { chooseMocoTaskAction, parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
 export const metadata = { title: "Timesheet hochladen" };
@@ -25,7 +25,8 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
   const monthParam = typeof q.monat === "string" && /^\d{4}-\d{2}$/.test(q.monat) ? q.monat : previousMonth();
-  const [mine, backoffice, settings, credits, creditsPrev] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor), loadTsSettings(actor.workspaceId), myCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null), myPreviousCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null)]);
+  const [mine, backoffice, settings, credits, creditsPrev] = await Promise.all([myTimesheets(actor, monthParam), canUseBoard(actor), loadTsSettings(actor.workspaceId), myCredits(actor, new Date().toISOString().slice(0, 10)).catch(() => null), Promise.resolve(null)]);
+  void creditsPrev;
   // e93: Pilot – bestätigte Tage gehen direkt nach Moco
   const writeOn = mocoWriteOn();
   const books = (ts: TimesheetRow | null) => writeOn && bookingFor(settings, { internalUserId: actor.userId, freelancerId: null }, ts);
@@ -38,8 +39,17 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const pending = q.zuordnen ? await pendingUpload(actor, q.zuordnen) : null;
   const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !i.ts.billedAt).map(async (i) => [i.ts!.id, i.ts!.mocoActivities.length ? [] : await moveTargets(actor, i.ts!)] as const)));
   const missing = mine.items.filter((i) => !i.ts).length;
+  // e186: ein Statuswort überall – wie auf Start: „offen“ bis zum 3. Arbeitstag, danach „überfällig“
+  const late = todayIso() > workdayAfter(mine.month, 3);
+  // die letzten sechs Monate mit Stand – ein Klick öffnet den Monat
+  const recent = await Promise.all(Array.from({ length: 6 }, (_, i) => shift(previousMonth(), -i)).map(async (m) => {
+    const x = m === mine.month ? mine : await myTimesheets(actor, m);
+    const done = x.items.filter((i) => i.ts?.status === "BESTAETIGT").length;
+    const up = x.items.filter((i) => i.ts).length;
+    return { month: m, tone: !x.items.length ? "none" : done === x.items.length ? "ok" : "warn", label: !x.items.length ? "kein Einsatz" : done === x.items.length ? "bestätigt" : up === x.items.length ? "zu bestätigen" : todayIso() > workdayAfter(m, 3) ? "überfällig" : "offen" };
+  }));
   return (
-    <div className="space-y-6" style={{ maxWidth: 860 }}>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-2xl font-semibold">Timesheet hochladen</h1>
         <nav className="ml-auto flex items-center gap-2 text-sm" aria-label="Monat">
@@ -50,8 +60,14 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       </div>
       <p className="muted text-sm">Das vom Kunden freigegebene Timesheet als PDF (oder Excel) hochladen, die gelesene Summe prüfen, bestätigen – fertig. Bitte bis zum <strong>3. Arbeitstag</strong> ({fmtDate(mine.due)}). Das Original liegt danach in SharePoint, das Backoffice rechnet daraus ab.{backoffice && <> · <Link href="/abrechnung" className="link">Zur Monatstafel</Link></>}</p>
       <Feedback params={sp} />
-      {credits && <CreditsCard c={credits} />}
-      {creditsPrev && <CreditsCard c={creditsPrev} previous />}
+      <section className="card" aria-label="Die letzten Monate">
+        <h2 className="eyebrow">Die letzten sechs Monate</h2>
+        <ul className="ts-months">
+          {recent.map((m) => (
+            <li key={m.month}><Link href={`/timesheets?monat=${m.month}`} aria-current={m.month === mine.month ? "page" : undefined} data-tone={m.tone}><span>{monthLabel(m.month)}</span><em>{m.label}</em></Link></li>
+          ))}
+        </ul>
+      </section>
       {pilot && mine.items.length > 0 && (
         <div className="callout" data-tone="warn"><div><strong>{settings.moco.mode === "PILOT" ? "Du bist im Pilot:" : "Neu:"}</strong> Nach dem Bestätigen bucht die Anwendung deine Stunden je Tag direkt in Moco. Bitte für diese Einsätze nicht mehr zusätzlich über den Langdock-Assistenten oder von Hand buchen. Stimmt etwas nicht, korrigiere die Tageswerte oder schreib eine kurze Rückmeldung – jede hilft.</div></div>
       )}
@@ -79,12 +95,23 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       )}
       {mine.items.length > 0 && !pending && (
         <section className="card">
-          <form action={uploadMatchTimesheetAction} encType="multipart/form-data" className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-baseline gap-3 mb-3">
+            <h2 className="font-semibold">{missing ? (mine.items.length > 1 ? `Timesheet hochladen – ${missing} von ${mine.items.length} fehlen noch` : `Timesheet ${monthLabel(mine.month)} hochladen`) : "Weiteres Timesheet hochladen"}</h2>
+            <ol className="steps ml-auto" aria-label="Ablauf"><li data-on><b>1</b>Hochladen</li><li><b>2</b>Summe prüfen</li><li><b>3</b>Bestätigen</li></ol>
+          </div>
+          <div className="mb-3">
+            <h3 className="eyebrow">Bevor du hochlädst</h3>
+            <ul className="rule-list">
+              <li>Die <strong>Tagesansicht</strong> exportieren – Exporte nur mit Wochensummen lehnt die Anwendung ab.</li>
+              <li>Ein Tag sind 8 Stunden; mehr als <strong>10 Stunden an einem Tag</strong> werden abgelehnt.</li>
+              <li>{pilot ? <>Nach dem Bestätigen bucht die Anwendung deine Stunden in Moco (unsere Zeiterfassung) – bitte nicht zusätzlich von Hand.</> : <>In Moco (unsere Zeiterfassung) buchst du <strong>wie bisher selbst</strong> – die Anwendung bucht für dich noch nicht.</>}</li>
+            </ul>
+          </div>
+          <form action={uploadMatchTimesheetAction} encType="multipart/form-data">
             <input type="hidden" name="month" value={mine.month} /><input type="hidden" name="back" value={back} />
-            <strong className="text-sm">{missing ? `Timesheet hochladen (${missing} von ${mine.items.length} fehlen)` : "Weiteres Timesheet hochladen"}</strong>
-            <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label="Timesheet" />
-            <PendingButton className="btn btn-primary btn-small" busy="Lese …">Hochladen und lesen</PendingButton>
+            <FileDrop name="file" accept=".pdf,.xlsx,.csv,.txt" label="Timesheet hierher ziehen oder auswählen" hint="Das vom Kunden freigegebene Timesheet als PDF, Excel, CSV oder Text" submit="Hochladen und lesen" busy="Lese …" />
           </form>
+          <p className="muted text-sm mt-3">Danach zeigt dir die Anwendung die gelesenen Stunden je Tag und die Summe. Du prüfst, korrigierst bei Bedarf und bestätigst – erst dann geht es ans Backoffice.</p>
           {mine.items.length > 1 && <p className="muted text-xs mt-2">Die Anwendung erkennt den Einsatz an Bestellnummer, Kunde, Projektbegriffen und Laufzeit. Ist es nicht eindeutig, fragt sie nach.</p>}
         </section>
       )}
@@ -95,7 +122,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         <section key={e.id} className="card" id={ts ? `ts-${ts.id}` : `e-${e.id}`}>
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="font-semibold">{e.accountName} <span className="muted font-normal">· {e.title}</span></h2>
-            <span className="status ml-auto" data-tone={ts?.status === "BESTAETIGT" ? "ok" : "warn"}>{statusLabel[ts?.status ?? "ERWARTET"]}</span>
+            <span className="status ml-auto" data-tone={ts?.status === "BESTAETIGT" ? "ok" : "warn"}>{ts ? statusLabel[ts.status] : late ? "überfällig" : "offen"}</span>
           </div>
           {ts && <Reading ts={ts} back={back} open={open === ts.id || ts.status !== "BESTAETIGT"} booking={books(ts)} />}
           {!ts ? (
@@ -157,7 +184,8 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           </div>
         </details>
       )}
-      <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Ein Timesheet mit mehr als 10 Stunden an einem Tag wird abgelehnt. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>
+      {/* e186: die Regeln stehen jetzt lesbar über der Ablagefläche; ohne offenen Einsatz bleiben sie hier */}
+      {!(mine.items.length > 0 && !pending) && <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Ein Timesheet mit mehr als 10 Stunden an einem Tag wird abgelehnt. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>}
       {pilot && (
         <details className="card text-sm">
           <summary className="cursor-pointer font-semibold">Rückmeldung zum Pilot</summary>
@@ -173,6 +201,8 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           </form>
         </details>
       )}
+      {/* e186: der Credit-Stand steht hier nur noch als eine Zeile – die ganze Karte auf Start und unter Credits & Pitches */}
+      {credits && <p className="text-sm"><strong>Deine Credits {credits.year}:</strong> {credits.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })} von 180 · {credits.pct} % <Link href="/credits" className="link">Stand im Detail</Link></p>}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Illustration } from "@/components/Illustration";
 import { redirect } from "next/navigation";
 import { getCurrentActor } from "@/modules/identity/session";
 import { HELP_SECTIONS, searchHelp } from "@/modules/help/knowledge";
@@ -6,8 +8,10 @@ import { describeMySettings } from "@/modules/help/service";
 /** Hilfe (Etappe 25): dieselben Abschnitte, aus denen der Assistent Bedienfragen beantwortet. */
 /** e133: Themengruppen – nur Reihenfolge und Zwischenüberschriften, alle Einträge bleiben. */
 const GROUPS: [string, string[]][] = [
+  // e186: was fast alle tun, steht zuerst
+  ["Für alle: Fragen, Timesheet, Credits, Pitch", ["wochenfragen", "timesheet-hochladen", "credits", "credit-pitch"]],
   ["Erste Schritte", ["grundidee", "start", "begriffe", "rollen", "hut", "anlegen", "assistent", "regeln", "einstellungen", "benachrichtigungen"]],
-  ["Kunden", ["accountseite", "kundenansicht", "kundenbild", "health", "personen", "personen-begriffe", "strategie", "fokus", "ruhend", "agenda", "kundenrunde", "kundenentwicklung", "weekly", "wochenfragen", "eingang", "eingang-ki", "mail-eingang", "sos"]],
+  ["Kunden", ["accountseite", "kundenansicht", "kundenbild", "health", "personen", "personen-begriffe", "strategie", "fokus", "ruhend", "agenda", "kundenrunde", "kundenentwicklung", "weekly", "eingang", "eingang-ki", "mail-eingang", "sos"]],
   ["Chancen und Besetzung", ["chance-status", "chance-seite", "besetzung", "ausschreibung", "freelancer-profil", "konvertierung", "vorgehen", "artefakte", "ziele", "provision"]],
   ["Einsätze und Abrechnung", ["einsatz", "einsatz-korrigieren", "checkin", "verlaengerung-stufen", "straenge", "auftragseingang", "timesheets", "uebergaben", "moco"]],
   ["Team und Zusammenarbeit", ["kompetenzen", "vorgaenge", "teams", "delegation", "kommentare", "meine-principals"]],
@@ -47,6 +51,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Hilfe</h1>
+      {/* e186: die vier Dinge, die fast alle tun – jeweils in einem Satz und mit direktem Weg */}
+      <div className="help-tiles" aria-label="So geht's">
+        <Link href="/start#fragen" className="help-tile"><Illustration name="fragen" size={44} /><div><strong>Fragen zu deinen Kunden</strong><span>Montags höchstens drei Fragen auf „Start“. Ein Klick oder ein Satz genügt; „Weiß ich nicht“ ist erlaubt.</span><em>Fragen öffnen →</em></div></Link>
+        <Link href="/timesheets" className="help-tile"><Illustration name="timesheet" size={44} /><div><strong>Timesheet hochladen</strong><span>Bis zum 3. Arbeitstag: freigegebenes Timesheet hineinziehen, gelesene Summe prüfen, bestätigen.</span><em>Timesheet öffnen →</em></div></Link>
+        <Link href="/credits" className="help-tile"><Illustration name="credits" size={44} /><div><strong>Credit-Stand ansehen</strong><span>1 Credit = 1 Tag. Fakturatage und abgenommene interne Projekte zählen; Ziel sind 180 im Jahr.</span><em>Stand ansehen →</em></div></Link>
+        <Link href="/credits?neu=1#formular" className="help-tile"><Illustration name="pitch" size={44} /><div><strong>Internes Projekt pitchen</strong><span>Fünf Angaben einreichen, vorstellen, nach der Freigabe in Moco buchen, fertig melden.</span><em>Projekt pitchen →</em></div></Link>
+      </div>
       <p className="muted text-sm">Handbuch, Funktionen und Einstellungen in Kurzform. Dieselben Inhalte kennt der Assistent – frag ihn einfach, z. B. „Wie bestätige ich eine Chance?“ oder „Wer darf den Fokus ändern?“.</p>
       <form className="flex flex-wrap gap-2 items-end" action="/hilfe">
         <div>

@@ -18,6 +18,33 @@ export type HelpSection = {
 
 export const HELP_SECTIONS: HelpSection[] = [
   {
+    id: "timesheet-hochladen",
+    title: "Timesheet hochladen",
+    where: "Timesheet → Timesheet hochladen · Start → Kachel „Timesheet“",
+    keywords: ["timesheet", "stunden", "hochladen", "upload", "arbeitstag", "frist", "bestaetigen", "summe", "tagesansicht", "moco", "zeiterfassung", "ueberfaellig"],
+    body: `Bis zum 3. Arbeitstag des Folgemonats lädst du das vom Kunden freigegebene Timesheet hoch: Datei in die Ablagefläche ziehen (PDF, Excel, CSV oder Text), „Hochladen und lesen“, die gelesenen Stunden je Tag und die Summe prüfen, bestätigen. Erst nach dem Bestätigen geht es ans Backoffice, das daraus abrechnet.
+Regeln: Bitte die Tagesansicht exportieren – Exporte nur mit Wochensummen werden abgelehnt. Ein Tag sind 8 Stunden; mehr als 10 Stunden an einem Tag werden abgelehnt. Moco ist unsere Zeiterfassung; ob die Anwendung für dich dort bucht oder du wie bisher selbst buchst, steht auf der Seite über der Ablagefläche.
+Die Leiste „Die letzten sechs Monate“ zeigt je Monat den Stand (offen, überfällig, zu bestätigen, bestätigt); ein Klick öffnet den Monat. Ist dir kein Einsatz zugeordnet, ist nichts fällig – stimmt das nicht, bitte dem Backoffice Bescheid geben.`,
+  },
+  {
+    id: "credits",
+    title: "Credits – Stand, Soll und Verlauf",
+    where: "Credits & Pitches · Start → Kachel „Deine Credits“",
+    keywords: ["credit", "credits", "verguetung", "ziel", "180", "soll", "hochrechnung", "fakturatage", "stand", "verlauf", "vorjahr", "abnahme"],
+    body: `Ein Credit ist ein Tag (8 Stunden). Credits entstehen aus Fakturatagen (Stunden auf Kundenprojekten ÷ 8) und aus abgenommenen internen Projekten. Das Ziel sind 180 im Jahr.
+Die Karte zeigt den Stand, das Soll bis heute (das Jahresziel anteilig nach verstrichenen Tagen seit 1. Januar), die Hochrechnung zum Jahresende bei gleichem Tempo, was „in Arbeit“ ist (gebucht, aber noch nicht abgenommen) und wie viel bis zum Ziel fehlt. Darunter der Verlauf je Monat und eine Tabelle je Quelle.
+Im Januar steht zusätzlich die Gesamtsicht des Vorjahres. Die Zahlen kommen täglich aus Moco, unserer Zeiterfassung. Betrieb, OKR-Pool und eingemeldete Beiträge außerhalb von Moco sind nicht enthalten.`,
+  },
+  {
+    id: "credit-pitch",
+    title: "Internes Projekt pitchen",
+    where: "Credits & Pitches → Projekt pitchen · Start → Kachel „Internes Projekt pitchen“",
+    keywords: ["pitch", "pitchen", "internes projekt", "credit-projekt", "credit pate", "freigabe", "abnahme", "fertig melden", "moco projekt", "idee"],
+    body: `Du schlägst ein internes Projekt vor: Name, Beschreibung, wo der Mehrwert entsteht, Aufwand in Tagen, woran man misst, dass es fertig ist, und bis wann. Als Entwurf speichern oder einreichen.
+Ablauf: Entwurf → Eingereicht → Freigegeben → Läuft → Fertig gemeldet → Abgenommen. Nach dem Einreichen stimmst du einen Termin zur Vorstellung ab. Bis 5 Credits entscheidet der Credit-Pate, darüber die Geschäftsführung; deine Teamleitung liest mit. Nach der Freigabe wird das Projekt in Moco angelegt und du buchst darauf – höchstens die freigegebenen Tage; bei 100 % wird es gesperrt.
+Credits zählen erst nach der Abnahme. Dafür meldest du das Projekt fertig. Projekte laufen längstens bis zum 31.12.; was länger dauert, pitchst du im Januar neu. Der Accountmeister erinnert zur Halbzeit und am Zieltag, stellt aber nichts in die Kalender.`,
+  },
+  {
     id: "kompetenzen",
     title: "Kompetenzen – Skillprofile, Stand und Praxisbestätigung",
     where: "Kompetenzen → Mein Bereich · Personen · Skillprofile · Katalog",
@@ -410,10 +437,11 @@ Vertrag oder Bestellung hinterlegst du im Health-Check bei „Einsätze“ → �
     title: "Startseite und Meine Arbeit",
     where: "Start; Meine Arbeit",
     keywords: ["start", "startseite", "dashboard", "meine arbeit", "diese woche", "uebersicht", "aufgaben", "offene aktionen", "entscheidungen", "vorschlaege", "was gibt es neues", "schnelleingabe", "einspielen", "mehr menue", "navigation", "meine bds", "durch kunden gehen", "surfen", "sicht", "umschalter", "entscheidung fuer den bd"],
-    body: `Start ist eine Arbeitsliste (seit Etappe 33): Oben „Was gibt es Neues?“ – Notiz, Mail-Ausschnitt oder Gesprächsergebnis eintippen, Kunde · Projekt wählen, Einspielen; die KI macht daraus Vorschläge (Beobachtung, Kontakt, Chance, Aktion), die du unter „Vorschläge“ mit einem Klick übernimmst oder verwirfst. Darunter drei Gruppen: Entscheidungen (Verlängerungen bestätigen, Übernahmen annehmen, Unterstützungsaufträge, Vorgänge zur Prüfung), Aufgaben (Vorgänge bei dir, fällige Check-ins mit Stimmungsknopf, Verlängerungen klären, Aktionen) und Vorschläge (KI-Vorschläge, Moco-Hinweise). Je Gruppe sind fünf Karten sichtbar, der Rest ist eingeklappt; Überfälliges steht oben und ist rot. Jede Karte trägt Person, Kunde und Datum.
+    body: `Beraterinnen und Berater (Kontaktpate, BD) beginnen auf Start mit einer Begrüßung, den Fragen dieser Woche, drei Kacheln (Timesheet, Credits, internes Projekt pitchen) und ihrem Kalender mit den eigenen Fristen. Darunter folgt die Arbeitsliste.
+Start ist eine Arbeitsliste: Oben „Was gibt es Neues?“ – Notiz, Mail-Ausschnitt oder Gesprächsergebnis eintippen, Kunde · Projekt wählen, Einspielen; die KI macht daraus Vorschläge (Beobachtung, Kontakt, Chance, Aktion), die du unter „Vorschläge“ mit einem Klick übernimmst oder verwirfst. Darunter drei Gruppen: Entscheidungen (Verlängerungen bestätigen, Übernahmen annehmen, Unterstützungsaufträge, Vorgänge zur Prüfung), Aufgaben (Vorgänge bei dir, fällige Check-ins mit Stimmungsknopf, Verlängerungen klären, Aktionen) und Vorschläge (KI-Vorschläge, Moco-Hinweise). Je Gruppe sind fünf Karten sichtbar, der Rest ist eingeklappt; Überfälliges steht oben und ist rot. Jede Karte trägt Person, Kunde und Datum.
 Alles Weitere steht eingeklappt unter „Übersichten“: Chancen je Stufe, Health-Check-Lücken, auslaufende Einsätze, Ausbaupotenzial, Diese Woche dran, Kunden mit nächstem Schritt, Ideen aus Quellen, Ziele, Aktivität, Performance, Mein Team.
 Meine BDs (Principal, CEO): eine Zeile je Kunde, gruppiert nach BD – Team (Kontaktpate), laufende Einsätze, nächstes Ende mit Person, Chancen in Arbeit, letzter Kontakt, offene Verlängerungen, Ampel. Klick öffnet die Kurzfassung (Lage, laufendes und neues Geschäft) mit Blättern zum nächsten Kunden und dem Feld „Entscheidung oder Hinweis für den BD“: Text, Frist, Priorität – wird ein Vorgang beim BD, oben auf seiner Startseite; unten siehst du, ob er erledigt ist. Der Sicht-Umschalter (BD/Kontaktpate/Principal) steht bei den Übersichten und zählt nur, welche Kunden dort einfließen – die Arbeitsliste oben hängt an dir als Person.
-Navigation: Start, Meine Arbeit, Kunden, Meine BDs (Principal/CEO), Einsätze, Besetzung – alles andere (Weeklys, Ziele & Portfolio, Eingang, Vorgehen, Artefakte, Moco, Provisionsrechner, Verwaltung, Einstellungen, Hilfe) unter „Mehr ▾“ oben; die Suche steht daneben.
+Navigation: links die Bereiche Heute (Start, Meine Arbeit, Importe), Timesheet, Credits & Pitches, Kunden, Kompetenzen und – je nach Rolle – Pipeline, Einsätze, Steuerung, Einrichtung. Die Suche steht oben (Strg K), die Hilfe als „?“ daneben.
 Meine Arbeit zeigt dieselben Dinge als vollständige Listen (Aufgaben mit Filtern, Check-ins, Übernahmen, Unterstützung, Chancen in Arbeit, Projekte).`,
   },
   {

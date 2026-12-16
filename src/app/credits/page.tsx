@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CreditsCard } from "@/components/CreditsCard";
+import { CreditsCard, CreditsEmpty } from "@/components/CreditsCard";
+import { Illustration } from "@/components/Illustration";
 import { Feedback } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -9,14 +10,17 @@ import { canReview, myPitches, pitchStatusLabel, sponsorNames, SPONSOR_MAX_CREDI
 import { myCredits, myPreviousCredits } from "@/modules/teamlead/revenue";
 import { creditPitchSaveAction, creditPitchStepAction } from "../actions";
 
-export const metadata = { title: "Credits" };
+export const metadata = { title: "Credits & Pitches" };
 
 const n1 = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString("de-DE", { maximumFractionDigits: 1 }));
 const day = (iso: string) => iso.split("-").reverse().join(".");
+/** Der Weg eines Pitches – als Leiste an jedem Pitch und über dem Formular */
+const FLOW: PitchStatus[] = ["ENTWURF", "EINGEREICHT", "FREIGEGEBEN", "ANGELEGT", "FERTIG", "ABGENOMMEN"];
+const FLOW_LABEL: Record<string, string> = { ENTWURF: "Entwurf", EINGEREICHT: "Eingereicht", FREIGEGEBEN: "Freigegeben", ANGELEGT: "Läuft", FERTIG: "Fertig gemeldet", ABGENOMMEN: "Abgenommen" };
 const tone: Record<PitchStatus, string> = { ENTWURF: "status-quiet", EINGEREICHT: "status-warn", ZURUECK: "status-warn", ABGELEHNT: "status-quiet", ZURUECKGEZOGEN: "status-quiet", FREIGEGEBEN: "status-ok", ANGELEGT: "status-ok", FERTIG: "status-warn", ABGENOMMEN: "status-ok" };
 
 /** e184: Eigene Credits und eigene Pitches für interne Credit-Projekte. Jede Person sieht hier nur das Eigene. */
-export default async function CreditsPage({ searchParams }: { searchParams: Promise<{ fehler?: string; ok?: string; erledigt?: string; pitch?: string }> }) {
+export default async function CreditsPage({ searchParams }: { searchParams: Promise<{ fehler?: string; ok?: string; erledigt?: string; pitch?: string; neu?: string }> }) {
   const sp = await searchParams;
   const actor = await getCurrentActor();
   if (!actor) redirect("/anmelden");
@@ -30,8 +34,11 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Credits</h1>
-        {review && <Link href="/credits/pruefen" className="btn btn-secondary btn-small ml-auto">Pitches prüfen</Link>}
+        <h1 className="text-2xl font-semibold">Credits &amp; Pitches</h1>
+        <span className="ml-auto flex flex-wrap gap-2">
+          {review && <Link href="/credits/pruefen" className="btn btn-secondary btn-small">Pitches prüfen</Link>}
+          <Link href="/credits?neu=1#formular" className="btn btn-small">Projekt pitchen</Link>
+        </span>
       </div>
       <p className="page-lead">Deine Credits und deine Pitches für interne Projekte. Ein Credit ist ein Tag (8 Stunden). Interne Projekte zählen ab {2027} nur mit Pitch und erst nach der Abnahme. Projekte laufen längstens bis zum 31.12.; was länger dauert, pitchst du im Januar neu.</p>
       <Feedback params={sp} />
@@ -41,22 +48,54 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
           <Link href="/verwaltung" className="link">{sponsors.length ? "Ändern unter Einrichtung › Verwaltung › Zugänge und Rollen" : "Jetzt festlegen: Einrichtung › Verwaltung › Zugänge und Rollen, Rolle „Credit-Pate“"}</Link>
         </div></div>
       )}
-      {credits && <CreditsCard c={credits} />}
+      {credits ? <CreditsCard c={credits} /> : <CreditsEmpty year={today.slice(0, 4)} />}
       {prev && <CreditsCard c={prev} previous />}
+
+      <details className="card" id="formular" open={!!edit || sp.neu === "1" || pitches.length === 0}>
+        <summary className="flex items-center gap-3" style={{ cursor: "pointer" }}>
+          <Illustration name="pitch" size={44} />
+          <span><strong className="font-semibold">{edit ? `Pitch ändern: ${edit.title}` : "Neues internes Projekt pitchen"}</strong><span className="muted text-sm" style={{ display: "block" }}>Sechs Angaben, etwa fünf Minuten. Du kannst als Entwurf speichern und später einreichen.</span></span>
+        </summary>
+        <ol className="steps mt-3" aria-label="Ablauf eines Pitches">{FLOW.map((f, i) => <li key={f}><b>{i + 1}</b>{FLOW_LABEL[f]}</li>)}</ol>
+        <p className="muted text-sm mb-3 mt-2">Du stellst das Projekt in einem Termin vor, den ihr selbst abstimmt – der Accountmeister erinnert daran, stellt aber nichts in die Kalender. Bis {SPONSOR_MAX_CREDITS} Credits gibt der Credit-Pate frei, darüber die Geschäftsführung. Deine Teamleitung sieht den eingereichten Pitch.</p>
+        <form action={creditPitchSaveAction} className="grid sm:grid-cols-2 gap-3">
+          {edit && <input type="hidden" name="id" value={edit.id} />}
+          <div className="sm:col-span-2"><label className="label" htmlFor="pt">Name des Projekts</label><input id="pt" name="title" className="input" required maxLength={120} defaultValue={edit?.title ?? ""} placeholder="z. B. Vorlagenbibliothek für den Projektstart" /><p className="muted text-xs">Wird zum Projektnamen in Moco: „[Credit] Name“.</p></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="pd">Beschreibung</label><textarea id="pd" name="description" className="input" rows={4} required maxLength={4000} defaultValue={edit?.description ?? ""} placeholder="Was genau entsteht? Für wen? In zwei, drei Sätzen." /></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="pb">Wo entsteht der Mehrwert?</label><textarea id="pb" name="benefit" className="input" rows={3} required maxLength={4000} defaultValue={edit?.benefit ?? ""} placeholder="z. B. Neue Projekte starten schneller, Angebote werden besser, wir gewinnen ein neues Thema." /></div>
+          <div><label className="label" htmlFor="pe">Aufwand in Tagen (= beantragte Credits)</label><input id="pe" name="effortDays" type="number" className="input" required min={0.5} max={250} step={0.5} defaultValue={edit?.effortDays ?? ""} placeholder="z. B. 3" /><p className="muted text-xs">Bis {SPONSOR_MAX_CREDITS} Tage entscheidet der Credit-Pate, darüber die Geschäftsführung.</p></div>
+          <div><label className="label" htmlFor="pp">Geplant fertig bis</label><input id="pp" name="plannedDone" type="date" className="input" required min={today} max={`${year + 1}-12-31`} defaultValue={edit?.plannedDone ?? ""} /><p className="muted text-xs">Spätestens der 31.12. des Jahres, in dem das Projekt läuft.</p></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="pc">Wie würdest du messen, dass das Thema / Projekt fertig ist?</label><textarea id="pc" name="doneCriteria" className="input" rows={3} required maxLength={4000} defaultValue={edit?.doneCriteria ?? ""} placeholder="z. B. Zwölf Vorlagen liegen im Wiki und sind im Team vorgestellt." /></div>
+          <div className="sm:col-span-2 flex flex-wrap gap-2">
+            <PendingButton className="btn btn-secondary btn-small" busy="Speichert …">{edit ? "Änderungen speichern" : "Als Entwurf speichern"}</PendingButton>
+            {(!edit || edit.status !== "EINGEREICHT") && <button className="btn btn-small" type="submit" name="submit" value="1">Speichern und einreichen</button>}
+            {edit && <Link href="/credits#pitches" className="btn btn-secondary btn-small">Abbrechen</Link>}
+          </div>
+        </form>
+      </details>
 
       <section className="card" id="pitches">
         <h2 className="font-semibold mb-2">Meine Pitches</h2>
-        {pitches.length === 0 ? <p className="empty">Noch kein Pitch. Unten kannst du ein internes Projekt vorschlagen.</p> : (
+        {pitches.length === 0 ? <p className="empty">Noch kein Pitch. Mit „Projekt pitchen“ oben schlägst du ein internes Projekt vor.</p> : (
           <div className="space-y-3">
             {pitches.map((p) => {
               const st = p.status as PitchStatus;
               return (
-                <details key={p.id} className="border rounded-md p-3" style={{ borderColor: "var(--border)" }} open={["ZURUECK", "ANGELEGT", "FREIGEGEBEN"].includes(st)}>
+                <details key={p.id} className="pitch-card" open={["ZURUECK", "ANGELEGT", "FREIGEGEBEN", "EINGEREICHT"].includes(st)}>
                   <summary className="flex flex-wrap items-baseline gap-2">
                     <strong>{p.title}</strong>
                     <span className={`status ${tone[st]}`}>{pitchStatusLabel[st]}</span>
+                    {FLOW.includes(st) && (
+                      <ol className="steps" aria-label="Ablauf" style={{ flexBasis: "100%" }}>
+                        {FLOW.map((f, i) => <li key={f} data-done={FLOW.indexOf(st) > i || st === "ABGENOMMEN" || undefined} data-on={f === st && st !== "ABGENOMMEN" || undefined}><b>{FLOW.indexOf(st) > i || st === "ABGENOMMEN" ? "✓" : i + 1}</b>{FLOW_LABEL[f]}</li>)}
+                      </ol>
+                    )}
                     <span className="muted text-sm">{p.year} · beantragt {n1(p.effortDays)} {p.effortDays === 1 ? "Tag" : "Tage"}{p.approvedCredits != null ? ` · freigegeben ${n1(p.approvedCredits)} Credits` : ""}{p.acceptedCredits != null ? ` · zählen ${n1(p.acceptedCredits)}` : ""}{p.lockedAt ? " · in Moco gesperrt" : ""}</span>
                   </summary>
+                  {st === "EINGEREICHT" && <p className="text-sm mt-2"><strong>Als Nächstes bist du dran:</strong> Stimme einen Termin ab, in dem du das Projekt vorstellst. Eingereicht am {p.submittedAt ? p.submittedAt.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }) : "–"} · es entscheidet {p.effortDays <= SPONSOR_MAX_CREDITS ? "der Credit-Pate (bis 5 Credits) oder die Geschäftsführung" : "die Geschäftsführung (mehr als 5 Credits)"} – beide sind benachrichtigt, deine Teamleitung liest mit.</p>}
+                  {st === "FREIGEGEBEN" && <p className="muted text-sm mt-2">Das Projekt wird als Nächstes in Moco angelegt. Du bekommst eine Nachricht, sobald du buchen kannst.</p>}
+                  {st === "ANGELEGT" && <p className="muted text-sm mt-2">Buche in Moco auf „[Credit] {p.title}“ – höchstens {n1(p.approvedCredits)} {p.approvedCredits === 1 ? "Tag" : "Tage"}. Bei 100 % wird das Projekt gesperrt; mehr Stunden zählen nicht. Die Credits zählen, sobald das Projekt abgenommen ist.</p>}
+                  <details className="mt-2"><summary className="text-sm muted" style={{ cursor: "pointer" }}>Angaben des Pitches ansehen</summary>
                   <dl className="text-sm mt-2 space-y-2">
                     <div><dt className="muted">Beschreibung</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.description}</dd></div>
                     <div><dt className="muted">Wo entsteht der Mehrwert?</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.benefit}</dd></div>
@@ -66,20 +105,22 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
                     {p.doneNote && <div><dt className="muted">Dein Ergebnis</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.doneNote}</dd></div>}
                     {p.acceptNote && <div><dt className="muted">Rückmeldung zur Abnahme</dt><dd style={{ whiteSpace: "pre-wrap" }}>{p.acceptNote}</dd></div>}
                   </dl>
-                  {st === "FREIGEGEBEN" && <p className="muted text-sm mt-2">Das Projekt wird als Nächstes in Moco angelegt. Du bekommst eine Nachricht, sobald du buchen kannst.</p>}
-                  {st === "ANGELEGT" && <p className="muted text-sm mt-2">Buche in Moco auf „[Credit] {p.title}“ – höchstens {n1(p.approvedCredits)} {p.approvedCredits === 1 ? "Tag" : "Tage"}. Bei 100 % wird das Projekt gesperrt; mehr Stunden zählen nicht. Die Credits zählen, sobald das Projekt abgenommen ist.</p>}
+                  </details>
                   <div className="flex flex-wrap gap-2 mt-3 items-end">
                     {["ENTWURF", "EINGEREICHT", "ZURUECK"].includes(st) && <Link href={`/credits?pitch=${p.id}#formular`} className="btn btn-secondary btn-small">Ändern</Link>}
                     {["ENTWURF", "ZURUECK"].includes(st) && <form action={creditPitchStepAction} data-inline><input type="hidden" name="id" value={p.id} /><input type="hidden" name="what" value="submit" /><PendingButton className="btn btn-small" busy="…">Einreichen</PendingButton></form>}
                     {["ENTWURF", "EINGEREICHT", "ZURUECK", "FREIGEGEBEN"].includes(st) && <form action={creditPitchStepAction} data-inline><input type="hidden" name="id" value={p.id} /><input type="hidden" name="what" value="withdraw" /><button className="btn btn-secondary btn-small" type="submit">Zurückziehen</button></form>}
                   </div>
                   {st === "ANGELEGT" && (
-                    <form action={creditPitchStepAction} className="mt-3 space-y-2">
-                      <input type="hidden" name="id" value={p.id} /><input type="hidden" name="what" value="done" />
-                      <label className="label" htmlFor={`done-${p.id}`}>Fertig melden: Was ist das Ergebnis, gemessen an deinem Kriterium?</label>
-                      <textarea id={`done-${p.id}`} name="note" className="input" rows={3} required minLength={10} maxLength={4000} />
-                      <PendingButton className="btn btn-small" busy="…">Fertig melden</PendingButton>
-                    </form>
+                    <details className="mt-3">
+                      <summary className="btn btn-small">Projekt fertig melden …</summary>
+                      <form action={creditPitchStepAction} className="mt-3 space-y-2">
+                        <input type="hidden" name="id" value={p.id} /><input type="hidden" name="what" value="done" />
+                        <label className="label" htmlFor={`done-${p.id}`}>Was ist das Ergebnis, gemessen an deinem Kriterium?</label>
+                        <textarea id={`done-${p.id}`} name="note" className="input" rows={3} required minLength={10} maxLength={4000} placeholder={`Dein Kriterium war: ${p.doneCriteria.slice(0, 120)}`} />
+                        <PendingButton className="btn btn-small" busy="…">Fertig melden</PendingButton>
+                      </form>
+                    </details>
                   )}
                 </details>
               );
@@ -88,24 +129,6 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
         )}
       </section>
 
-      <section className="card" id="formular">
-        <h2 className="font-semibold mb-1">{edit ? `Pitch ändern: ${edit.title}` : "Neues internes Projekt pitchen"}</h2>
-        <p className="muted text-sm mb-3">Du stellst das Projekt in einem Termin vor, den ihr selbst abstimmt – der Accountmeister erinnert daran, stellt aber nichts in die Kalender. Bis {SPONSOR_MAX_CREDITS} Credits gibt der Credit-Pate frei, darüber die Geschäftsführung. Deine Teamleitung sieht den eingereichten Pitch.</p>
-        <form action={creditPitchSaveAction} className="grid sm:grid-cols-2 gap-3">
-          {edit && <input type="hidden" name="id" value={edit.id} />}
-          <div className="sm:col-span-2"><label className="label" htmlFor="pt">Name des Projekts</label><input id="pt" name="title" className="input" required maxLength={120} defaultValue={edit?.title ?? ""} /><p className="muted text-xs">Wird zum Projektnamen in Moco: „[Credit] Name“.</p></div>
-          <div className="sm:col-span-2"><label className="label" htmlFor="pd">Beschreibung</label><textarea id="pd" name="description" className="input" rows={4} required maxLength={4000} defaultValue={edit?.description ?? ""} /></div>
-          <div className="sm:col-span-2"><label className="label" htmlFor="pb">Wo entsteht der Mehrwert?</label><textarea id="pb" name="benefit" className="input" rows={3} required maxLength={4000} defaultValue={edit?.benefit ?? ""} /></div>
-          <div><label className="label" htmlFor="pe">Aufwand in Tagen (= beantragte Credits)</label><input id="pe" name="effortDays" type="number" className="input" required min={0.5} max={250} step={0.5} defaultValue={edit?.effortDays ?? ""} /></div>
-          <div><label className="label" htmlFor="pp">Geplant fertig bis</label><input id="pp" name="plannedDone" type="date" className="input" required min={today} max={`${year + 1}-12-31`} defaultValue={edit?.plannedDone ?? ""} /><p className="muted text-xs">Spätestens der 31.12. des Jahres, in dem das Projekt läuft.</p></div>
-          <div className="sm:col-span-2"><label className="label" htmlFor="pc">Wie würdest du messen, dass das Thema / Projekt fertig ist?</label><textarea id="pc" name="doneCriteria" className="input" rows={3} required maxLength={4000} defaultValue={edit?.doneCriteria ?? ""} /></div>
-          <div className="sm:col-span-2 flex flex-wrap gap-2">
-            <PendingButton className="btn btn-secondary btn-small" busy="Speichert …">{edit ? "Änderungen speichern" : "Als Entwurf speichern"}</PendingButton>
-            {(!edit || edit.status !== "EINGEREICHT") && <button className="btn btn-small" type="submit" name="submit" value="1">Speichern und einreichen</button>}
-            {edit && <Link href="/credits#pitches" className="btn btn-secondary btn-small">Abbrechen</Link>}
-          </div>
-        </form>
-      </section>
     </div>
   );
 }

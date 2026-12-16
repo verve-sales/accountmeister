@@ -186,7 +186,7 @@ export function creditYears(today: string): string[] {
   const y = Number(today.slice(0, 4));
   return today.slice(5, 7) === "01" ? [String(y), String(y - 1)] : [String(y)];
 }
-export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null };
+export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null; /** e186: Verlauf je Monat – Fakturatage und auf internen Projekten gebuchte Tage (gebucht, nicht „gezählt“) */ byMonth: { month: string; faktura: number; internal: number }[] };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -229,9 +229,30 @@ async function computeCredits(workspaceId: string, userIds: string[], year: stri
     const internal = projects.reduce((s, p) => s + p.credits, 0);
     const total = faktura + internal;
     const months = [...rev.filter((r) => r.userId === id).map((r) => r.month), ...mine.map((c) => c.month)].sort();
-    out.set(id, { year, total: r1(total), faktura: r1(faktura), fakturaHours: r1(fh), internal: r1(internal), projects, pct: Math.round((total / CREDIT_TARGET) * 100), through: months.at(-1) ?? null });
+    const byMonth = [...new Set(months)].map((m) => ({ month: m, faktura: r1(rev.filter((r) => r.userId === id && r.month === m).reduce((s, r) => s + r.hours, 0) / 8), internal: r1(mine.filter((c) => c.month === m).reduce((s, c) => s + c.hours, 0) / 8) }));
+    out.set(id, { year, total: r1(total), faktura: r1(faktura), fakturaHours: r1(fh), internal: r1(internal), projects, pct: Math.round((total / CREDIT_TARGET) * 100), through: months.at(-1) ?? null, byMonth });
   }
   return out;
+}
+
+export type CreditOutlook = {
+  /** Soll bis heute: das Jahresziel anteilig nach verstrichenen Tagen */ target: number;
+  /** Abstand zum Soll (positiv = voraus) */ gap: number;
+  /** Hochrechnung zum Jahresende bei gleichem Tempo – erst ab Februar aussagekräftig, sonst null */ forecast: number | null;
+  /** in Arbeit: gebuchte Tage auf freigegebenen Projekten, die noch nicht abgenommen sind (zählen noch nicht) */ pending: number;
+  /** noch bis zum Ziel */ toGo: number;
+  /** so viele Credits je Monat wären bis Jahresende nötig (der laufende Monat zählt mit) */ perMonth: number;
+};
+
+/** e186: Einordnung des Credit-Stands für das laufende Jahr. Für ein anderes Jahr gibt es keinen Ausblick. */
+export function creditOutlook(c: PersonCredits, today: string): CreditOutlook | null {
+  if (c.year !== today.slice(0, 4)) return null;
+  const y = Number(c.year);
+  const days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
+  const elapsed = Math.min(1, ((Date.parse(`${today}T00:00:00Z`) - Date.UTC(y, 0, 1)) / 86_400_000 + 1) / days);
+  const target = CREDIT_TARGET * elapsed;
+  const pending = c.projects.filter((p) => p.state === "OFFEN").reduce((s, p) => s + Math.min(p.days, p.cap ?? p.days), 0);
+  return { target: r1(target), gap: r1(c.total - target), forecast: elapsed >= 31 / days ? r1(c.total / elapsed) : null, pending: r1(pending), toGo: r1(Math.max(0, CREDIT_TARGET - c.total)), perMonth: r1(Math.max(0, CREDIT_TARGET - c.total) / (13 - Number(today.slice(5, 7)))) };
 }
 
 /** Eigene Credits (Startseite) – nur die eigenen. */

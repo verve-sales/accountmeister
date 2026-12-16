@@ -807,7 +807,7 @@ describe("e184 Vorjahressicht im Januar", () => {
   });
 
   it("Startseite, Timesheets und Credits-Seite zeigen die Vorjahreskarte; „Mein Team“ die Vorjahreszahl", () => {
-    for (const f of ["src/app/start/page.tsx", "src/app/timesheets/page.tsx", "src/app/credits/page.tsx"]) expect(read(f), f).toMatch(/<CreditsCard c=\{(prev|creditsPrev)\} previous \/>/);
+    for (const f of ["src/app/start/page.tsx", "src/app/credits/page.tsx"]) expect(read(f), f).toMatch(/<CreditsCard c=\{(prev|creditsPrev)\} previous \/>/);
     expect(read("src/app/mein-team/page.tsx")).toMatch(/r\.creditsPrev &&/);
     expect(read("src/components/CreditsCard.tsx")).toMatch(/sichtbar bis 31\. Januar/);
   });
