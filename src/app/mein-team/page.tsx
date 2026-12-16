@@ -9,7 +9,7 @@ import { monthLabel } from "@/modules/timesheets/service";
 import { listRateCard } from "@/modules/ratecard/service";
 import { CreditBar } from "@/components/CreditsCard";
 import { PendingButton } from "@/components/PendingButton";
-import { revenueSyncAction, setUserRateLevelAction } from "../actions";
+import { revenueSyncAction, setEntryDateAction, setUserRateLevelAction } from "../actions";
 import { Feedback } from "@/components/Feedback";
 import { loadTsSettings } from "@/modules/timesheets/service";
 import { hasRole } from "@/modules/identity/actor";
@@ -89,7 +89,7 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
               <th title="Ratecard-Level und Ratecard-Tagessatz. Die eigene Ratecard und die anderer Teamleitungen pflegt die Geschäftsführung.">Ratecard</th>
               <th title="Verkaufs-Tagessatz der laufenden Einsätze (aktuelle Konditionen)">VK-Satz</th>
               <th style={{ textAlign: "right" }} title="Geleisteter Netto-Umsatz im laufenden Geschäftsjahr: abrechenbare Stunden laut Moco × Verkaufssatz des jeweiligen Projekts. Näherung – maßgeblich sind die Rechnungen.">Umsatz {f.today.slice(0, 4)} (netto)</th>
-              <th title="Credits nach Vergütungsmodell 2026: Fakturatage (8 Std. = 1) plus interne [Credit]-Projekte bis zum freigegebenen Budget. 180 = 100 %.">Credits {f.today.slice(0, 4)}</th>
+              <th title="Credits nach Vergütungsmodell: Fakturatage (8 Std. = 1) plus interne [Credit]-Projekte. 180 = 100 %; im Eintrittsjahr anteilig ab dem Eintrittsdatum.">Credits {f.today.slice(0, 4)}</th>
             </tr>
           </thead>
           <tbody>
@@ -117,6 +117,12 @@ export default async function MeinTeamPage({ searchParams }: { searchParams: Pro
                           <PendingButton className="btn btn-secondary btn-small" busy="…">Setzen</PendingButton>
                         </form>
                       )}
+                      <form action={setEntryDateAction} className="flex items-center gap-1 mt-1" data-inline>
+                        <input type="hidden" name="userId" value={r.userId} /><input type="hidden" name="back" value={`/mein-team?team=${teamId}`} />
+                        <label className="muted text-xs" htmlFor={`ein-${r.userId}`}>Eintritt</label>
+                        <input id={`ein-${r.userId}`} type="date" name="entryDate" className="input" style={{ width: "auto", padding: "2px 6px" }} defaultValue={r.entry ?? ""} title="Im Eintrittsjahr gelten Credit-Ziel und Soll anteilig ab diesem Tag. Leer = ganzes Jahr." />
+                        <PendingButton className="btn btn-secondary btn-small" busy="…">Setzen</PendingButton>
+                      </form>
                     </>
                   )}
                 </td>

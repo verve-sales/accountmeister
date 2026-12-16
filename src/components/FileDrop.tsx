@@ -13,7 +13,11 @@ export function FileDrop({ name, accept, label, hint, submit, busy }: { name: st
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<{ name: string; kb: number } | null>(null);
   const { pending } = useFormStatus();
-  const take = (f: File | undefined) => setFile(f ? { name: f.name, kb: Math.max(1, Math.round(f.size / 1024)) } : null);
+  const take = (f: File | undefined) => {
+    setFile(f ? { name: f.name, kb: Math.max(1, Math.round(f.size / 1024)) } : null);
+    // gleich weiter zu Schritt 2: die Datei wird sofort hochgeladen und gelesen – der Knopf bleibt als Rückfallweg
+    if (f) setTimeout(() => ref.current?.form?.requestSubmit(), 0);
+  };
   return (
     <div className="space-y-3">
       <label
@@ -32,7 +36,7 @@ export function FileDrop({ name, accept, label, hint, submit, busy }: { name: st
         <input ref={ref} className="filedrop-input file-native" data-enh="1" type="file" name={name} required accept={accept} aria-label={label} onChange={(e) => take(e.target.files?.[0])} />
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: file ? "var(--brand-green)" : "var(--accent)" }}>{file ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />}</svg>
         <strong>{file ? file.name : label}</strong>
-        <span className="muted text-sm">{file ? `${file.kb.toLocaleString("de-DE")} KB · andere Datei wählen: hier klicken` : hint}</span>
+        <span className="muted text-sm">{file ? (pending ? `${file.kb.toLocaleString("de-DE")} KB · wird gelesen …` : `${file.kb.toLocaleString("de-DE")} KB · andere Datei wählen: hier klicken`) : hint}</span>
       </label>
       <button type="submit" className="btn btn-primary" disabled={!file || pending} aria-busy={pending} title={file ? undefined : "Bitte zuerst eine Datei wählen"}>{pending ? busy : submit}</button>
     </div>

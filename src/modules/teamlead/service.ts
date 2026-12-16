@@ -1,6 +1,7 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db/client";
-import { ForbiddenError, NotFoundError } from "@/lib/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
+import { recordAudit } from "@/modules/audit/audit";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { nextRate, periodOn, vkDayOf } from "@/modules/engagements/service";
 import { levelsFor, type PersonLevel } from "@/modules/ratecard/service";
@@ -51,6 +52,8 @@ export type MemberFacts = {
   revenue: PersonRevenue | null;
   /** e123: Credits im laufenden Jahr – gleiche Sichtbarkeit */
   credits: PersonCredits | null;
+  /** e187: Eintrittsdatum (nur, wenn der Akteur es sehen darf) */
+  entry: string | null;
   /** e184: im Januar zusätzlich die Gesamtsicht des Vorjahres */
   creditsPrev: PersonCredits | null;
   nextEnd: string | null;
@@ -70,7 +73,7 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
   if (!team) throw new NotFoundError("Team");
   const members = all ? (lineTeams.length ? await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, lineTeams.map((x) => x.id)) }) : []) : await db.query.teamMembers.findMany({ where: eq(schema.teamMembers.teamId, teamId) });
   const teamNames = new Map(lineTeams.map((x) => [x.id, x.name]));
-  const users = members.length ? await db.query.users.findMany({ where: and(inArray(schema.users.id, [...new Set(members.map((m) => m.userId))]), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true } }) : [];
+  const users = members.length ? await db.query.users.findMany({ where: and(inArray(schema.users.id, [...new Set(members.map((m) => m.userId))]), eq(schema.users.status, "ACTIVE")), columns: { id: true, displayName: true, entryDate: true } }) : [];
   const ids = users.map((u) => u.id);
   const month = previousMonth(today);
   const { from, to } = monthBounds(month);
@@ -109,6 +112,8 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
       teams: all ? [...new Set(members.filter((m) => m.userId === u.id).map((m) => teamNames.get(m.teamId) ?? ""))].filter(Boolean).sort((x, y) => x.localeCompare(y, "de")) : [],
       engagements: running.map((e) => ({ id: e.id, accountName: an.get(e.accountId) ?? "?", title: e.title, status: e.status, start: e.actualStart ?? e.plannedStart, end: e.actualEnd ?? e.plannedEnd, vkDay: vkDay(e.id, e.actualStart ?? e.plannedStart), vkNext: vkNext(e.id, e.actualStart ?? e.plannedStart), future: !!(e.actualStart ?? e.plannedStart) && (e.actualStart ?? e.plannedStart)! > today })),
       rate: { visible: levels.has(u.id), level: levels.get(u.id) ?? null },
+      // e187: Eintrittsdatum – sichtbar und pflegbar wie das Level
+      entry: levels.has(u.id) ? u.entryDate ?? null : null,
       revenue: revenue.get(u.id) ?? null,
       credits: credits.get(u.id) ?? null,
       creditsPrev: creditsPrev.get(u.id) ?? null,
@@ -131,3 +136,24 @@ export async function teamFacts(actor: Actor, teamId: string, today = todayIso()
   };
 }
 
+
+/**
+ * e187: Eintrittsdatum einer Person setzen oder leeren. Pflegt die Teamleitung für die Mitglieder ihres Linienteams
+ * und die Geschäftsführung für alle – dieselbe Regel wie beim Ratecard-Level (nie für sich selbst als Teamleitung).
+ */
+export async function setEntryDate(actor: Actor, userId: string, date: string | null, today = new Date().toISOString().slice(0, 10)): Promise<void> {
+  const { manageableUserIds } = await import("@/modules/ratecard/service");
+  if (!(await manageableUserIds(actor)).has(userId)) throw new ForbiddenError("Das Eintrittsdatum pflegt die Teamleitung für ihr Team bzw. die Geschäftsführung.");
+  if (date !== null) {
+    const d = new Date(`${date}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== date) throw new ValidationError("Das Eintrittsdatum ist kein gültiges Datum.");
+    if (date < "1990-01-01" || date > `${Number(today.slice(0, 4)) + 1}-12-31`) throw new ValidationError("Das Eintrittsdatum liegt außerhalb des plausiblen Bereichs.");
+  }
+  const u = await db.query.users.findFirst({ where: and(eq(schema.users.id, userId), eq(schema.users.workspaceId, actor.workspaceId)), columns: { id: true, entryDate: true } });
+  if (!u) throw new NotFoundError("Person");
+  if ((u.entryDate ?? null) === date) return;
+  await db.transaction(async (tx) => {
+    await tx.update(schema.users).set({ entryDate: date }).where(eq(schema.users.id, u.id));
+    await recordAudit(tx, actor, "user.entry_date_set", "USER", u.id, { eintritt: date });
+  });
+}

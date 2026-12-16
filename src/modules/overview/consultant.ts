@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db/client";
 import type { Actor } from "@/modules/identity/actor";
 import { ensureWeeklyAsks, myAsks } from "@/modules/asks/service";
@@ -15,7 +15,7 @@ import { holidaysNrw, plusDaysIso } from "@/modules/work/calendar";
  * alle Zahlen kommen aus den Stellen, die sie auch auf den Fachseiten liefern.
  */
 
-export type CalEvent = { date: string; label: string; kind: "timesheet" | "credit" | "einsatz" | "frist"; href: string; done?: boolean };
+export type CalEvent = { date: string; label: string; kind: "timesheet" | "credit" | "einsatz" | "frist" | "aufgabe"; href: string; done?: boolean };
 export type ConsultantHome = {
   asks: { open: number; total: number; label: string };
   timesheet: { consultant: boolean; month: string; monthLabel: string; due: string; missing: number; expected: number; late: boolean; nextDue: string; nextMonthLabel: string; /** Monate der letzten sechs, in denen noch ein Timesheet fehlt (ältester zuerst) – dieselbe Zählung wie die Monatsleiste der Timesheet-Seite */ openMonths: string[] };
@@ -50,6 +50,9 @@ export async function myCalendar(actor: Actor, today: string, pitches?: PitchRow
     out.push({ date: p.plannedDone, label: `Geplant fertig: „${p.title}“`, kind: "credit", href: "/credits#pitches", done: st === "FERTIG" });
     out.push({ date: acceptDeadline(p.year), label: `Letzter Tag für die Abnahme von „${p.title}“`, kind: "frist", href: "/credits#pitches" });
   }
+  // e187: eigene offene Aufgaben mit Frist – dieselben, die unter „Meine Arbeit“ stehen
+  const tasks = await db.query.workItems.findMany({ where: and(eq(schema.workItems.workspaceId, actor.workspaceId), eq(schema.workItems.assigneeUserId, actor.userId), inArray(schema.workItems.status, ["OFFEN", "IN_ARBEIT", "BLOCKIERT", "ZUR_PRUEFUNG"]), isNotNull(schema.workItems.dueDate)), columns: { id: true, title: true, dueDate: true } });
+  for (const t of tasks) out.push({ date: t.dueDate!, label: t.title, kind: "aufgabe", href: `/aufgaben/${t.id}` });
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label, "de"));
 }
 

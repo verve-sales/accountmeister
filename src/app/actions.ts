@@ -3255,6 +3255,14 @@ export async function skillsExchangeAction(fd: FormData) {
   }, "");
 }
 
+export async function setEntryDateAction(fd: FormData) {
+  const back = fdText(fd, "back", 200);
+  return run(back.startsWith("/mein-team") ? back : "/mein-team", async (actor) => {
+    const { setEntryDate } = await import("@/modules/teamlead/service");
+    await setEntryDate(actor, fdId(fd, "userId"), fdText(fd, "entryDate", 12) || null);
+  }, "Eintrittsdatum gespeichert – Credit-Ziel und Soll rechnen im Eintrittsjahr ab diesem Tag.");
+}
+
 // --- e184: Credit-Pitches ------------------------------------------------------------------------------------------
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.trim().replace(",", ".")));
 

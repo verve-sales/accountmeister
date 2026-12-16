@@ -178,6 +178,12 @@ export async function syncCreditBudgets(workspaceId: string, client: MocoTimeCli
 const REVENUE_VERSION = 4; // 4: nach e162 (vollständiger Abruf) alles noch einmal laden
 const REVENUE_RELOAD_DAYS = 7;
 export const CREDIT_TARGET = 180;
+/** Anteil des Jahres zwischen zwei Tagen (beide eingeschlossen). */
+function yearShare(year: string, from: string, to: string): number {
+  const y = Number(year);
+  const days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
+  return Math.max(0, Math.min(1, ((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1) / days));
+}
 /** e184: ZAEHLT = zählt; OFFEN = Pitch freigegeben, noch nicht abgenommen; OHNE_PITCH = ab 2027 ohne Pitch angelegt; OHNE_BUDGET = kein freigegebenes Budget (bis 2026) */
 export type CreditState = "ZAEHLT" | "OFFEN" | "OHNE_PITCH" | "OHNE_BUDGET" | "ANDERES_JAHR";
 export type CreditProject = { mocoProjectId: number; name: string; hours: number; days: number; budget: number | null; cap: number | null; credits: number; capped: boolean; state: CreditState; /** freie Tage bis zum Deckel */ rest: number | null; locked: boolean; pitchId: string | null };
@@ -186,7 +192,7 @@ export function creditYears(today: string): string[] {
   const y = Number(today.slice(0, 4));
   return today.slice(5, 7) === "01" ? [String(y), String(y - 1)] : [String(y)];
 }
-export type PersonCredits = { year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null; /** e186: Verlauf je Monat – Fakturatage und auf internen Projekten gebuchte Tage (gebucht, nicht „gezählt“) */ byMonth: { month: string; faktura: number; internal: number }[] };
+export type PersonCredits = { /** e187: Jahresziel der Person – 180, im Eintrittsjahr anteilig ab dem Eintrittsdatum */ goal: number; /** Eintrittsdatum, wenn es im angezeigten Jahr liegt (sonst null) */ entry: string | null; year: string; total: number; faktura: number; fakturaHours: number; internal: number; projects: CreditProject[]; pct: number; through: string | null; /** e186: Verlauf je Monat – Fakturatage und auf internen Projekten gebuchte Tage (gebucht, nicht „gezählt“) */ byMonth: { month: string; faktura: number; internal: number }[] };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -197,7 +203,7 @@ async function computeCredits(workspaceId: string, userIds: string[], year: stri
   const [rev, cred, users, budgets] = await Promise.all([
     db.query.userRevenueMonths.findMany({ where: and(inArray(schema.userRevenueMonths.userId, userIds), gte(schema.userRevenueMonths.month, `${year}-01`), lte(schema.userRevenueMonths.month, `${year}-12`)) }),
     db.query.userCreditHours.findMany({ where: and(inArray(schema.userCreditHours.userId, userIds), gte(schema.userCreditHours.month, `${year}-01`), lte(schema.userCreditHours.month, `${year}-12`)) }),
-    db.query.users.findMany({ where: inArray(schema.users.id, userIds), columns: { id: true, mocoUserId: true } }),
+    db.query.users.findMany({ where: inArray(schema.users.id, userIds), columns: { id: true, mocoUserId: true, entryDate: true } }),
     db.query.creditBudgets.findMany({ where: eq(schema.creditBudgets.workspaceId, workspaceId) }),
   ]);
   // e184: Pitches des Jahres – Deckel und Abnahme. Ab 2027 zählt ein internes Projekt nur mit Pitch und erst nach der Abnahme.
@@ -230,7 +236,11 @@ async function computeCredits(workspaceId: string, userIds: string[], year: stri
     const total = faktura + internal;
     const months = [...rev.filter((r) => r.userId === id).map((r) => r.month), ...mine.map((c) => c.month)].sort();
     const byMonth = [...new Set(months)].map((m) => ({ month: m, faktura: r1(rev.filter((r) => r.userId === id && r.month === m).reduce((s, r) => s + r.hours, 0) / 8), internal: r1(mine.filter((c) => c.month === m).reduce((s, c) => s + c.hours, 0) / 8) }));
-    out.set(id, { year, total: r1(total), faktura: r1(faktura), fakturaHours: r1(fh), internal: r1(internal), projects, pct: Math.round((total / CREDIT_TARGET) * 100), through: months.at(-1) ?? null, byMonth });
+    // e187: im Eintrittsjahr gilt das Ziel anteilig ab dem Eintrittstag
+    const entryDate = users.find((u) => u.id === id)?.entryDate ?? null;
+    const entry = entryDate && entryDate.slice(0, 4) === year && entryDate > `${year}-01-01` ? entryDate : null;
+    const goal = entry ? r1(CREDIT_TARGET * yearShare(year, entry, `${year}-12-31`)) : CREDIT_TARGET;
+    out.set(id, { goal, entry, year, total: r1(total), faktura: r1(faktura), fakturaHours: r1(fh), internal: r1(internal), projects, pct: goal > 0 ? Math.round((total / goal) * 100) : 0, through: months.at(-1) ?? null, byMonth });
   }
   return out;
 }
@@ -247,12 +257,16 @@ export type CreditOutlook = {
 /** e186: Einordnung des Credit-Stands für das laufende Jahr. Für ein anderes Jahr gibt es keinen Ausblick. */
 export function creditOutlook(c: PersonCredits, today: string): CreditOutlook | null {
   if (c.year !== today.slice(0, 4)) return null;
-  const y = Number(c.year);
-  const days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
-  const elapsed = Math.min(1, ((Date.parse(`${today}T00:00:00Z`) - Date.UTC(y, 0, 1)) / 86_400_000 + 1) / days);
-  const target = CREDIT_TARGET * elapsed;
+  const from = c.entry ?? `${c.year}-01-01`;
+  // vor dem Eintritt gibt es kein Soll
+  const done = today < from ? 0 : yearShare(c.year, from, today);
+  const whole = yearShare(c.year, from, `${c.year}-12-31`);
+  const elapsed = whole > 0 ? done / whole : 0;
+  const target = c.goal * elapsed;
   const pending = c.projects.filter((p) => p.state === "OFFEN").reduce((s, p) => s + Math.min(p.days, p.cap ?? p.days), 0);
-  return { target: r1(target), gap: r1(c.total - target), forecast: elapsed >= 31 / days ? r1(c.total / elapsed) : null, pending: r1(pending), toGo: r1(Math.max(0, CREDIT_TARGET - c.total)), perMonth: r1(Math.max(0, CREDIT_TARGET - c.total) / (13 - Number(today.slice(5, 7)))) };
+  const toGo = Math.max(0, c.goal - c.total);
+  // Hochrechnung erst, wenn mindestens 31 Tage gelaufen sind
+  return { target: r1(target), gap: r1(c.total - target), forecast: done >= 31 / 365 ? r1(c.total / elapsed) : null, pending: r1(pending), toGo: r1(toGo), perMonth: r1(toGo / (13 - Number(today.slice(5, 7)))) };
 }
 
 /** Eigene Credits (Startseite) – nur die eigenen. */

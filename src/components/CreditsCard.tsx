@@ -11,17 +11,18 @@ const PER_MONTH = CREDIT_TARGET / 12;
  * e186: eine Skala und eine Farbsprache überall: 0 bis 180 (bei mehr bis zum Stand), Faktura blau, intern grün.
  */
 export function CreditBar({ c, compact = false, target }: { c: PersonCredits; compact?: boolean; /** Soll bis heute als Marke */ target?: number | null }) {
-  const max = Math.max(CREDIT_TARGET, c.total);
+  const max = Math.max(c.goal, c.total);
   const w = (v: number) => `${Math.min(100, (v / max) * 100)}%`;
   return (
     <div className={compact ? "space-y-1" : "space-y-2"}>
-      <div className="credit-bar" data-compact={compact || undefined} role="img" aria-label={`${n1(c.total)} von ${CREDIT_TARGET} Credits, ${c.pct} % des Ziels`}>
+      <div className="credit-bar" data-compact={compact || undefined} role="img" aria-label={`${n1(c.total)} von ${n1(c.goal)} Credits, ${c.pct} % des Ziels`}>
         <span data-part="faktura" style={{ left: 0, width: w(c.faktura) }} />
         <span data-part="intern" style={{ left: w(c.faktura), width: w(c.internal) }} />
         {target != null && <i style={{ left: w(target) }} title={`Soll bis heute: ${n1(target)}`} />}
+        {c.total > c.goal && <i data-goal style={{ left: w(c.goal) }} title={`Ziel: ${n1(c.goal)}`} />}
       </div>
       {!compact && (
-        <div className="credit-scale"><span>0</span>{target != null && target / max <= 0.8 && <span style={{ left: w(target) }} data-mark>Soll heute {n1(target)}</span>}<span data-end>{target != null && target / max > 0.8 ? `Soll heute ${n1(target)} · ` : ""}{c.total > CREDIT_TARGET ? `${n1(c.total)} · Ziel ${CREDIT_TARGET} erreicht` : `Ziel ${CREDIT_TARGET}`}</span></div>
+        <div className="credit-scale"><span>0</span>{target != null && target / max <= 0.8 && <span style={{ left: w(target) }} data-mark>Soll heute {n1(target)}</span>}<span data-end>{target != null && target / max > 0.8 ? `Soll heute ${n1(target)} · ` : ""}{c.total > c.goal ? `${n1(c.total)} · Ziel ${n1(c.goal)} erreicht` : `Ziel ${n1(c.goal)}`}</span></div>
       )}
     </div>
   );
@@ -40,7 +41,8 @@ function MonthChart({ c }: { c: PersonCredits }) {
   const last = Number((c.through ?? `${c.year}-12`).slice(5, 7));
   const rows = MONTHS.slice(0, Math.max(last, 1)).map((label, i) => {
     const m = c.byMonth.find((x) => x.month === `${c.year}-${String(i + 1).padStart(2, "0")}`);
-    return { label, faktura: m?.faktura ?? 0, internal: m?.internal ?? 0 };
+    // Monate vor dem Eintritt sind kein Rückstand – sie werden als solche gekennzeichnet
+    return { label, faktura: m?.faktura ?? 0, internal: m?.internal ?? 0, before: !!c.entry && `${c.year}-${String(i + 1).padStart(2, "0")}` < c.entry.slice(0, 7) };
   });
   const max = Math.max(PER_MONTH * 1.25, ...rows.map((r) => r.faktura + r.internal));
   const h = (v: number) => `${(v / max) * 100}%`;
@@ -49,10 +51,11 @@ function MonthChart({ c }: { c: PersonCredits }) {
       <div className="credit-chart" role="img" aria-label={`Credits je Monat ${c.year}; Soll je Monat ${n1(PER_MONTH)}`}>
         <i className="credit-chart-soll" style={{ bottom: h(PER_MONTH) }}><em>Soll je Monat {n1(PER_MONTH)}</em></i>
         {rows.map((r) => (
-          <div key={r.label} className="credit-col" title={`${r.label} ${c.year}: ${n1(r.faktura)} Fakturatage${r.internal ? ` + ${n1(r.internal)} intern gebucht` : ""}`}>
+          <div key={r.label} className="credit-col" data-before={r.before || undefined} title={`${r.label} ${c.year}: ${n1(r.faktura)} Fakturatage${r.internal ? ` + ${n1(r.internal)} intern gebucht` : ""}`}>
             <b>{r.faktura + r.internal > 0 ? n1(r.faktura + r.internal) : ""}</b>
             <div className="credit-stack"><span data-part="gebucht" style={{ height: h(r.internal) }} /><span data-part="faktura" style={{ height: h(r.faktura) }} /></div>
             <small>{r.label}</small>
+            {r.before && r.faktura + r.internal === 0 && <em>vor Eintritt</em>}
           </div>
         ))}
       </div>
@@ -74,17 +77,18 @@ export function CreditsCard({ c, title = "Deine Credits", previous = false }: { 
     <section className="card space-y-4" aria-label={title}>
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="font-semibold">{title} {c.year}{previous ? " – Gesamt" : ""}</h2>
+        {c.total >= c.goal && c.goal > 0 && <span className="status status-ok">Ziel erreicht · +{n1(c.total - c.goal)}</span>}
         {c.through && <span className="muted text-xs ml-auto">Stand: Buchungen bis {c.through.split("-").reverse().join(".")} · aus Moco, täglich aktualisiert</span>}
       </div>
-      <p className="credit-lead"><strong>{n1(c.total)}</strong> von {CREDIT_TARGET} Credits <span className="muted">· {c.pct} % des Ziels{o?.forecast != null ? ` · bei gleichem Tempo ${n1(o.forecast)} zum Jahresende` : ""}</span></p>
+      <p className="credit-lead"><strong>{n1(c.total)}</strong> von {n1(c.goal)} Credits <span className="muted">· {c.pct} % des Ziels{c.entry ? ` (anteilig ab Eintritt ${c.entry.split("-").reverse().join(".")}; ganzes Jahr: ${CREDIT_TARGET})` : ""}{o?.forecast != null ? ` · bei gleichem Tempo ${n1(o.forecast)} zum Jahresende` : ""}</span></p>
       <CreditBar c={c} target={o?.target ?? null} />
       <p className="credit-legend"><span data-part="faktura" />Fakturatage<span data-part="intern" />interne Projekte (abgenommen)</p>
       {o && (
         <div className="credit-stats">
-          <div className="credit-stat"><b>{n1(o.target)}</b><span>Soll bis heute – das Jahresziel anteilig seit 1. Januar, auch wenn du später im Jahr begonnen hast</span></div>
+          <div className="credit-stat"><b>{n1(o.target)}</b><span>{c.entry ? `Soll bis heute – anteilig seit deinem Eintritt am ${c.entry.split("-").reverse().join(".")}` : "Soll bis heute – das Jahresziel anteilig nach verstrichenen Tagen seit 1. Januar"}</span></div>
           <div className="credit-stat"><b>{o.forecast != null ? n1(o.forecast) : "–"}</b><span>{o.forecast != null ? "Hochrechnung zum Jahresende bei gleichem Tempo" : "Hochrechnung ab Februar"}</span></div>
           <div className="credit-stat"><b>{n1(o.pending)}</b><span>in Arbeit – zählen, sobald das Projekt abgenommen ist</span></div>
-          <div className="credit-stat"><b>{n1(o.toGo)}</b><span>{o.toGo <= 0 ? "Ziel erreicht" : new Date().getUTCMonth() < 11 ? `noch bis zum Ziel – das sind ${n1(o.perMonth)} je Monat bis Jahresende` : "noch bis zum Ziel"}</span></div>
+          <div className="credit-stat" data-tone={o.toGo <= 0 ? "ok" : undefined}><b>{o.toGo <= 0 ? `+${n1(c.total - c.goal)}` : n1(o.toGo)}</b><span>{o.toGo <= 0 ? `über dem Ziel (${n1(c.goal)}) – Ziel erreicht` : new Date().getUTCMonth() < 11 ? `noch bis zum Ziel (${n1(c.goal)}) – das sind ${n1(o.perMonth)} je Monat bis Jahresende` : `noch bis zum Ziel (${n1(c.goal)})`}</span></div>
         </div>
       )}
       {o && (open.length > 0 || o.toGo > 0) && (

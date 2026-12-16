@@ -10,6 +10,7 @@ import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { FileDrop } from "@/components/FileDrop";
+import { Illustration } from "@/components/Illustration";
 import { myCredits } from "@/modules/teamlead/revenue";
 import { chooseMocoTaskAction, parkTimesheetAction, unbookTimesheetAction, assignPendingTimesheetAction, bookTimesheetAction, confirmTimesheetAction, moveTimesheetAction, timesheetFeedbackAction, uploadMatchTimesheetAction, uploadTimesheetAction, withdrawTimesheetAction } from "../actions";
 
@@ -46,7 +47,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
     const x = m === mine.month ? mine : await myTimesheets(actor, m);
     const done = x.items.filter((i) => i.ts?.status === "BESTAETIGT").length;
     const up = x.items.filter((i) => i.ts).length;
-    return { month: m, tone: !x.items.length ? "none" : done === x.items.length ? "ok" : "warn", label: !x.items.length ? "kein Einsatz" : done === x.items.length ? "bestätigt" : up === x.items.length ? "zu bestätigen" : todayIso() > workdayAfter(m, 3) ? "überfällig" : "offen" };
+    return { month: m, tone: !x.items.length ? "none" : done === x.items.length ? "ok" : "warn", label: !x.items.length ? (credits?.entry && m < credits.entry.slice(0, 7) ? "vor Eintritt" : "kein Einsatz") : done === x.items.length ? "bestätigt" : up === x.items.length ? "zu bestätigen" : todayIso() > workdayAfter(m, 3) ? "überfällig" : "offen" };
   }));
   return (
     <div className="space-y-6">
@@ -72,6 +73,9 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         <div className="callout" data-tone="warn"><div><strong>{settings.moco.mode === "PILOT" ? "Du bist im Pilot:" : "Neu:"}</strong> Nach dem Bestätigen bucht die Anwendung deine Stunden je Tag direkt in Moco. Bitte für diese Einsätze nicht mehr zusätzlich über den Langdock-Assistenten oder von Hand buchen. Stimmt etwas nicht, korrigiere die Tageswerte oder schreib eine kurze Rückmeldung – jede hilft.</div></div>
       )}
 
+      {mine.items.length > 0 && mine.items.every((i) => i.ts?.status === "BESTAETIGT") && (
+        <div className="win-card" role="status"><Illustration name="geschafft" size={56} /><div><strong>{monthLabel(mine.month)} ist erledigt.</strong><span>Dein Timesheet ist bestätigt und beim Backoffice – danke. Das nächste ist am {workdayAfter(shift(mine.month, 1), 3).split("-").reverse().join(".")} fällig.</span></div></div>
+      )}
       {pending && (
         <section className="card" id="zuordnen" style={{ borderLeft: "4px solid var(--accent)" }}>
           <h2 className="font-semibold">Zu welchem Einsatz gehört „{pending.fileName}“?</h2>
@@ -202,7 +206,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
         </details>
       )}
       {/* e186: der Credit-Stand steht hier nur noch als eine Zeile – die ganze Karte auf Start und unter Credits & Pitches */}
-      {credits && <p className="text-sm"><strong>Deine Credits {credits.year}:</strong> {credits.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })} von 180 · {credits.pct} % <Link href="/credits" className="link">Stand im Detail</Link></p>}
+      {credits && <p className="text-sm"><strong>Deine Credits {credits.year}:</strong> {credits.total.toLocaleString("de-DE", { maximumFractionDigits: 1 })} von {credits.goal.toLocaleString("de-DE", { maximumFractionDigits: 1 })} · {credits.pct} %{credits.entry ? " (anteilig ab Eintritt)" : ""} <Link href="/credits" className="link">Stand im Detail</Link></p>}
     </div>
   );
 }

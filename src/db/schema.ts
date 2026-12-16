@@ -132,6 +132,8 @@ export const users = pgTable(
     timezone: text("timezone").notNull().default("Europe/Berlin"),
     externalSubject: text("external_subject"), // stabile Kennung des Identitätsanbieters (OIDC sub/oid)
     mocoUserId: integer("moco_user_id"), // Moco-Anbindung (Etappe 31): Moco-User-ID
+    /** e187: Eintrittsdatum – pflegt die Teamleitung; im Eintrittsjahr gelten Credit-Ziel und Soll anteilig ab diesem Tag */
+    entryDate: date("entry_date"),
     preferredHat: text("preferred_hat"), // Hut (Etappe 37): zuletzt gewählte Arbeitsrolle (BD, ANKER, PRINCIPAL, CEO, SALES_OPS, COACH)
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     /** e172: nimmt an der Academy teil (Konto dort wird angelegt und aktuell gehalten) – je Person abschaltbar */

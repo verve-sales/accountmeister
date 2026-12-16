@@ -325,7 +325,7 @@ export default async function StartPage({ searchParams }: { searchParams: Search
       )}
       {backoffice && <BackofficeArea actor={actor} />}
       {quietSales ? (
-        <details className="role-area">
+        <details className="role-area role-area-quiet">
           <summary><span className="role-area-title">Wochenplan und Lage deiner Kunden</span><span className="muted text-sm"> · Aufgabenplan, Chancen, Einsätze, Health-Check – gerade ist nichts offen</span></summary>
           <div className="space-y-6 mt-4">
             {work.myTeams.length > 0 && work.queue.length === 0 && <p className="flex flex-wrap gap-2 text-sm">{work.myTeams.map((t) => <Link key={t.id} href={`/team/${t.id}`} className="chip"><strong>0</strong> im Eingang {t.name}</Link>)}</p>}

@@ -7,7 +7,7 @@ import { monthLabel } from "@/modules/timesheets/service";
 const n1 = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 const day = (iso: string) => iso.split("-").reverse().join(".");
 const shortDay = (iso: string) => `${Number(iso.slice(8))}.${Number(iso.slice(5, 7))}.`;
-const KIND_LABEL: Record<CalEvent["kind"], string> = { timesheet: "Timesheet", credit: "Credit-Projekt", einsatz: "Einsatz", frist: "Frist" };
+const KIND_LABEL: Record<CalEvent["kind"], string> = { timesheet: "Timesheet", credit: "Credit-Projekt", einsatz: "Einsatz", frist: "Frist", aufgabe: "Aufgabe" };
 
 function greeting(now: Date): string {
   const h = Number(new Intl.DateTimeFormat("de-DE", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }).format(now));
@@ -30,7 +30,8 @@ export function ConsultantHome({ h, firstName, today, calMonth, children }: { h:
     ...(p.drafts ? [{ label: p.drafts === 1 ? "1 Pitch im Entwurf" : `${p.drafts} Pitches im Entwurf`, href: "/credits#pitches" }] : []),
   ];
   const openTasks = todo.length;
-  const pct = c ? Math.min(100, Math.round((c.total / CREDIT_TARGET) * 100)) : 0;
+  const goal = c?.goal ?? CREDIT_TARGET;
+  const pct = c ? Math.min(100, Math.round((c.total / goal) * 100)) : 0;
   const upcoming = h.events.filter((e) => e.date >= today && !e.done).slice(0, 5);
   const weeks = monthGrid(calMonth, today, h.events);
   const pitchLine = [p.running && `${p.running} läuft`, p.done && `${p.done} wartet auf Abnahme`, p.waiting && `${p.waiting} eingereicht`, p.toStart && `${p.toStart} freigegeben`, p.drafts && `${p.drafts} im Entwurf`, p.accepted && `${p.accepted} abgenommen`].filter(Boolean).join(" · ");
@@ -68,7 +69,7 @@ export function ConsultantHome({ h, firstName, today, calMonth, children }: { h:
             ) : t.openMonths.length ? (
               <><p className="chome-figure"><strong>{t.openMonths.length > 1 ? `${t.openMonths.length} Monate offen` : t.monthLabel}</strong> <span className={t.late ? "status status-warn" : "status"}>{t.late ? "überfällig" : "offen"}</span></p><p className="muted text-xs">{t.openMonths.length > 1 ? `Ältester: ${monthLabel(t.openMonths[0]!)}. ` : ""}{t.late ? `${t.monthLabel} war fällig am ${day(t.due)}` : `${t.monthLabel} fällig bis ${day(t.due)}`} (3. Arbeitstag){t.expected > 1 ? ` · ${t.missing} von ${t.expected} fehlen` : ""}. PDF hochladen, Summe prüfen, bestätigen.</p></>
             ) : (
-              <><p className="chome-figure"><strong>{t.expected ? `${t.monthLabel} ist da` : "Nichts fällig"}</strong></p><p className="muted text-xs">Als Nächstes: {t.nextMonthLabel}, fällig bis {day(t.nextDue)}.</p></>
+              <><p className="chome-figure"><strong>{t.expected ? `${t.monthLabel} ist da` : "Nichts fällig"}</strong>{t.expected > 0 && <span className="status status-ok">erledigt</span>}</p><p className="muted text-xs">Als Nächstes: {t.nextMonthLabel}, fällig bis {day(t.nextDue)}.</p></>
             )}
           </div>
           {t.consultant ? <Link href={t.openMonths.length ? `/timesheets?monat=${t.openMonths[0]}` : "/timesheets"} className={t.openMonths.length ? "btn btn-small" : "btn btn-secondary btn-small"}>{t.openMonths.length ? "Jetzt hochladen" : "Timesheets ansehen"}</Link> : <Link href="/hilfe?q=timesheet" className="btn btn-secondary btn-small">Wie es geht</Link>}
@@ -78,8 +79,8 @@ export function ConsultantHome({ h, firstName, today, calMonth, children }: { h:
           <Illustration name="credits" size={56} />
           <div className="chome-tile-body">
             <h2>Deine Credits {today.slice(0, 4)}</h2>
-            <p className="chome-figure"><strong>{n1(c?.total ?? 0)}</strong> <span className="muted">von {CREDIT_TARGET} · {c?.pct ?? 0} %</span></p>
-            <div className="chome-meter" role="img" aria-label={`${n1(c?.total ?? 0)} von ${CREDIT_TARGET} Credits`}><span data-part="faktura" style={{ width: `${pct}%` }} />{o && <i style={{ left: `${Math.min(100, (o.target / Math.max(CREDIT_TARGET, c?.total ?? 0)) * 100)}%` }} title={`Soll bis heute: ${n1(o.target)}`} />}</div>
+            <p className="chome-figure"><strong>{n1(c?.total ?? 0)}</strong> <span className="muted">von {n1(goal)} · {c?.pct ?? 0} %{c?.entry ? " · anteilig ab Eintritt" : ""}</span>{c && c.total >= goal && <span className="status status-ok">Ziel erreicht</span>}</p>
+            <div className="chome-meter" role="img" aria-label={`${n1(c?.total ?? 0)} von ${n1(goal)} Credits`}><span data-part="faktura" style={{ width: `${pct}%` }} />{o && <i style={{ left: `${Math.min(100, (o.target / Math.max(goal, c?.total ?? 0)) * 100)}%` }} title={`Soll bis heute: ${n1(o.target)}`} />}</div>
             <p className="muted text-xs">{!c ? "Noch keine Buchungen in diesem Jahr. Fakturatage und abgenommene interne Projekte zählen." : o ? `Marke im Balken: Soll heute ${n1(o.target)}. ${o.forecast != null ? `Bei gleichem Tempo ${n1(o.forecast)} zum Jahresende` : "Hochrechnung ab Februar"}${o.pending ? ` · ${n1(o.pending)} in Arbeit, zählen nach der Abnahme` : ""}.` : ""}</p>
           </div>
           <Link href="/credits" className="btn btn-secondary btn-small">Stand im Detail</Link>
@@ -134,8 +135,8 @@ export function ConsultantHome({ h, firstName, today, calMonth, children }: { h:
                 ))}
               </ul>
             )}
-            <p className="chome-legend"><span data-kind="timesheet" />Timesheet<span data-kind="credit" />Credit-Projekt<span data-kind="einsatz" />Einsatz<span data-kind="frist" />Frist</p>
-            <p className="muted text-xs">Nur deine eigenen Fristen. Der Accountmeister stellt nichts in deinen Outlook-Kalender.</p>
+            <p className="chome-legend"><span data-kind="timesheet" />Timesheet<span data-kind="credit" />Credit-Projekt<span data-kind="einsatz" />Einsatz<span data-kind="frist" />Frist<span data-kind="aufgabe" />Aufgabe</p>
+            <p className="muted text-xs">Deine Fristen für Timesheet, Credit-Projekte und Einsatz sowie Aufgaben mit Datum aus „Meine Arbeit“. Der Accountmeister stellt nichts in deinen Outlook-Kalender.</p>
           </div>
         </div>
       </section>

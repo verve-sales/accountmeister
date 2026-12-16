@@ -16,7 +16,7 @@ import { actorFor, ensureSeed } from "./helpers";
 const root = path.resolve(__dirname, "..");
 const read = (f: string) => readFileSync(path.join(root, f), "utf8");
 const u = () => Math.random().toString(36).slice(2, 8);
-const credits = (over: Partial<PersonCredits> = {}): PersonCredits => ({ year: "2027", total: 60, faktura: 58, fakturaHours: 464, internal: 2, projects: [], pct: 33, through: "2027-06", byMonth: [], ...over });
+const credits = (over: Partial<PersonCredits> = {}): PersonCredits => ({ year: "2027", total: 60, faktura: 58, fakturaHours: 464, internal: 2, projects: [], pct: 33, goal: 180, entry: null, through: "2027-06", byMonth: [], ...over });
 
 describe("e186 Credit-Ausblick", () => {
   it("Soll bis heute ist das Jahresziel anteilig nach Tagen; der Abstand hat ein Vorzeichen", () => {
@@ -129,6 +129,109 @@ describe("e186 Einstieg für Beraterinnen und Berater", () => {
   });
 });
 
+describe("e187 Eintrittsdatum und anteiliges Credit-Ziel", () => {
+  let ws: string, lead: Actor, member: Actor, outsider: Actor, ceo: Actor;
+  beforeAll(async () => {
+    const s = await ensureSeed();
+    ws = s.workspaceId;
+    const mk = async (name: string) => (await db.insert(schema.users).values({ workspaceId: ws, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)` }).returning())[0]!;
+    const [l, m, o] = [await mk("Lea Leitung"), await mk("Mia Mitglied"), await mk("Otto Außen")];
+    const [team] = await db.insert(schema.teams).values({ workspaceId: ws, key: `test:${u()}`, name: `Team ${u()} (fiktiv)`, isLine: true }).returning();
+    await db.insert(schema.teamMembers).values([{ teamId: team!.id, userId: l.id, role: "LEITUNG" }, { teamId: team!.id, userId: m.id, role: "MITGLIED" }]);
+    lead = (await loadActor(l.id))!; member = (await loadActor(m.id))!; outsider = (await loadActor(o.id))!;
+    ceo = await actorFor("clemens");
+    await db.insert(schema.userRevenueMonths).values({ workspaceId: ws, userId: m.id, month: "2027-09", hours: 160, revenue: 0, unpricedHours: 0 } as typeof schema.userRevenueMonths.$inferInsert);
+  });
+  const entryOf = async (id: string) => (await db.query.users.findFirst({ where: eq(schema.users.id, id), columns: { entryDate: true } }))!.entryDate;
+
+  it("die Teamleitung pflegt das Eintrittsdatum ihrer Mitglieder, die Geschäftsführung für alle – sonst niemand, auch nicht die Person selbst", async () => {
+    const { setEntryDate } = await import("@/modules/teamlead/service");
+    await setEntryDate(lead, member.userId, "2027-08-18", "2027-12-01");
+    expect(await entryOf(member.userId)).toBe("2027-08-18");
+    await setEntryDate(ceo, outsider.userId, "2025-03-01", "2027-12-01");
+    expect(await entryOf(outsider.userId)).toBe("2025-03-01");
+    for (const a of [member, outsider]) await expect(setEntryDate(a, member.userId, "2027-01-01", "2027-12-01")).rejects.toThrow(/Teamleitung/);
+    await expect(setEntryDate(lead, outsider.userId, "2027-01-01", "2027-12-01")).rejects.toThrow(/Teamleitung/);
+    await expect(setEntryDate(lead, lead.userId, "2027-01-01", "2027-12-01")).rejects.toThrow(/Teamleitung/);
+  });
+
+  it("ungültige oder unplausible Daten werden abgelehnt; leeren geht; jede Änderung steht im Protokoll", async () => {
+    const { setEntryDate } = await import("@/modules/teamlead/service");
+    await expect(setEntryDate(lead, member.userId, "2027-02-31", "2027-12-01")).rejects.toThrow(/gültiges Datum/);
+    await expect(setEntryDate(lead, member.userId, "1970-01-01", "2027-12-01")).rejects.toThrow(/plausiblen/);
+    await expect(setEntryDate(lead, member.userId, "2030-01-01", "2027-12-01")).rejects.toThrow(/plausiblen/);
+    await setEntryDate(lead, member.userId, null, "2027-12-01");
+    expect(await entryOf(member.userId)).toBeNull();
+    await setEntryDate(lead, member.userId, "2027-08-18", "2027-12-01");
+    const audits = await db.query.auditEvents.findMany({ where: eq(schema.auditEvents.objectId, member.userId) });
+    expect(audits.filter((a) => a.action === "user.entry_date_set").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("im Eintrittsjahr gilt das Ziel anteilig ab dem Eintrittstag – Prozent, Soll und Hochrechnung beziehen sich darauf", async () => {
+    const { myCredits } = await import("@/modules/teamlead/revenue");
+    const c = (await myCredits(member, "2027-10-15"))!;
+    // 18.08. bis 31.12. sind 136 von 365 Tagen
+    expect(c.entry).toBe("2027-08-18");
+    expect(c.goal).toBe(67.1);
+    expect(c.total).toBe(20);
+    expect(c.pct).toBe(30);
+    const o = creditOutlook(c, "2027-10-15")!;
+    expect(o.target).toBe(29.1);
+    expect(o.gap).toBe(-9.1);
+    expect(o.toGo).toBe(47.1);
+    expect(o.forecast).toBe(46.1);
+  });
+
+  it("in den Folgejahren und ohne Eintrittsdatum gilt das volle Ziel von 180", async () => {
+    const { myCredits } = await import("@/modules/teamlead/revenue");
+    await db.insert(schema.userRevenueMonths).values({ workspaceId: ws, userId: member.userId, month: "2028-02", hours: 80, revenue: 0, unpricedHours: 0 } as typeof schema.userRevenueMonths.$inferInsert);
+    const next = (await myCredits(member, "2028-03-01"))!;
+    expect([next.goal, next.entry]).toEqual([180, null]);
+    await db.insert(schema.userRevenueMonths).values({ workspaceId: ws, userId: outsider.userId, month: "2027-05", hours: 80, revenue: 0, unpricedHours: 0 } as typeof schema.userRevenueMonths.$inferInsert);
+    expect((await myCredits(outsider, "2027-06-01"))!.goal).toBe(180);
+  });
+
+  it("vor dem Eintrittstag gibt es kein Soll", () => {
+    const o = creditOutlook(credits({ goal: 67.1, entry: "2027-08-18", total: 0 }), "2027-08-01")!;
+    expect([o.target, o.forecast]).toEqual([0, null]);
+  });
+
+  it("„Mein Team“ zeigt das Feld Eintritt; die Karte nennt das anteilige Ziel und das volle Jahresziel", () => {
+    expect(read("src/app/mein-team/page.tsx")).toMatch(/<form action=\{setEntryDateAction\}/);
+    const card = read("src/components/CreditsCard.tsx");
+    expect(card).toMatch(/anteilig ab Eintritt/);
+    expect(card).toMatch(/ganzes Jahr: \$\{CREDIT_TARGET\}/);
+    expect(read("src/db/migrations/0087_eintrittsdatum.sql")).toMatch(/ADD COLUMN "entry_date" date/);
+  });
+});
+
+describe("e187 Zuschnitt, Kalender und Erfolgsmomente", () => {
+  it("was Berater selten brauchen, steht vollständig in einer Gruppe „Mehr“", () => {
+    const nav = read("src/app/layout.tsx");
+    const more = nav.slice(nav.indexOf('{ label: "Mehr", icon: "book"'), nav.indexOf('{ label: "Mehr", icon: "book"') + 900);
+    for (const href of ["/chancen", "/provision", "/weeklys", "/vorgehen", "/artefakte", "/hilfe"]) expect(more, href).toContain(`href: "${href}"`);
+    expect(more).toContain('L("ziele", "chart")');
+    expect(nav).not.toMatch(/label: "Vertrieb & Steuerung"/);
+  });
+
+  it("der Kalender nimmt eigene offene Aufgaben mit Frist auf", () => {
+    const src = read("src/modules/overview/consultant.ts");
+    expect(src).toMatch(/eq\(schema\.workItems\.assigneeUserId, actor\.userId\)/);
+    expect(src).toMatch(/kind: "aufgabe", href: `\/aufgaben\/\$\{t\.id\}`/);
+  });
+
+  it("nach der Dateiwahl wird sofort gelesen – der Knopf bleibt als Rückfallweg", () => {
+    const drop = read("src/components/FileDrop.tsx");
+    expect(drop).toMatch(/ref\.current\?\.form\?\.requestSubmit\(\)/);
+    expect(drop).toMatch(/<button type="submit"/);
+  });
+
+  it("Erfolgsmomente: bestätigter Monat, freigegebener und abgenommener Pitch", () => {
+    expect(read("src/app/timesheets/page.tsx")).toMatch(/className="win-card" role="status"/);
+    expect(read("src/app/credits/page.tsx").match(/className="win-card mt-2" role="status"/g)).toHaveLength(2);
+  });
+});
+
 describe("e186 Oberfläche", () => {
   it("der Einstieg erscheint für Kontaktpate und BD; die bisherigen Blöcke bleiben für alle anderen unverändert", () => {
     const page = read("src/app/start/page.tsx");
@@ -141,7 +244,7 @@ describe("e186 Oberfläche", () => {
 
   it("nichts geht verloren: Wochenplan und Lage stehen für Kontaktpaten ohne offene Aufgaben eingeklappt darunter", () => {
     const page = read("src/app/start/page.tsx");
-    expect(page).toMatch(/quietSales \? \(\s*<details className="role-area">/);
+    expect(page).toMatch(/quietSales \? \(\s*<details className="role-area role-area-quiet">/);
     expect(page).toMatch(/\{timeline\}\{roleAreas\}/);
   });
 

@@ -104,8 +104,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { label: "Credits & Pitches", icon: "calculator", items: [{ href: "/credits", label: "Credits & Pitches", icon: "calculator" }] },
         { label: "Meine Kunden", icon: "building", items: only([L("kunden", "building"), L("runde", "refresh"), staffing ? { href: "/einsaetze", label: "Einsätze", icon: "briefcase" } : null]) },
         { label: "Meine Kompetenzen", icon: "user", items: [{ href: "/kompetenzen", label: "Kompetenzen", icon: "user" }] },
-        { label: "Vertrieb & Steuerung", icon: "target", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("ziele", "chart"), provisionAccess(actor).allowed ? { href: "/provision", label: "Provisionsrechner", icon: "calculator" } : null, cfg.FEATURE_WEEKLYS === "true" ? { href: "/weeklys", label: "Weeklys", icon: "calendar" } : null]) },
-        { label: "Wissen & Werkzeuge", icon: "book", items: only([cfg.FEATURE_VORGEHEN === "true" ? { href: "/vorgehen", label: "Vorgehensmuster", icon: "route" } : null, cfg.FEATURE_ARTEFAKTE === "true" ? { href: "/artefakte", label: "Artefakte", icon: "book" } : null, { href: "/hilfe", label: "Hilfe", icon: "help" }]) },
+        // e187: was Beraterinnen und Berater selten brauchen, steht vollständig in einer Gruppe „Mehr“
+        { label: "Mehr", icon: "book", items: only([{ href: "/chancen", label: "Chancen", icon: "target" }, L("ziele", "chart"), provisionAccess(actor).allowed ? { href: "/provision", label: "Provisionsrechner", icon: "calculator" } : null, cfg.FEATURE_WEEKLYS === "true" ? { href: "/weeklys", label: "Weeklys", icon: "calendar" } : null, cfg.FEATURE_VORGEHEN === "true" ? { href: "/vorgehen", label: "Vorgehensmuster", icon: "route" } : null, cfg.FEATURE_ARTEFAKTE === "true" ? { href: "/artefakte", label: "Artefakte", icon: "book" } : null, { href: "/hilfe", label: "Hilfe", icon: "help" }]) },
       ] as NavSection[]).filter((s) => s.items.length > 0)
     : actor
     ? [
