@@ -651,6 +651,41 @@ export async function confirmImportAction(fd: FormData) {
   }, "Import bestätigt und protokolliert.");
 }
 
+/** e182: Einkaufssätze und Zahlungsziele mehrerer Freelancer in einem Arbeitsgang speichern */
+export async function savePurchaseAction(fd: FormData) {
+  return run("/einsaetze/einkauf", async (actor) => {
+    const { savePurchaseRates, saveFreelancerTerms } = await import("@/modules/engagements/purchase");
+    // erst alles lesen und prüfen, dann speichern – ein Eingabefehler lässt nichts halb gespeichert zurück
+    const rates: { engagementId: string; ek: string; validFrom: string; expected: string }[] = [];
+    const terms: { freelancerId: string; paymentTermDays: number | null }[] = [];
+    for (const [key, value] of fd.entries()) {
+      if (typeof value !== "string") continue;
+      const v = value.trim();
+      if (key.startsWith("ek:") && v) {
+        const engagementId = key.slice(3);
+        if (!FORM_UUID.test(engagementId)) throw new ValidationError("Unbekannter Einsatz in der Eingabe.");
+        rates.push({ engagementId, ek: v, validFrom: String(fd.get(`ab:${engagementId}`) ?? "").trim(), expected: String(fd.get(`was:${engagementId}`) ?? "") });
+      } else if (key.startsWith("ab:") && v && !String(fd.get(`ek:${key.slice(3)}`) ?? "").trim()) {
+        throw new ValidationError("Zu einem „gilt ab“ fehlt der neue Einkaufssatz – es wurde nichts gespeichert.");
+      } else if (key.startsWith("zz:")) {
+        const freelancerId = key.slice(3);
+        if (!FORM_UUID.test(freelancerId)) throw new ValidationError("Unbekannter Freelancer in der Eingabe.");
+        const was = String(fd.get(`zzwas:${freelancerId}`) ?? "");
+        const days = v === "" ? null : Number(v);
+        if (days !== null && (!Number.isInteger(days) || days < 0 || days > 365)) throw new ValidationError("Zahlungsziel in Tagen (0 bis 365) – es wurde nichts gespeichert.");
+        // nur was im Formular angefasst wurde (Stand beim Laden gegen Eingabe, als Zahl verglichen)
+        if (days === (was === "" ? null : Number(was))) continue;
+        terms.push({ freelancerId, paymentTermDays: days });
+      }
+    }
+    for (const t of terms) await saveFreelancerTerms(actor, t);
+    const r = rates.length ? await savePurchaseRates(actor, rates) : { saved: 0, failed: [] };
+    const parts = [r.saved ? `${r.saved} ${r.saved === 1 ? "Einkaufssatz" : "Einkaufssätze"} gespeichert` : "", terms.length ? `${terms.length} ${terms.length === 1 ? "Zahlungsziel" : "Zahlungsziele"} gespeichert` : ""].filter(Boolean);
+    if (r.failed.length) throw new ValidationError(`${parts.length ? `${parts.join(", ")}. ` : ""}Nicht gespeichert: ${r.failed.slice(0, 4).map((f) => `${f.label} – ${f.error}`).join(" · ")}${r.failed.length > 4 ? ` · und ${r.failed.length - 4} weitere` : ""}`);
+    throw new PendingInfo(parts.length ? `${parts.join(", ")}.` : "Nichts geändert – es war nichts zu speichern.");
+  }, "");
+}
+
 /** e181: offene Rechnungen jetzt aus Moco holen (Backoffice-Kennzahlen) */
 export async function refreshReceivablesAction() {
   return run("/abrechnung/kennzahlen#forderungen", async (actor) => {
