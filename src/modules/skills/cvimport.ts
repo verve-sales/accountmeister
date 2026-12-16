@@ -138,7 +138,11 @@ export type CvPreview = {
 /** Vorschau eines Entwurfs: je Begriff die Zuordnung, dazu die Vorschläge, die bei der Übernahme entstehen. */
 export async function cvPreview(actor: Actor, uploadId: string): Promise<CvPreview> {
   const up = await loadUpload(actor, uploadId);
-  await requirePerson(actor, "person.cvUpload", up.userId);
+  const relation = await requirePerson(actor, "person.cvUpload", up.userId);
+  // e183: Wer die Vorschau eines fremden Lebenslaufs öffnet, steht im Zugriffsprotokoll der Person – wie beim Profil.
+  if (relation === "LEAD" || relation === "CEO") {
+    await db.insert(schema.skillAccessLog).values({ workspaceId: actor.workspaceId, actorUserId: actor.userId, subjectUserId: up.userId, day: new Date().toISOString().slice(0, 10), relation }).onConflictDoNothing();
+  }
   const [rows, entries, map, user] = await Promise.all([
     db.query.skillCvTerms.findMany({ where: and(eq(schema.skillCvTerms.uploadId, up.id), eq(schema.skillCvTerms.workspaceId, actor.workspaceId)) }),
     entriesOf(actor.workspaceId),

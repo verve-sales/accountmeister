@@ -56,7 +56,7 @@ async function syncTeamOf(ws: string, userId: string, u: { unit: { id: number; n
   if (!u.unit) return 0;
   let team = await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.mocoUnitId, u.unit.id)) });
   if (!team) {
-    const [t] = await db.insert(schema.teams).values({ workspaceId: ws, key: `moco:${u.unit.id}`, name: u.unit.name, description: "Aus Moco übernommenes Team (Linienorganisation).", mocoUnitId: u.unit.id }).onConflictDoNothing().returning();
+    const [t] = await db.insert(schema.teams).values({ workspaceId: ws, key: `moco:${u.unit.id}`, name: u.unit.name, description: "Aus Moco übernommenes Team (Linienorganisation).", mocoUnitId: u.unit.id, isLine: true }).onConflictDoNothing().returning();
     team = t ?? (await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.key, `moco:${u.unit.id}`)) }));
     if (!team) return 0;
   }

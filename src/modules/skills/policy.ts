@@ -10,8 +10,9 @@ import { hasRole, type Actor } from "@/modules/identity/actor";
  *
  * Beziehung zur Person:
  *  - SELF: die Person selbst
- *  - LEAD: der Akteur leitet ein aktives Team, in dem die Person Mitglied ist. Teamleitungen untereinander sehen sich
- *          nicht; die Daten einer Teamleitung sieht außer ihr selbst nur die Geschäftsführung.
+ *  - LEAD: der Akteur leitet ein aktives LINIENTEAM (e183: Kennzeichen am Team, Moco-Teams sind es von selbst), in dem
+ *          die Person Mitglied ist. Die Leitung eines anderen Teams (Backoffice, Sales Operations, Arbeitsgruppen)
+ *          ist keine Teamleitung im Sinne der Kompetenzen. Teamleitungen untereinander sehen sich nicht; die Daten einer Teamleitung sieht außer ihr selbst nur die Geschäftsführung.
  *  - CEO:  Geschäftsführung (sieht alle)
  *  - NONE: alle anderen – auch Sales Operations, Backoffice, Verwaltung (ADMIN) und Coach
  */
@@ -19,7 +20,7 @@ export type Relation = "SELF" | "LEAD" | "CEO" | "NONE";
 
 export const PERSON_CAPS = ["person.view", "person.assignProfile", "person.confirm", "person.goals", "person.accessLog", "person.cvUpload", "person.selfAssess"] as const;
 export type PersonCap = (typeof PERSON_CAPS)[number];
-export const AREA_CAPS = ["catalog.view", "catalog.import", "catalog.edit", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run", "terms.manage", "academy.persons"] as const;
+export const AREA_CAPS = ["catalog.view", "catalog.import", "catalog.edit", "profiles.viewAll", "profiles.manage", "roster.view", "exchange.run", "terms.manage", "academy.persons", "teams.line", "exchange.names"] as const;
 export type AreaCap = (typeof AREA_CAPS)[number];
 
 /** Erlaubnisse je Beziehung. Was hier nicht steht, ist verboten. */
@@ -41,11 +42,11 @@ const CEO_SELF: ReadonlyArray<PersonCap> = ["person.assignProfile", "person.goal
 
 const isCeo = (a: Actor) => hasRole(a, "CEO");
 
-/** Teams, die der Akteur leitet (aktiv, im eigenen Arbeitsraum, ohne das Funktionsteam Sales Operations). */
+/** Linienteams, die der Akteur leitet (aktiv, im eigenen Arbeitsraum, als Linie gekennzeichnet, nie das Funktionsteam Sales Operations). */
 async function ledTeamIds(actor: Actor): Promise<string[]> {
   const rows = await db.query.teamMembers.findMany({ where: and(eq(schema.teamMembers.userId, actor.userId), eq(schema.teamMembers.role, "LEITUNG")), columns: { teamId: true } });
   if (!rows.length) return [];
-  const teams = await db.query.teams.findMany({ where: and(inArray(schema.teams.id, rows.map((r) => r.teamId)), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true)), columns: { id: true, key: true } });
+  const teams = await db.query.teams.findMany({ where: and(inArray(schema.teams.id, rows.map((r) => r.teamId)), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), eq(schema.teams.isLine, true)), columns: { id: true, key: true } });
   return teams.filter((t) => t.key !== "SALES_OPS").map((t) => t.id);
 }
 
@@ -61,11 +62,13 @@ async function ledMemberIds(actor: Actor): Promise<Set<string>> {
   const members = await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, teams), columns: { userId: true } });
   const ids = [...new Set(members.map((m) => m.userId))];
   if (!ids.length) return out;
-  const [leads, active] = await Promise.all([
-    db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.userId, ids), eq(schema.teamMembers.role, "LEITUNG")), columns: { userId: true } }),
+  const [leadRows, active] = await Promise.all([
+    db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.userId, ids), eq(schema.teamMembers.role, "LEITUNG")), columns: { userId: true, teamId: true } }),
     db.query.users.findMany({ where: and(inArray(schema.users.id, ids), eq(schema.users.workspaceId, actor.workspaceId), eq(schema.users.status, "ACTIVE")), columns: { id: true } }),
   ]);
-  const leadIds = new Set(leads.map((l) => l.userId));
+  // „Teamleitung“ ist, wer ein Linienteam leitet – die Leitung einer Arbeitsgruppe macht niemanden zur Teamleitung
+  const lineIds = leadRows.length ? new Set((await db.query.teams.findMany({ where: and(inArray(schema.teams.id, [...new Set(leadRows.map((l) => l.teamId))]), eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true), eq(schema.teams.isLine, true)), columns: { id: true, key: true } })).filter((t) => t.key !== "SALES_OPS").map((t) => t.id)) : new Set<string>();
+  const leadIds = new Set(leadRows.filter((l) => lineIds.has(l.teamId)).map((l) => l.userId));
   for (const u of active) if (!leadIds.has(u.id) && u.id !== actor.userId) out.add(u.id);
   return out;
 }
@@ -131,6 +134,8 @@ export async function canArea(actor: Actor, cap: AreaCap): Promise<boolean> {
     case "profiles.manage":
     case "terms.manage": // e172: Zuordnungstabelle und Begriffe ohne Katalogeintrag
     case "academy.persons": // e172: wer an der Academy teilnimmt und mit welcher Rolle
+    case "teams.line": // e183: welches Team fachliche Linie ist
+    case "exchange.names": // e183: welche Personen hinter ausstehenden Sendungen stehen
       return isCeo(actor);
     case "catalog.edit":
       return catalogEditable(actor);
@@ -154,6 +159,8 @@ const AREA_DENIED: Record<AreaCap, string> = {
   "exchange.run": "Den Austausch mit der Academy steuern Geschäftsführung und Verwaltung.",
   "terms.manage": "Die Zuordnung von CV-Begriffen zum Katalog pflegt die Geschäftsführung.",
   "academy.persons": "Wer an der Academy teilnimmt und mit welcher Rolle, legt die Geschäftsführung fest.",
+  "teams.line": "Welches Team fachliche Linie ist, legt die Geschäftsführung fest.",
+  "exchange.names": "Wer hinter einer ausstehenden Sendung steht, sieht nur die Geschäftsführung.",
 };
 
 export async function requireArea(actor: Actor, cap: AreaCap): Promise<void> {

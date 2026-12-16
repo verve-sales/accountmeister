@@ -443,10 +443,11 @@ export async function applyImport(actor: Actor, id: string, decisionsOverride?: 
       }
       let tid = action === "LINK" ? targetOf(it) : null;
       if (!tid) {
-        const [t] = await db.insert(schema.teams).values({ workspaceId: ws, key: `moco:${it.mocoId}`, name: it.name, description: "Aus Moco übernommenes Team (Linienorganisation).", mocoUnitId: it.mocoId }).onConflictDoNothing().returning({ id: schema.teams.id });
+        const [t] = await db.insert(schema.teams).values({ workspaceId: ws, key: `moco:${it.mocoId}`, name: it.name, description: "Aus Moco übernommenes Team (Linienorganisation).", mocoUnitId: it.mocoId, isLine: true }).onConflictDoNothing().returning({ id: schema.teams.id });
         tid = t?.id ?? (await db.query.teams.findFirst({ where: and(eq(schema.teams.workspaceId, ws), eq(schema.teams.key, `moco:${it.mocoId}`)) }))!.id;
         res.created.teams++;
       } else {
+        // e183: Verknüpfen ändert das Linien-Kennzeichen nicht – das setzt bei bestehenden Teams nur die Geschäftsführung
         await db.update(schema.teams).set({ mocoUnitId: it.mocoId, name: it.name, updatedAt: new Date() }).where(eq(schema.teams.id, tid));
       }
       for (const m of it.memberMocoIds) {

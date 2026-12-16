@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { getCurrentActor } from "@/modules/identity/session";
-import { exchangeStatus } from "@/modules/skills/academy";
+import { exchangeNames, exchangeStatus } from "@/modules/skills/academy";
 import { canArea } from "@/modules/skills/policy";
 import { skillsExchangeAction, skillsRetryClarifiedAction } from "../../actions";
 import { SkillTabs } from "../Tabs";
@@ -11,7 +11,7 @@ export const metadata = { title: "Kompetenzen – Austausch Academy" };
 
 const when = (d: Date | null) => (d ? d.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Berlin" }) : "noch nie");
 
-/** e129: Stand des Austauschs mit der Academy – Zahlen, keine Inhalte. Geschäftsführung und Verwaltung. */
+/** e129: Stand des Austauschs mit der Academy – Zahlen, keine Inhalte. Geschäftsführung und Verwaltung. e183: Namen hinter den Sendungen nur für die Geschäftsführung. */
 export default async function SkillExchangePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const actor = await getCurrentActor();
@@ -19,6 +19,7 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
   if (!(await canArea(actor, "exchange.run"))) notFound();
   const s = await exchangeStatus(actor);
   const on = s.mode !== "off";
+  const names = (await canArea(actor, "exchange.names")) ? await exchangeNames(actor) : null;
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Austausch mit der Academy</h1>
@@ -35,10 +36,32 @@ export default async function SkillExchangePage({ searchParams }: { searchParams
           {s.clarification > 0 && <tr><td>Braucht Klärung</td><td style={{ color: "var(--danger)" }}>{s.clarification} {s.clarification === 1 ? "Person hat" : "Personen haben"} die Academy abgelehnt – das wird nicht von selbst wiederholt. Nach der Klärung mit dem Academy-Team: „Geklärte Fälle erneut senden“.</td></tr>}
           <tr><td>Selbsteinschätzungen und Kursbelege</td><td>zuletzt abgeholt: {when(s.assessmentsSyncedAt)}</td></tr>
           <tr><td>Ausstehende Sendungen</td><td>{s.pending}{s.failed ? ` (davon ${s.failed} nach einem Fehler)` : ""}</td></tr>
+          <tr><td>Skillprofile</td><td><strong>{s.profileSync ? "werden geliefert" : "werden nicht geliefert"}</strong><span className="muted"> – {s.profileSync ? `zuletzt angekommen: ${when(s.profilesSentAt)}. Freigegebene Profile mit Name, Beschreibung und verlangten Stufen; gesendet wird nur nach einer Änderung` : "die Academy kennt nur die Profilnummern. Einschalten, sobald die Academy die Profile annehmen kann (Schalter ACADEMY_PROFILE_SYNC)"}</span></td></tr>
           <tr><td>Noch nie angemeldet</td><td>{s.withoutId} von {s.persons}<span className="muted"> – für sie ist der Austausch erst nach der ersten Anmeldung im Accountmeister möglich</span></td></tr>
           {s.lastError && <tr><td>Letzter Fehler</td><td>{s.lastError} <span className="muted">({when(s.lastErrorAt)})</span></td></tr>}
         </tbody></table>
       </section>
+      {names && (
+        <section className="card" id="sendungen">
+          <h2 className="font-semibold mb-1">Wer hinter den Sendungen steht</h2>
+          <p className="muted text-xs mb-2">Nur für die Geschäftsführung. Name, Art der Sendung und Grund – keine Stufen und keine Inhalte.</p>
+          {names.pending.length === 0 ? <p className="empty">Keine ausstehenden Sendungen.</p> : (
+            <div className="table-wrap"><table className="list text-sm">
+              <thead><tr><th>Person</th><th>Sendung</th><th>wartet seit</th><th>Grund</th></tr></thead>
+              <tbody>{names.pending.map((p, i) => <tr key={i}><td>{p.name}</td><td>{p.kind}</td><td>{when(p.since)}</td><td>{p.reason}</td></tr>)}</tbody>
+            </table></div>
+          )}
+          {names.lastSent.length > 0 && (
+            <details className="mt-3">
+              <summary className="text-sm">Zuletzt angekommen ({names.lastSent.length} {names.lastSent.length === 1 ? "Person" : "Personen"})</summary>
+              <div className="table-wrap"><table className="list text-sm">
+                <thead><tr><th>Person</th><th>letzte Sendung angekommen</th></tr></thead>
+                <tbody>{names.lastSent.map((p, i) => <tr key={i}><td>{p.name}</td><td>{when(p.at)}</td></tr>)}</tbody>
+              </table></div>
+            </details>
+          )}
+        </section>
+      )}
       {on && (
         <section className="card">
           <h2 className="font-semibold mb-2">Jetzt ausführen</h2>

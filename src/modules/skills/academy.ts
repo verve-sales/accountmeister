@@ -44,6 +44,8 @@ const itemSchema = z.object({
 const personSchema = z.object({ oid: z.string().uuid(), items: z.array(itemSchema).max(5000) });
 const pageSchema = z.object({ persons: z.array(personSchema).max(500), next: z.string().max(500).nullish() });
 export type AcademyPerson = z.infer<typeof personSchema>;
+/** e183: freigegebene Skillprofile – keine Personendaten */
+export type ProfilesBody = { profiles: { id: string; version: number; name: string; description: string | null; requirements: { entry: string; level: number | string }[] }[] };
 export type TargetsBody = { targets: { entry: string; level: number | string; profile: string; profileVersion: number; kind: "CURRENT" | "TARGET" }[] };
 export type ConfirmationsBody = { confirmations: { id: string; entry: string; level: number | string; at: string; note: string }[] };
 export type PersonBody = { email: string; name: string; academyRole: "learner" | "author"; active: boolean };
@@ -58,6 +60,8 @@ export interface AcademyClient {
   putConfirmations(oid: string, body: ConfirmationsBody): Promise<void>;
   putPerson(oid: string, body: PersonBody): Promise<void>;
   putAssessments(oid: string, body: AssessmentsBody): Promise<void>;
+  /** e183, Abruf 8: die vollständige Liste der freigegebenen Skillprofile */
+  putProfiles(body: ProfilesBody): Promise<void>;
 }
 
 /** Fehler der Schnittstelle – trägt nur Status und Abruf, nie Inhalte oder den Schlüssel. */
@@ -125,11 +129,12 @@ function httpClient(): AcademyClient {
     putConfirmations: async (oid, body) => void (await call("Abruf 5", "PUT", `/api/v1/persons/${person(oid)}/confirmations`, body)),
     putPerson: async (oid, body) => void (await call("Abruf 6", "PUT", `/api/v1/persons/${person(oid)}`, body)),
     putAssessments: async (oid, body) => void (await call("Abruf 7", "PUT", `/api/v1/persons/${person(oid)}/assessments`, body)),
+    putProfiles: async (body) => void (await call("Abruf 8", "PUT", "/api/v1/profiles", body)),
   };
 }
 
 /** Speicher für den Modus „fixture“ (Tests und Entwicklung) – nur erfundene Daten. */
-export const academyFixture: { catalog: CatalogPayload | null; persons: Map<string, AcademyPerson>; targets: Map<string, TargetsBody>; confirmations: Map<string, ConfirmationsBody>; people: Map<string, PersonBody>; selfs: Map<string, AssessmentsBody>; failPut: boolean; /** Status, mit dem Abruf 6 für diese Kennung abgelehnt wird (z. B. 409) */ rejectPerson: Map<string, number> } = { catalog: null, persons: new Map(), targets: new Map(), confirmations: new Map(), people: new Map(), selfs: new Map(), failPut: false, rejectPerson: new Map() };
+export const academyFixture: { catalog: CatalogPayload | null; persons: Map<string, AcademyPerson>; targets: Map<string, TargetsBody>; confirmations: Map<string, ConfirmationsBody>; people: Map<string, PersonBody>; selfs: Map<string, AssessmentsBody>; profiles: ProfilesBody | null; failPut: boolean; /** Status, mit dem Abruf 6 für diese Kennung abgelehnt wird (z. B. 409) */ rejectPerson: Map<string, number> } = { catalog: null, persons: new Map(), targets: new Map(), confirmations: new Map(), people: new Map(), selfs: new Map(), profiles: null, failPut: false, rejectPerson: new Map() };
 
 export function fixtureClient(): AcademyClient {
   const f = academyFixture;
@@ -159,11 +164,17 @@ export function fixtureClient(): AcademyClient {
       // wie vereinbart: eine leere Liste ohne Kennzeichen ändert nichts
       if (body.assessments.length || body.empty) f.selfs.set(oid, body);
     },
+    putProfiles: async (body) => {
+      if (f.failPut) throw new AcademyError("Abruf 8", 503, "");
+      f.profiles = body;
+    },
   };
 }
 
 export const academyEnabled = (): boolean => getConfig().ACADEMY_MODE !== "off";
 /** e172: Personendaten gehen nur hinaus, wenn der Schalter es erlaubt (die Academy muss Abruf 6 anbieten). */
+/** e183: die Skillprofile gehen nur hinaus, wenn der Schalter es erlaubt (die Academy muss Abruf 8 anbieten). */
+export const profileSyncEnabled = (): boolean => getConfig().ACADEMY_PROFILE_SYNC === "on";
 export const personSyncEnabled = (): boolean => getConfig().ACADEMY_PERSON_SYNC === "on" && getConfig().ACADEMY_EMAIL_DOMAINS.trim() !== "";
 export function academyClient(): AcademyClient {
   const mode = getConfig().ACADEMY_MODE;
@@ -448,8 +459,7 @@ export async function pushPending(workspaceId: string, opts: { userId?: string; 
   const selfHere = selfInAccountmeister(opts.selfSource);
   if (personSync) await markChangedPersons(workspaceId, opts.domains);
   const all = await db.query.skillOutbox.findMany({ where: and(eq(schema.skillOutbox.workspaceId, workspaceId), opts.userId ? eq(schema.skillOutbox.userId, opts.userId) : undefined) });
-  const isOpen = (o: (typeof all)[number]) => !o.sentAt || o.sentAt < o.dirtyAt;
-  const pending = all.filter((o) => isOpen(o) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere)).sort((a, b) => ORDER[a.kind]! - ORDER[b.kind]!);
+  const pending = openSendings(all, personSync, selfHere).sort((a, b) => ORDER[a.kind]! - ORDER[b.kind]!);
   if (!pending.length) return out;
   const users = await withAck(workspaceId, await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, workspaceId), inArray(schema.users.id, [...new Set(pending.map((p) => p.userId))])), columns: PERSON_COLS }));
   const userOf = new Map(users.map((u) => [u.id, u]));
@@ -556,6 +566,46 @@ export async function pushSoon(workspaceId: string, userId: string): Promise<voi
   await pushPending(workspaceId, { userId }).catch((e) => console.error("Academy senden", (e as Error).message));
 }
 
+/** e183: die freigegebenen Skillprofile mit Namen und verlangten Stufen – nur gültige Katalogeinträge, nach Nummer geordnet. */
+export async function buildProfiles(workspaceId: string): Promise<ProfilesBody> {
+  const profiles = await db.query.skillProfiles.findMany({ where: and(eq(schema.skillProfiles.workspaceId, workspaceId), eq(schema.skillProfiles.status, "VALID")) });
+  if (!profiles.length) return { profiles: [] };
+  const reqs = await db.query.skillProfileRequirements.findMany({ where: inArray(schema.skillProfileRequirements.profileId, profiles.map((p) => p.id)) });
+  const entries = reqs.length ? await db.query.skillEntries.findMany({ where: and(eq(schema.skillEntries.workspaceId, workspaceId), inArray(schema.skillEntries.id, [...new Set(reqs.map((r) => r.entryId))])), columns: { id: true, code: true, scale: true, status: true } }) : [];
+  const eById = new Map(entries.map((e) => [e.id, e]));
+  return {
+    profiles: profiles
+      .map((p) => ({
+        id: p.code, version: p.version, name: p.name, description: p.description,
+        requirements: reqs.filter((r) => r.profileId === p.id).flatMap((r) => { const e = eById.get(r.entryId); return e && e.status === "VALID" ? [{ entry: e.code, level: wireLevel(e.scale, r.level) }] : []; }).sort((a, b) => a.entry.localeCompare(b.entry)),
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  };
+}
+
+/**
+ * e183: Skillprofile an die Academy liefern – die vollständige Liste, nur wenn sie sich gegenüber dem zuletzt
+ * angekommenen Stand geändert hat (Prüfsumme). Ausgeschaltet, solange ACADEMY_PROFILE_SYNC nicht „on“ ist.
+ */
+export async function pushProfiles(workspaceId: string, opts: { client?: AcademyClient; enabled?: boolean; /** auch ohne Änderung senden – „Ausstehendes senden“ von Hand */ force?: boolean } = {}): Promise<{ sent: boolean; profiles: number; error: string | null }> {
+  if (!(opts.enabled ?? profileSyncEnabled())) return { sent: false, profiles: 0, error: null };
+  if (!opts.client && !academyEnabled()) return { sent: false, profiles: 0, error: null };
+  const body = await buildProfiles(workspaceId);
+  const hash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  const state = await db.query.skillSyncState.findFirst({ where: eq(schema.skillSyncState.workspaceId, workspaceId) });
+  if (state?.profilesSentHash === hash && !opts.force) return { sent: false, profiles: body.profiles.length, error: null };
+  // ohne freigegebene Profile wird nicht als Erstes eine leere Liste geschickt – erst, wenn vorher etwas angekommen war
+  if (!body.profiles.length && !state?.profilesSentHash) return { sent: false, profiles: 0, error: null };
+  try {
+    await (opts.client ?? academyClient()).putProfiles(body);
+  } catch (e) {
+    await noteError(workspaceId, e);
+    return { sent: false, profiles: body.profiles.length, error: e instanceof AcademyError ? e.message : "Unerwarteter Fehler beim Senden der Profile" };
+  }
+  await db.insert(schema.skillSyncState).values({ workspaceId, profilesSentHash: hash, profilesSentAt: new Date() }).onConflictDoUpdate({ target: schema.skillSyncState.workspaceId, set: { profilesSentHash: hash, profilesSentAt: new Date() } });
+  return { sent: true, profiles: body.profiles.length, error: null };
+}
+
 /** Tageslauf für alle Arbeitsräume: Katalog, geänderte Angaben, ausstehende Sendungen. */
 export async function runAcademyDaily(): Promise<Record<string, number> & { neueVorschlaege?: { workspaceId: string; userIds: string[] }[] }> {
   const out: Record<string, number> & { neueVorschlaege?: { workspaceId: string; userIds: string[] }[] } = { katalogNeu: 0, katalogGeaendert: 0, angaben: 0, gesendet: 0, fehler: 0, entwuerfeGeloescht: 0 };
@@ -577,13 +627,21 @@ export async function runAcademyDaily(): Promise<Record<string, number> & { neue
     const p = await pushPending(ws.id);
     out.gesendet! += p.gesendet;
     out.fehler! += p.fehler;
+    const pr = await pushProfiles(ws.id);
+    if (pr.sent) out.profile = (out.profile ?? 0) + pr.profiles;
+    if (pr.error) out.fehler!++;
   }
   return out;
 }
 
-export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number; /** e172 */ personSync: boolean; selfSource: string; clarification: number; participants: number; /** e173: aktive Personen ohne bestätigte Datenschutzinformation */ withoutAck: number };
+export type ExchangeStatus = { configError: string | null; mode: string; catalogVersion: string | null; catalogSyncedAt: Date | null; assessmentsSyncedAt: Date | null; lastError: string | null; lastErrorAt: Date | null; pending: number; failed: number; withoutId: number; persons: number; /** e172 */ personSync: boolean; selfSource: string; clarification: number; participants: number; /** e173: aktive Personen ohne bestätigte Datenschutzinformation */ withoutAck: number; /** e183 */ profileSync: boolean; profilesSentAt: Date | null };
 
 /** Stand des Austauschs – Zahlen, keine Inhalte und keine Namen. */
+/** Eine Regel für „ausstehend“: was der Versand zurzeit gar nicht anfasst (ausgeschaltete Art), zählt nicht. Versand, Zahl und Namensliste lesen dieselbe Menge. */
+function openSendings<T extends { kind: string; sentAt: Date | null; dirtyAt: Date }>(outbox: T[], personSync: boolean, selfHere: boolean): T[] {
+  return outbox.filter((o) => (!o.sentAt || o.sentAt < o.dirtyAt) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere));
+}
+
 export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
   await requireArea(actor, "exchange.run");
   const ws = actor.workspaceId;
@@ -595,9 +653,47 @@ export async function exchangeStatus(actor: Actor): Promise<ExchangeStatus> {
   const cfg = getConfig();
   const personSync = personSyncEnabled();
   const selfHere = selfInAccountmeister();
-  // was der Versand zurzeit gar nicht anfasst (ausgeschaltete Art), zählt nicht als ausstehend
-  const open = outbox.filter((o) => (!o.sentAt || o.sentAt < o.dirtyAt) && (o.kind !== "PERSON" || personSync) && (o.kind !== "ASSESSMENTS" || selfHere));
-  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError && !o.blockedReason).length, personSync, selfSource: cfg.ACADEMY_SELF_SOURCE, clarification: open.filter((o) => o.blockedReason).length, participants: users.filter((u) => academyEligible(u)).length, withoutAck: users.filter((u) => !u.privacyAck).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length };
+  const open = openSendings(outbox, personSync, selfHere);
+  return { configError: academyConfigError(), mode: getConfig().ACADEMY_MODE, catalogVersion: state?.catalogVersion ?? null, catalogSyncedAt: state?.catalogSyncedAt ?? null, assessmentsSyncedAt: state?.assessmentsSyncedAt ?? null, lastError: state?.lastError ?? null, lastErrorAt: state?.lastErrorAt ?? null, pending: open.length, failed: open.filter((o) => o.lastError && !o.blockedReason).length, personSync, selfSource: cfg.ACADEMY_SELF_SOURCE, clarification: open.filter((o) => o.blockedReason).length, participants: users.filter((u) => academyEligible(u)).length, withoutAck: users.filter((u) => !u.privacyAck).length, withoutId: users.filter((u) => !u.externalSubject || !OID.test(u.externalSubject)).length, persons: users.length, profileSync: profileSyncEnabled(), profilesSentAt: state?.profilesSentAt ?? null };
+}
+
+export type ExchangeNames = {
+  pending: { name: string; kind: string; since: Date; reason: string }[];
+  lastSent: { name: string; at: Date }[];
+};
+
+const KIND_LABEL: Record<string, string> = { PERSON: "Personendaten", TARGETS: "Ziel-Skills", CONFIRMATIONS: "Praxisbestätigungen", ASSESSMENTS: "Selbsteinschätzungen" };
+
+/**
+ * e183: Wer hinter den ausstehenden Sendungen steht und wann zuletzt je Person etwas angekommen ist – nur für die
+ * Geschäftsführung. Name, Art der Sendung und Grund; keine Stufen, keine Inhalte.
+ */
+export async function exchangeNames(actor: Actor): Promise<ExchangeNames> {
+  await requireArea(actor, "exchange.names");
+  const ws = actor.workspaceId;
+  const outbox = await db.query.skillOutbox.findMany({ where: eq(schema.skillOutbox.workspaceId, ws) });
+  if (!outbox.length) return { pending: [], lastSent: [] };
+  const users = await withAck(ws, await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, ws), inArray(schema.users.id, [...new Set(outbox.map((o) => o.userId))])), columns: { id: true, displayName: true, externalSubject: true, status: true, email: true, academyParticipant: true } }));
+  const off = !academyEnabled();
+  const un = new Map(users.map((u) => [u.id, u]));
+  const personSync = personSyncEnabled();
+  const selfHere = selfInAccountmeister();
+  const announced = new Set(outbox.filter((o) => o.kind === "PERSON" && o.sentHash).map((o) => o.userId));
+  const open = openSendings(outbox, personSync, selfHere);
+  const reason = (o: (typeof outbox)[number]): string => {
+    const u = un.get(o.userId);
+    if (off) return "der Austausch ist ausgeschaltet";
+    if (!u?.externalSubject || !OID.test(u.externalSubject)) return "wartet auf die erste Anmeldung im Accountmeister";
+    if (o.blockedReason) return "von der Academy abgelehnt – braucht Klärung";
+    if (o.kind !== "PERSON" && personSync && !announced.has(o.userId)) return u && !academyEligible(u) ? "die Person wird nicht an die Academy gemeldet (nimmt nicht teil oder Datenschutzinformation nicht bestätigt)" : "wartet, bis die Personendaten angekommen sind";
+    if (o.lastError) return "letzter Versuch gescheitert – wird wiederholt";
+    return "geht beim nächsten Lauf hinaus";
+  };
+  const pending = open.map((o) => ({ name: un.get(o.userId)?.displayName ?? "?", kind: KIND_LABEL[o.kind] ?? o.kind, since: o.dirtyAt, reason: reason(o) })).sort((a, b) => a.since.getTime() - b.since.getTime());
+  const last = new Map<string, Date>();
+  for (const o of outbox) if (o.sentAt && (!last.has(o.userId) || last.get(o.userId)! < o.sentAt)) last.set(o.userId, o.sentAt);
+  const lastSent = [...last.entries()].map(([id, at]) => ({ name: un.get(id)?.displayName ?? "?", at })).sort((a, b) => b.at.getTime() - a.at.getTime());
+  return { pending, lastSent };
 }
 
 /** Austausch von Hand auslösen (Geschäftsführung oder Verwaltung). */
@@ -620,7 +716,12 @@ export async function runExchange(actor: Actor, what: "catalog" | "assessments" 
         : `Vollabgleich: ${pl(r.geprueft)} geprüft, keine Abweichung. Der Stichtag kann gesetzt werden.`;
     } else {
       const r = await pushPending(actor.workspaceId);
-      msg = `Gesendet: ${r.gesendet}.`;
+      const pr = await pushProfiles(actor.workspaceId, { force: true });
+      msg = `Gesendet: ${r.gesendet}.${pr.sent ? ` ${pr.profiles} Skillprofile geliefert.` : ""}`;
+      if (pr.error) {
+        r.gruende.unshift(pr.error);
+        r.fehler++;
+      }
       // e166: Nur ein vollständiger Versand ist ein Erfolg. Sonst steht da, was nicht ging und warum – als Fehlermeldung.
       if (r.fehler || r.ohneKennung || r.klaerung || r.wartetAufPerson) {
         await recordAudit(db, actor, "skills.exchange_run", "WORKSPACE", actor.workspaceId, { was: what, gesendet: r.gesendet, fehler: r.fehler, wartet: r.ohneKennung, klaerung: r.klaerung, wartetAufPerson: r.wartetAufPerson });

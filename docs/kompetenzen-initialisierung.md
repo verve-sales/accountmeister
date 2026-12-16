@@ -73,7 +73,7 @@ Was bleibt, ist der Katalog: Er führt nur Deutsch und Englisch und keine Fachge
   gelten für die Academy.
 - Vorgang für Wiedereintritt mit neuem Microsoft-Konto – nicht gebaut; die Academy antwortet mit 409, der Fall steht
   unter „braucht Klärung“.
-- Kennzeichnung der Teams als fachliche Linie – nicht gebaut.
+- Kennzeichnung der Teams als fachliche Linie – seit e183 gebaut: Teams aus Moco sind Linie, andere nicht; die Geschäftsführung ändert das unter Kompetenzen › Personen › Linienteams. Nur die Leitung eines Linienteams gilt im Bereich Kompetenzen als Teamleitung.
 
 ## Architektur
 
@@ -99,3 +99,15 @@ Was bleibt, ist der Katalog: Er führt nur Deutsch und Englisch und keine Fachge
 - **Wenn sie umzieht, nach dem Stichtag:** der Schalter `ACADEMY_SELF_SOURCE` samt den `source`-Parametern, der
   SELF-Zweig und die Rücknahme-Logik in `toRows`/`pullAssessments`, `reconcileSelf`, die Textvarianten „in der Academy“.
 - **Sobald die Academy den Personenaufruf fest anbietet:** der Schalter `ACADEMY_PERSON_SYNC`.
+
+## Skillprofile an die Academy (e183, Abruf 8)
+
+Hinter dem Schalter `ACADEMY_PROFILE_SYNC` (Standard `off`). Eingeschaltet schickt der Accountmeister die vollständige
+Liste der freigegebenen Profile per `PUT /api/v1/profiles`:
+
+```json
+{ "profiles": [ { "id": "VP-0001", "version": 2, "name": "…", "description": "…", "requirements": [ { "entry": "VK-0027", "level": 3 }, { "entry": "VK-0119", "level": "B2" } ] } ] }
+```
+
+Gesendet wird im Tageslauf nur nach einer Änderung (Prüfsumme), von Hand über „Ausstehendes senden“ immer. Keine
+Personendaten. Erst einschalten, wenn die Academy den Abruf anbietet – sonst meldet jeder Lauf einen Fehler.

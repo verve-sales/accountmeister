@@ -116,7 +116,7 @@ describe("e175 der KI-Dienst ordnet Begriffe zu, die die Regel nicht kennt", () 
     const s = await ensureSeed();
     ws = s.workspaceId;
     await applyCatalog(ws, CATALOG);
-    const [team] = await db.insert(schema.teams).values({ workspaceId: ws, key: `test:${u()}`, name: `Team ${u()} (fiktiv)` }).returning();
+    const [team] = await db.insert(schema.teams).values({ workspaceId: ws, key: `test:${u()}`, isLine: true, name: `Team ${u()} (fiktiv)` }).returning();
     const mk = async (name: string, role: "LEITUNG" | "MITGLIED") => {
       const row = (await db.insert(schema.users).values({ workspaceId: ws, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)` }).returning())[0]!;
       await db.insert(schema.teamMembers).values({ teamId: team!.id, userId: row.id, role });

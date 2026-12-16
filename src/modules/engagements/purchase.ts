@@ -146,6 +146,10 @@ export async function savePurchaseRates(actor: Actor, items: PurchaseRateInput[]
         await recordAudit(tx, actor, "engagement.corrected", "ENGAGEMENT", i.engagementId, { ek: "geändert", ab: from, weg: "Einkaufskonditionen" });
       });
       saved++;
+      // e183: Ein neuer Satz ab einem Stichtag ist eine Vertragsänderung – das Backoffice bekommt die Übergabe.
+      // Der Satz selbst steht nicht im Text. Die Übergabe fängt eigene Fehler ab – der gespeicherte Satz bleibt.
+      const { handoverForChange } = await import("@/modules/conversion/handover");
+      await handoverForChange(actor, i.engagementId, "KONDITIONEN", `Einkaufssatz ab ${from.split("-").reverse().join(".")} geändert – Nachtrag mit dem Freelancer prüfen.`, { backofficeTitle: "Einkaufskonditionen geändert: Nachtrag mit dem Freelancer prüfen" });
     } catch (e) {
       // nur fachliche Meldungen gehen an die Oberfläche; alles andere wird protokolliert
       const known = e instanceof ValidationError || e instanceof ConflictError || e instanceof ForbiddenError || e instanceof NotFoundError;

@@ -3255,6 +3255,14 @@ export async function skillsExchangeAction(fd: FormData) {
   }, "");
 }
 
+export async function skillsSetLineTeamAction(fd: FormData) {
+  const isLine = fdText(fd, "isLine", 2) === "1";
+  return run("/kompetenzen/team#linienteams", async (actor) => {
+    const { setLineTeam } = await import("@/modules/skills/persons");
+    await setLineTeam(actor, fdId(fd, "teamId"), isLine);
+  }, isLine ? "Als Linienteam gekennzeichnet." : "Kennzeichen genommen – die Leitung dieses Teams sieht die Kompetenzen der Mitglieder nicht mehr.");
+}
+
 export async function skillsSeedStandardProfilesAction() {
   return run("/kompetenzen/profile", async (actor) => {
     const { seedStandardProfiles } = await import("@/modules/skills/profiles");

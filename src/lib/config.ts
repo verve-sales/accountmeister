@@ -103,6 +103,11 @@ const envSchema = z.object({
    */
   ACADEMY_PERSON_SYNC: z.enum(["off", "on"]).default("off"),
   /**
+   * e183: Freigegebene Skillprofile (Name, Beschreibung, verlangte Stufen) an die Academy liefern – PUT /api/v1/profiles.
+   * Erst einschalten, wenn die Academy den Aufruf anbietet und das Format bestätigt hat. Keine Personendaten.
+   */
+  ACADEMY_PROFILE_SYNC: z.enum(["off", "on"]).default("off"),
+  /**
    * e172: Wo die Selbsteinschätzung abgegeben wird – academy (Standard, bisher) | accountmeister (ab dem Stichtag).
    * Bei „accountmeister“ nimmt der Abruf nur noch Kursbelege an und die Selbsteinschätzungen gehen an die Academy.
    * Der Schalter kennt nur eine Richtung: Ein Zurückschalten würde hier abgegebene Einschätzungen beim nächsten Abruf

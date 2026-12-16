@@ -1788,6 +1788,8 @@ export const teams = pgTable(
     implicitRole: text("implicit_role"),
     isActive: boolean("is_active").notNull().default(true),
     mocoUnitId: integer("moco_unit_id"), // Moco-Team (Unit)
+    /** e183: fachliche Linie – nur die Leitung eines Linienteams gilt in den Kompetenzen als Teamleitung der Mitglieder */
+    isLine: boolean("is_line").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -3225,6 +3227,9 @@ export const skillSyncState = pgTable("skill_sync_state", {
   assessmentsSyncedAt: timestamp("assessments_synced_at", { withTimezone: true }),
   lastError: text("last_error"),
   lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  /** e183: Prüfsumme und Zeitpunkt der zuletzt angekommenen Skillprofile (Abruf 8) */
+  profilesSentHash: text("profiles_sent_hash"),
+  profilesSentAt: timestamp("profiles_sent_at", { withTimezone: true }),
 });
 
 /** Ausstehende Sendungen an die Academy (Ziel-Skills, Bestätigungen) je Person – vollständige Liste, wiederholbar. */

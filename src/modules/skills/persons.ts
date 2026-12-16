@@ -82,7 +82,8 @@ export async function personView(actor: Actor, userId: string): Promise<PersonVi
 
   // Teams und ihre Leitungen (Namen sichtbar – die Person soll wissen, wer ihren Bereich sieht)
   const teamIds = memberships.map((m) => m.teamId);
-  const teamRows = teamIds.length ? await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, ws), inArray(schema.teams.id, teamIds), eq(schema.teams.isActive, true)), columns: { id: true, name: true, key: true } }) : [];
+  const teamRows = teamIds.length ? await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, ws), inArray(schema.teams.id, teamIds), eq(schema.teams.isActive, true), eq(schema.teams.isLine, true)), columns: { id: true, name: true, key: true } }) : [];
+  // e183: nur Linienteams – ihre Leitung sieht den Bereich, die Leitung anderer Teams nicht
   const realTeams = teamRows.filter((t) => t.key !== "SALES_OPS");
   const leadRows = realTeams.length ? await db.query.teamMembers.findMany({ where: and(inArray(schema.teamMembers.teamId, realTeams.map((t) => t.id)), eq(schema.teamMembers.role, "LEITUNG")), columns: { teamId: true, userId: true } }) : [];
 
@@ -298,4 +299,31 @@ export async function setAcademyMembership(actor: Actor, userId: string, partici
   if (!u) throw new NotFoundError("Person");
   await db.update(schema.users).set({ academyParticipant: participant, academyRole: role, updatedAt: new Date() }).where(eq(schema.users.id, u.id));
   await recordAudit(db, actor, "skills.academy_membership", "USER", u.id, { teilnahme: participant, rolle: role, vorher: { teilnahme: u.academyParticipant, rolle: u.academyRole } });
+}
+
+export type LineTeam = { id: string; name: string; isLine: boolean; fromMoco: boolean; members: number; leads: string[] };
+
+/** e183: Teams mit dem Kennzeichen „Linie“ – für die Geschäftsführung. Keine Stufen, keine Kompetenzdaten. */
+export async function lineTeams(actor: Actor): Promise<LineTeam[]> {
+  await requireArea(actor, "teams.line");
+  const teams = (await db.query.teams.findMany({ where: and(eq(schema.teams.workspaceId, actor.workspaceId), eq(schema.teams.isActive, true)) })).filter((t) => t.key !== "SALES_OPS");
+  if (!teams.length) return [];
+  const members = await db.query.teamMembers.findMany({ where: inArray(schema.teamMembers.teamId, teams.map((t) => t.id)) });
+  const leadIds = [...new Set(members.filter((m) => m.role === "LEITUNG").map((m) => m.userId))];
+  const names = new Map((leadIds.length ? await db.query.users.findMany({ where: and(eq(schema.users.workspaceId, actor.workspaceId), inArray(schema.users.id, leadIds)), columns: { id: true, displayName: true } }) : []).map((u) => [u.id, u.displayName]));
+  return teams
+    .map((t) => ({ id: t.id, name: t.name, isLine: t.isLine, fromMoco: t.mocoUnitId != null, members: members.filter((m) => m.teamId === t.id).length, leads: members.filter((m) => m.teamId === t.id && m.role === "LEITUNG").map((m) => names.get(m.userId) ?? "?").sort() }))
+    .sort((a, b) => Number(b.isLine) - Number(a.isLine) || a.name.localeCompare(b.name, "de"));
+}
+
+/** e183: ein Team als fachliche Linie kennzeichnen oder das Kennzeichen nehmen – nur die Geschäftsführung. */
+export async function setLineTeam(actor: Actor, teamId: string, isLine: boolean): Promise<void> {
+  await requireArea(actor, "teams.line");
+  const team = await db.query.teams.findFirst({ where: and(eq(schema.teams.id, teamId), eq(schema.teams.workspaceId, actor.workspaceId)) });
+  if (!team || team.key === "SALES_OPS") throw new NotFoundError("Team");
+  if (team.isLine === isLine) return;
+  await db.transaction(async (tx) => {
+    await tx.update(schema.teams).set({ isLine, updatedAt: new Date() }).where(and(eq(schema.teams.id, team.id), eq(schema.teams.workspaceId, actor.workspaceId)));
+    await recordAudit(tx, actor, "skills.line_team_set", "TEAM", team.id, { linie: isLine });
+  });
 }

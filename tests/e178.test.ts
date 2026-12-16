@@ -21,7 +21,7 @@ type World = Awaited<ReturnType<typeof world>>;
 async function world() {
   const s = await ensureSeed();
   await applyCatalog(s.workspaceId, CATALOG);
-  const [team] = await db.insert(schema.teams).values([{ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team A ${u()} (fiktiv)` }]).returning();
+  const [team] = await db.insert(schema.teams).values([{ workspaceId: s.workspaceId, key: `test:${u()}`, isLine: true, name: `Team A ${u()} (fiktiv)` }]).returning();
   const entries = await db.query.skillEntries.findMany({ where: eq(schema.skillEntries.workspaceId, s.workspaceId) });
   const member = async (ack = true) => {
     const row = (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: `Nora Neu ${u()} (fiktiv)`, externalSubject: oid() }).returning())[0]!;

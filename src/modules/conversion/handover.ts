@@ -125,11 +125,15 @@ async function buildPayload(engagementId: string, conversionId: string | null, h
 }
 
 /** Übergabe anlegen und Backoffice sowie Sales Operations benachrichtigen. Eine offene Übergabe derselben Art wird aktualisiert statt verdoppelt. */
-export async function createHandover(actor: Actor, engagementId: string, kind: HandoverKind, opts: { conversionId?: string | null; hinweis?: string | null } = {}): Promise<HandoverRow> {
+export async function createHandover(actor: Actor, engagementId: string, kind: HandoverKind, opts: { conversionId?: string | null; hinweis?: string | null; /** e183: eigener Betreff und zusätzlich ans Backoffice – für Änderungen, die kein Moco-Nachzug sind */ backofficeTitle?: string } = {}): Promise<HandoverRow> {
   const e = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, engagementId), eq(schema.engagements.workspaceId, actor.workspaceId)) });
   if (!e) throw new NotFoundError("Einsatz");
   const payload = await buildPayload(e.id, opts.conversionId ?? null, opts.hinweis ?? null);
   const open = await db.query.backofficeHandovers.findFirst({ where: and(eq(schema.backofficeHandovers.engagementId, e.id), eq(schema.backofficeHandovers.kind, kind), eq(schema.backofficeHandovers.status, "OFFEN")) });
+  // e183: Der Hinweis einer noch offenen Übergabe geht nicht verloren, wenn eine zweite Änderung derselben Art dazukommt.
+  const prevHint = typeof (open?.payload as { hinweis?: unknown } | undefined)?.hinweis === "string" ? ((open!.payload as { hinweis: string }).hinweis) : "";
+  if (prevHint && opts.hinweis && !prevHint.includes(opts.hinweis)) payload.hinweis = `${prevHint} · ${opts.hinweis}`;
+  else if (prevHint && !opts.hinweis) payload.hinweis = prevHint;
   let row: HandoverRow;
   if (open) {
     [row] = (await db.update(schema.backofficeHandovers).set({ payload }).where(eq(schema.backofficeHandovers.id, open.id)).returning()) as [HandoverRow];
@@ -140,8 +144,8 @@ export async function createHandover(actor: Actor, engagementId: string, kind: H
   // e145: Projektanlage, Bestellnummer und Verlängerung in Moco macht Sales Operations; das Backoffice übernimmt danach
   // (Timesheets, Rechnungen). Gibt es niemanden mit der Rolle, geht der Hinweis ersatzweise ans Backoffice.
   const opsIds = await salesOpsUserIds(actor.workspaceId);
-  const recipients = opsIds.length ? opsIds : await backofficeUserIds(actor.workspaceId);
-  await notify(db, { workspaceId: actor.workspaceId, userIds: recipients, kind: "ZUGEWIESEN", title: `In Moco nachzuziehen (Sales Operations): ${handoverTask[kind]} – ${payload.person} bei ${payload.kunde}`, link: `/uebergaben/${row.id}`, actorUserId: actor.userId, dedupeKey: `handover:${row.id}:${open ? Date.now() : "neu"}` });
+  const recipients = opts.backofficeTitle ? [...new Set([...opsIds, ...(await backofficeUserIds(actor.workspaceId))])] : opsIds.length ? opsIds : await backofficeUserIds(actor.workspaceId);
+  await notify(db, { workspaceId: actor.workspaceId, userIds: recipients, kind: "ZUGEWIESEN", title: opts.backofficeTitle ? `${opts.backofficeTitle} – ${payload.person} bei ${payload.kunde}` : `In Moco nachzuziehen (Sales Operations): ${handoverTask[kind]} – ${payload.person} bei ${payload.kunde}`, link: `/uebergaben/${row.id}`, actorUserId: actor.userId, dedupeKey: `handover:${row.id}:${open ? Date.now() : "neu"}` });
   return row;
 }
 
@@ -264,7 +268,7 @@ export async function acknowledgeHandover(actor: Actor, id: string, raw: unknown
  * Übergabe für Verlängerung, Konditionsänderung oder Ende (e48: auch ohne Moco-Projekt; e136: nur, wenn von Hand etwas zu tun bleibt).
  * Fehler hier dürfen die auslösende Entscheidung nicht verhindern.
  */
-export async function handoverForChange(actor: Actor, engagementId: string, kind: "VERLAENGERT" | "KONDITIONEN" | "BEENDET", hinweis: string, opts: { mocoDone?: boolean } = {}): Promise<HandoverRow | null> {
+export async function handoverForChange(actor: Actor, engagementId: string, kind: "VERLAENGERT" | "KONDITIONEN" | "BEENDET", hinweis: string, opts: { mocoDone?: boolean; backofficeTitle?: string } = {}): Promise<HandoverRow | null> {
   try {
     const e = await db.query.engagements.findFirst({ where: eq(schema.engagements.id, engagementId), columns: { mocoProjectId: true, status: true, freelancerId: true } });
     if (!e) return null;
@@ -273,7 +277,7 @@ export async function handoverForChange(actor: Actor, engagementId: string, kind
     if (opts.mocoDone && !e.freelancerId) return null;
     // e48: auch ohne Moco-Projekt – dann ordnet das Backoffice das Projekt beim Quittieren zu
     const prior = await db.query.backofficeHandovers.findFirst({ where: eq(schema.backofficeHandovers.engagementId, engagementId), columns: { id: true } });
-    return await createHandover(actor, engagementId, kind, { hinweis: !e.mocoProjectId && !prior ? `${hinweis ? `${hinweis} · ` : ""}Am Einsatz hängt noch kein Moco-Projekt – bitte zuordnen.` : hinweis });
+    return await createHandover(actor, engagementId, kind, { hinweis: !e.mocoProjectId && !prior ? `${hinweis ? `${hinweis} · ` : ""}Am Einsatz hängt noch kein Moco-Projekt – bitte zuordnen.` : hinweis, backofficeTitle: opts.backofficeTitle });
   } catch (err) {
     console.error("Übergabe ans Backoffice", (err as Error).message);
     return null;

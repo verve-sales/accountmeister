@@ -60,7 +60,7 @@ type World = Awaited<ReturnType<typeof world>>;
 async function world() {
   const s = await ensureSeed();
   await applyCatalog(s.workspaceId, CATALOG);
-  const [team] = await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team ${u()} (fiktiv)` }).returning();
+  const [team] = await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, isLine: true, name: `Team ${u()} (fiktiv)` }).returning();
   const mk = async (name: string, role: "LEITUNG" | "MITGLIED" | null) => {
     const row = (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)` }).returning())[0]!;
     if (role) await db.insert(schema.teamMembers).values({ teamId: team!.id, userId: row.id, role });

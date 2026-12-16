@@ -36,7 +36,7 @@ async function world() {
   const s = await ensureSeed();
   await applyCatalog(s.workspaceId, CATALOG());
   const mkUser = async (name: string, withOid = true) => (await db.insert(schema.users).values({ workspaceId: s.workspaceId, email: `${u()}@verve.example`, displayName: `${name} ${u()} (fiktiv)`, externalSubject: withOid ? oid() : null }).returning())[0]!;
-  const mkTeam = async (name: string) => (await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team ${name} ${u()} (fiktiv)` }).returning())[0]!;
+  const mkTeam = async (name: string) => (await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, isLine: true, name: `Team ${name} ${u()} (fiktiv)` }).returning())[0]!;
   const [tA, tB] = [await mkTeam("A"), await mkTeam("B")];
   const [la, la2, lb, m1, m2, m3, so] = [await mkUser("Lea Leitung"), await mkUser("Lio Zweitleitung"), await mkUser("Ben Leitung"), await mkUser("Mia Mitglied"), await mkUser("Max Mitglied"), await mkUser("Moe Mitglied"), await mkUser("Sam Salesops")];
   await db.insert(schema.teamMembers).values([
@@ -129,6 +129,8 @@ describe("e129 Kompetenzen – Rechte: Beziehung zur Person", () => {
       "exchange.run": [false, false, true, false, true],
       "terms.manage": [false, false, true, false, false], // e172
       "academy.persons": [false, false, true, false, false], // e172
+      "teams.line": [false, false, true, false, false], // e183
+      "exchange.names": [false, false, true, false, false], // e183
     };
     expect(Object.keys(expected).sort()).toEqual([...AREA_CAPS].sort());
     const actors = [w.m1, w.la, w.ceo, w.so, w.admin];
@@ -675,7 +677,7 @@ describe("e129 Kompetenzen – Architekturregeln", () => {
         checked++;
       }
     }
-    expect(checked).toBe(56);
+    expect(checked).toBe(59);
   });
 
   it("jede Abfrage auf Personendaten nennt den Arbeitsraum", () => {

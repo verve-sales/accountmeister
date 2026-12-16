@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RECHNUNG_FRIST_ARBEITSTAGE } from "@/modules/kennzahlen/backoffice";
 import { notFound, redirect } from "next/navigation";
 import { isBackoffice } from "@/modules/conversion/profile";
 import { getCurrentActor } from "@/modules/identity/session";
@@ -65,7 +66,7 @@ export default async function AbrechnungPage({ searchParams }: { searchParams: S
           {next <= todayIso().slice(0, 7) && <Link href={`/abrechnung?monat=${next}`} className="btn btn-secondary btn-small">{monthLabel(next)} →</Link>}
         </nav>
       </div>
-      <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), abgerechnet wird bis zum 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Spalte „Moco“: Stunden laut Moco-Zeiterfassung (Tagesabgleich) – im Pilot bucht die Anwendung selbst. <Link href="/abrechnung/pilot" className="link">Pilot &amp; Rückmeldungen</Link></p>
+      <p className="muted text-sm">Berater laden bis zum 3. Arbeitstag hoch ({fmtDate(b.dueConsultant)}{b.overdueConsultant ? " – vorbei" : ""}), Ziel des Backoffice: Rechnung innerhalb von {RECHNUNG_FRIST_ARBEITSTAGE} Arbeitstagen nach Eingang des Timesheets (so zählt es die Kennzahl). Für pünktlich eingegangene Timesheets ist das der 5. Arbeitstag ({fmtDate(b.dueBilling)}{b.overdueBilling ? " – vorbei" : ""}). Die Originale liegen in SharePoint unter Timesheets › {month}. Nur das Backoffice sieht diese Seite. Spalte „Moco“: Stunden laut Moco-Zeiterfassung (Tagesabgleich) – im Pilot bucht die Anwendung selbst. <Link href="/abrechnung/pilot" className="link">Pilot &amp; Rückmeldungen</Link></p>
       <Feedback params={sp} />
       {bo && mocoEnabled() && (
         <form action={mocoBillingCheckAction} className="flex flex-wrap items-center gap-2 text-xs" data-inline>

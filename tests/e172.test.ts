@@ -76,7 +76,7 @@ async function world() {
     await db.insert(schema.skillPrivacyAcks).values({ userId: row.id, workspaceId: s.workspaceId, version: PRIVACY_VERSION });
     return row;
   };
-  const mkTeam = async (name: string) => (await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, name: `Team ${name} ${u()} (fiktiv)` }).returning())[0]!;
+  const mkTeam = async (name: string) => (await db.insert(schema.teams).values({ workspaceId: s.workspaceId, key: `test:${u()}`, isLine: true, name: `Team ${name} ${u()} (fiktiv)` }).returning())[0]!;
   const [tA, tB] = [await mkTeam("A"), await mkTeam("B")];
   const [la, la2, lb, m1, m2, m3, so] = [await mkUser("Lea Leitung"), await mkUser("Lio Zweitleitung"), await mkUser("Ben Leitung"), await mkUser("Mia Mitglied"), await mkUser("Max Mitglied"), await mkUser("Moe Mitglied"), await mkUser("Sam Salesops")];
   await db.insert(schema.teamMembers).values([
@@ -399,6 +399,11 @@ describe("e172 CV hochladen, Vorschau, Übernahme", () => {
     const up = await uploadCv(w.la, p.row.id, "cv.json", cvFile(p.row.displayName));
     const v = await cvPreview(w.la, up.uploadId);
     expect(v.person).toBe(p.row.displayName);
+    // e183: die Vorschau steht im Zugriffsprotokoll der Person – ein Eintrag je Tag, auch beim zweiten Öffnen
+    await cvPreview(w.la, up.uploadId);
+    const log = await db.query.skillAccessLog.findMany({ where: eq(schema.skillAccessLog.subjectUserId, p.row.id) });
+    expect(log.filter((l) => l.actorUserId === w.la.userId)).toHaveLength(1);
+    expect(log[0]!.relation).toBe("LEAD");
     const row = (label: string) => v.rows.find((r) => r.label === label)!;
     expect(row("React")).toMatchObject({ via: "DIRECT", entries: [{ code: "VK-0081" }], evidence: "2 Projekte, 17 Monate, zuletzt 2025" });
     expect(row("Excel")).toMatchObject({ via: "MAP", entries: [{ code: "VK-0901" }] });
