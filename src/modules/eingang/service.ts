@@ -902,6 +902,8 @@ export async function reassignIntake(actor: Actor, suggestionId: string, setupId
     if (learned.length) await recordAudit(db, actor, "account.keys_learned", "ACCOUNT", ctx.account.id, { domaenen: learned.length });
   }
   await db.update(schema.sources).set({ setupId: ctx.setup.id }).where(and(eq(schema.sources.id, sourceId), eq(schema.sources.workspaceId, actor.workspaceId)));
+  // e179: der noch offene Importauftrag zieht mit, sonst zeigt er ein Projekt, in dem die Quelle nicht mehr liegt
+  await db.update(schema.importJobs).set({ setupId: ctx.setup.id, accountId: ctx.account.id }).where(and(eq(schema.importJobs.sourceId, sourceId), eq(schema.importJobs.workspaceId, actor.workspaceId), inArray(schema.importJobs.status, ["UEBERNOMMEN", "AUSGEWERTET", "FEHLER"])));
   if (s.aiJobId) await db.update(schema.suggestions).set({ status: "UEBERHOLT" }).where(and(eq(schema.suggestions.aiJobId, s.aiJobId), inArray(schema.suggestions.status, ["NEU", "GEPRUEFT", "ZURUECKGESTELLT"])));
   const r = await eingangFromSource(actor, sourceId, { autoRoute: false }, deps);
   return { ...r, accountName: ctx.account.name, learned };
@@ -934,7 +936,12 @@ export async function assignIntakeSetup(actor: Actor, suggestionId: string, setu
     moved++;
   }
   const src = s.sourceIds[0];
-  if (src) await db.update(schema.sources).set({ setupId, accessClass: "SETUP" }).where(and(eq(schema.sources.id, src), isNull(schema.sources.setupId)));
+  if (src) {
+    await db.update(schema.sources).set({ setupId, accessClass: "SETUP" }).where(and(eq(schema.sources.id, src), isNull(schema.sources.setupId)));
+    // e179: auch der Importauftrag bekommt das Projekt – erst dann lässt er sich bestätigen
+    const target = await db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, setupId), columns: { accountId: true } });
+    if (target) await db.update(schema.importJobs).set({ setupId, accountId: target.accountId }).where(and(eq(schema.importJobs.sourceId, src), eq(schema.importJobs.workspaceId, actor.workspaceId), isNull(schema.importJobs.setupId)));
+  }
   return { moved, setupName };
 }
 
@@ -948,15 +955,21 @@ export async function moveIntakeCard(actor: Actor, suggestionId: string, setupId
   if (from && !canEditSetup(actor, from)) throw new ForbiddenError();
   const ctx = await loadSetupContext(actor, setupId);
   if (!ctx || !canEditSetup(actor, ctx)) throw new ForbiddenError("In diesem Projekt darfst du nicht arbeiten.");
+  const sameAccount = s.accountId === ctx.account.id;
+  await db.update(schema.suggestions).set(cardMovePatch(s, ctx)).where(eq(schema.suggestions.id, s.id));
+  await recordAudit(db, actor, "suggestion.moved", "SUGGESTION", s.id, { nach: ctx.setup.id, kundeGewechselt: !sameAccount });
+  return { accountName: ctx.account.name, setupName: ctx.setup.name };
+}
+
+/**
+ * Die eine Regel, was beim Umziehen einer Karte in ein anderes Projekt geschieht (e47, e179): Projekt und Kunde wechseln;
+ * wechselt der Kunde, fallen die Bezüge auf Objekte des alten Kunden weg, nur ein Termin bleibt.
+ */
+export function cardMovePatch(s: SuggestionRow, ctx: SetupContext) {
   const p = (s.payload ?? {}) as { resolved?: Record<string, unknown> } & Record<string, unknown>;
   const sameAccount = s.accountId === ctx.account.id;
   const payload = sameAccount ? p : { ...p, resolved: p.resolved?.dueDate ? { dueDate: p.resolved.dueDate } : {} };
-  await db
-    .update(schema.suggestions)
-    .set({ setupId: ctx.setup.id, accountId: ctx.account.id, payload, opportunityId: sameAccount ? s.opportunityId : null, objectId: sameAccount ? s.objectId : null, objectType: sameAccount ? s.objectType : null, version: s.version + 1 })
-    .where(eq(schema.suggestions.id, s.id));
-  await recordAudit(db, actor, "suggestion.moved", "SUGGESTION", s.id, { nach: ctx.setup.id, kundeGewechselt: !sameAccount });
-  return { accountName: ctx.account.name, setupName: ctx.setup.name };
+  return { setupId: ctx.setup.id, accountId: ctx.account.id, payload, opportunityId: sameAccount ? s.opportunityId : null, objectId: sameAccount ? s.objectId : null, objectType: sameAccount ? s.objectType : null, version: s.version + 1 };
 }
 
 const DISCARD_REASONS = ["UNPASSEND", "FALSCHE_ANNAHME", "BEREITS_ERLEDIGT", "KEIN_AKTUELLER_ANLASS"] as const;

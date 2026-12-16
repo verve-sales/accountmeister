@@ -974,6 +974,23 @@ export const importJobs = pgTable(
   (t) => [uniqueIndex("import_jobs_external_uq").on(t.workspaceId, t.kind, t.externalKey), index("import_jobs_actor_idx").on(t.actorUserId)],
 );
 
+/**
+ * e179: Postfachobjekte, die die Person nicht importieren will. Gespeichert wird nur die Kennung des Objekts – kein
+ * Betreff, kein Absender, kein Inhalt. Die Liste „Aus dem eigenen Postfach importieren“ blendet sie aus.
+ */
+export const mailboxIgnored = pgTable(
+  "mailbox_ignored",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // MAIL | TERMIN | CHAT
+    externalId: text("external_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("mailbox_ignored_uq").on(t.userId, t.kind, t.externalId), check("mailbox_ignored_kind_ck", sql`${t.kind} in ('MAIL','TERMIN','CHAT')`)],
+);
+
 /** Quellenversion: bei erneutem Import mit verändertem Inhalt entsteht eine neue Version, die alte bleibt (15.3) */
 export const sourceVersions = pgTable(
   "source_versions",

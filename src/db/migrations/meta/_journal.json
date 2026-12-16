@@ -575,6 +575,13 @@
       "when": 1797194336216,
       "tag": "0081_cv_zuordnung_ki",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797409834939,
+      "tag": "0082_postfach_ignoriert",
+      "breakpoints": true
     }
   ]
 }

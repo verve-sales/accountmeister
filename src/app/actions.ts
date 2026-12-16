@@ -651,6 +651,53 @@ export async function confirmImportAction(fd: FormData) {
   }, "Import bestätigt und protokolliert.");
 }
 
+/** e179: falsch zugeordneten Import in das richtige Projekt hängen */
+export async function reassignImportAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/eingang", async (actor) => {
+    const { reassignImport } = await import("@/modules/imports/service");
+    const r = await reassignImport(actor, data);
+    throw new PendingInfo(`„${r.title}“ liegt jetzt bei ${r.accountName} · ${r.setupName}.${r.moved ? ` ${r.moved} ${r.moved === 1 ? "offener Vorschlag ist" : "offene Vorschläge sind"} mit umgezogen${r.accountChanged ? "; Bezüge auf den alten Kunden sind gelöst" : ""}.` : ""}${r.kept ? ` ${r.kept} schon ${r.kept === 1 ? "übernommener Vorschlag bleibt" : "übernommene Vorschläge bleiben"}, wo ${r.kept === 1 ? "er ist" : "sie sind"}.` : ""}${r.elsewhere ? ` ${r.elsewhere} ${r.elsewhere === 1 ? "Vorschlag liegt" : "Vorschläge liegen"} schon in einem anderen Projekt oder ${r.elsewhere === 1 ? "stammt" : "stammen"} aus mehreren Quellen und ${r.elsewhere === 1 ? "ist" : "sind"} nicht mit umgezogen.` : ""}${r.persons ? ` Achtung: ${r.persons} aus der Prüfliste angelegte ${r.persons === 1 ? "Person steht" : "Personen stehen"} noch beim alten Kunden – bitte dort prüfen.` : ""}`);
+  }, "");
+}
+
+/** e179: Import verwerfen und seinen Inhalt löschen */
+export async function discardImportAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run("/eingang", async (actor) => {
+    const { discardImport } = await import("@/modules/imports/service");
+    const r = await discardImport(actor, data);
+    throw new PendingInfo(`„${r.title}“ verworfen: Quelle${r.suggestions ? ` und ${r.suggestions} ${r.suggestions === 1 ? "Vorschlag" : "Vorschläge"}` : ""} gelöscht.${r.ignored ? " Das Postfachobjekt ist ab jetzt ignoriert und taucht in der Auswahl nicht mehr auf." : ""}`);
+  }, "");
+}
+
+const mailboxBack = (fd: FormData) => {
+  const art = String(fd.get("art") ?? "");
+  const q = String(fd.get("q") ?? "").slice(0, 120);
+  const p = new URLSearchParams();
+  if (art === "TERMIN" || art === "CHAT") p.set("art", art);
+  if (q) p.set("q", q);
+  if (fd.get("zeigen") === "ignorierte") p.set("zeigen", "ignorierte");
+  return `/eingang${p.size ? `?${p}` : ""}#postfach`;
+};
+
+/** e179: Postfachobjekt nicht importieren – aus der eigenen Auswahl ausblenden */
+export async function ignoreMailboxItemAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(mailboxBack(fd), async (actor) => {
+    const { ignoreMailboxItem } = await import("@/modules/imports/service");
+    await ignoreMailboxItem(actor, data);
+  }, "Ignoriert – das Objekt taucht in deiner Auswahl nicht mehr auf.");
+}
+
+export async function unignoreMailboxItemAction(fd: FormData) {
+  const data = formToObject(fd);
+  return run(mailboxBack(fd), async (actor) => {
+    const { unignoreMailboxItem } = await import("@/modules/imports/service");
+    await unignoreMailboxItem(actor, data);
+  }, "Wieder in der Auswahl.");
+}
+
 // --- Führungsebenen ------------------------------------------------------------
 
 export async function createSupportRequestAction(fd: FormData) {

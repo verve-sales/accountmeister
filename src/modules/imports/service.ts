@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, arrayContains, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
 import { ConflictError, ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
@@ -354,6 +354,164 @@ export async function confirmImport(actor: Actor, raw: unknown) {
     await recordAudit(tx, actor, "import.confirmed", "IMPORT", job.id);
     return u;
   });
+}
+
+// ---------------------------------------------------------------------------
+// e179: Import umhängen, Import verwerfen, Postfachobjekte ignorieren
+// ---------------------------------------------------------------------------
+
+const OPEN_SUGGESTION = ["NEU", "GEPRUEFT", "ZURUECKGESTELLT"] as const;
+const TAKEN_SUGGESTION = ["ANGENOMMEN", "VERAENDERT", "ERLEDIGT"] as const;
+const MAILBOX_KINDS = ["MAIL", "TERMIN", "CHAT"] as const;
+type MailboxKind = (typeof MAILBOX_KINDS)[number];
+
+/** Den eigenen, noch nicht abgeschlossenen Import laden. Fremde Importe gibt es für den Akteur nicht. */
+async function requireOwnOpenImport(actor: Actor, importJobId: string) {
+  const job = await db.query.importJobs.findFirst({ where: and(eq(schema.importJobs.id, importJobId), eq(schema.importJobs.workspaceId, actor.workspaceId)) });
+  if (!job || job.actorUserId !== actor.userId) throw new NotFoundError("Import");
+  if (job.status === "BESTAETIGT") throw new TransitionError("Der Import ist schon bestätigt – er lässt sich nicht mehr umhängen oder verwerfen.");
+  if (job.status === "VERWORFEN") throw new TransitionError("Der Import ist schon verworfen.");
+  const source = job.sourceId ? await db.query.sources.findFirst({ where: and(eq(schema.sources.id, job.sourceId), eq(schema.sources.workspaceId, actor.workspaceId)) }) : null;
+  // Sperren ist ein eigenes, begründetes Verfahren der Verwaltung – daran führt hier kein Weg vorbei
+  if (source?.isLocked) throw new TransitionError("Die Quelle dieses Imports ist gesperrt. Umhängen oder Löschen geht nur über die Verwaltung.");
+  // Läuft die Auswertung noch, kämen ihre Karten nach dem Umhängen im alten Projekt an oder nach dem Löschen ohne Quelle
+  const running = await db.query.aiJobs.findFirst({ where: and(eq(schema.aiJobs.workspaceId, actor.workspaceId), eq(schema.aiJobs.actorUserId, actor.userId), eq(schema.aiJobs.type, "EINGANG"), eq(schema.aiJobs.status, "GESTARTET"), gte(schema.aiJobs.startedAt, new Date(Date.now() - 15 * 60_000))), columns: { id: true } });
+  if (running) throw new TransitionError("Gerade läuft noch eine Auswertung deiner Importe. Bitte warte, bis sie fertig ist (ein bis zwei Minuten), und versuch es dann noch einmal.");
+  return { job, source };
+}
+
+const suggestionsOfSource = (tx: Pick<typeof db, "query">, workspaceId: string, sourceId: string) =>
+  tx.query.suggestions.findMany({ where: and(eq(schema.suggestions.workspaceId, workspaceId), arrayContains(schema.suggestions.sourceIds, [sourceId])) });
+const isOpen = (s: { status: string }) => (OPEN_SUGGESTION as readonly string[]).includes(s.status);
+const isTaken = (s: { status: string }) => (TAKEN_SUGGESTION as readonly string[]).includes(s.status);
+
+export const reassignImportInput = z.object({ importJobId: z.string().min(1), setupId: z.string().min(1, "Bitte das richtige Projekt wählen.") });
+export type ReassignResult = { title: string; setupName: string; accountName: string; moved: number; kept: number; elsewhere: number; persons: number; accountChanged: boolean };
+
+/**
+ * Falsch zugeordneten Import in das richtige Projekt hängen (auch zu einem anderen Kunden). In einem Schritt ziehen mit:
+ * der Auftrag, die Quelle und die offenen Vorschläge, die im bisherigen Projekt des Imports liegen und nur aus dieser
+ * Quelle stammen. Bezüge auf Objekte des alten Kunden fallen dabei weg. Nicht angefasst wird, was schon übernommen
+ * wurde (z. B. eine Aufgabe), was jemand einzeln woandershin verschoben hat und was die Prüfliste beim alten Kunden
+ * angelegt hat – die Rückgabe zählt das, damit die Rückmeldung es sagen kann. Der Empfängerkreis der Quelle bleibt.
+ */
+export async function reassignImport(actor: Actor, raw: unknown): Promise<ReassignResult> {
+  const parsed = reassignImportInput.safeParse(raw);
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+  const { job, source } = await requireOwnOpenImport(actor, parsed.data.importJobId);
+  if (job.setupId === parsed.data.setupId && (!source || source.setupId === parsed.data.setupId)) throw new ValidationError("Der Import liegt schon in diesem Projekt.");
+  const ctx = await requireEditableCtx(actor, parsed.data.setupId);
+  const accountChanged = job.accountId !== ctx.account.id;
+  const { cardMovePatch } = await import("@/modules/eingang/service");
+  return db.transaction(async (tx) => {
+    const [moved] = await tx
+      .update(schema.importJobs)
+      .set({ setupId: ctx.setup.id, accountId: ctx.account.id, scopeSummary: (job.scopeSummary ?? "").replace("Kunde noch offen", "Kunde von Hand zugeordnet") || null, updatedAt: new Date(), version: job.version + 1 })
+      .where(and(eq(schema.importJobs.id, job.id), eq(schema.importJobs.version, job.version), inArray(schema.importJobs.status, ["VORGESCHLAGEN", "UEBERNOMMEN", "AUSGEWERTET", "FEHLER"])))
+      .returning({ id: schema.importJobs.id });
+    if (!moved) throw new ConflictError();
+    if (source) await tx.update(schema.sources).set({ setupId: ctx.setup.id }).where(eq(schema.sources.id, source.id));
+    const sugg = source ? await suggestionsOfSource(tx, actor.workspaceId, source.id) : [];
+    // mit umziehen darf nur, was noch offen ist, allein aus dieser Quelle stammt und dort liegt, wo der Import lag
+    const here = (s: (typeof sugg)[number]) => isOpen(s) && s.sourceIds.length === 1 && (s.setupId === job.setupId || s.setupId === source?.setupId || s.setupId === null);
+    const move = sugg.filter(here);
+    for (const s of move) {
+      if (s.type === "KARTE") {
+        await tx.update(schema.suggestions).set(cardMovePatch(s, ctx)).where(eq(schema.suggestions.id, s.id));
+        await recordAudit(tx, actor, "suggestion.moved", "SUGGESTION", s.id, { nach: ctx.setup.id, kundeGewechselt: s.accountId !== ctx.account.id });
+      } else {
+        // Vorschläge ohne Karte (ältere Auswertung): Projekt wechseln; Bezüge auf den alten Kunden lösen
+        await tx.update(schema.suggestions).set({ setupId: ctx.setup.id, accountId: ctx.account.id, reviewId: null, ...(accountChanged ? { opportunityId: null, objectId: null, objectType: null } : {}), version: s.version + 1 }).where(eq(schema.suggestions.id, s.id));
+      }
+    }
+    const persons = accountChanged ? (await tx.query.mergeReviewItems.findMany({ where: and(eq(schema.mergeReviewItems.importJobId, job.id), eq(schema.mergeReviewItems.status, "NEUE_PERSON")), columns: { id: true } })).length : 0;
+    const kept = sugg.filter(isTaken).length;
+    const elsewhere = sugg.filter((s) => isOpen(s) && !here(s)).length;
+    await recordAudit(tx, actor, "import.reassigned", "IMPORT", job.id, { von: job.setupId, nach: ctx.setup.id, kundeGewechselt: accountChanged, vorschlaege: move.length });
+    return { title: job.title, setupName: ctx.setup.name, accountName: ctx.account.name, moved: move.length, kept, elsewhere, persons, accountChanged };
+  });
+}
+
+export const discardImportInput = z.object({ importJobId: z.string().min(1), sure: z.union([z.boolean(), z.string()]).optional() });
+
+const mailboxRef = (job: { kind: string; externalKey: string }): { kind: MailboxKind; externalId: string } | null => {
+  if (!(MAILBOX_KINDS as readonly string[]).includes(job.kind)) return null;
+  const marker = `:${job.kind}:`;
+  const at = job.externalKey.indexOf(marker);
+  return at < 0 ? null : { kind: job.kind as MailboxKind, externalId: job.externalKey.slice(at + marker.length) };
+};
+
+const IN_USE = "Die Quelle dieses Imports wird schon an anderer Stelle verwendet (zum Beispiel als Beleg, in einer Unterlage oder für eine daraus angelegte Person) – der Import lässt sich deshalb hier nicht löschen. Du kannst ihn umhängen oder bestätigen; soll der Text trotzdem weg, kann die Verwaltung die Quelle sperren.";
+
+/**
+ * Import verwerfen und seinen Inhalt löschen: Quelle mit allen Fassungen, Prüfliste, die noch nicht übernommenen
+ * Vorschläge (offene wie abgelehnte – sie enthalten Zitate aus dem Text) und der Importauftrag selbst. Geht nur, solange
+ * nichts aus dem Import übernommen oder weiterverwendet wurde – sonst hinge das an einer gelöschten Quelle. Ein
+ * Postfachobjekt kommt danach auf die Liste „ignoriert“, damit es nicht wieder auftaucht.
+ */
+export async function discardImport(actor: Actor, raw: unknown): Promise<{ title: string; suggestions: number; ignored: boolean }> {
+  const parsed = discardImportInput.safeParse(raw);
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+  const { job } = await requireOwnOpenImport(actor, parsed.data.importJobId);
+  const sure = parsed.data.sure;
+  if (!(sure === true || sure === "true" || sure === "on")) throw new ValidationError("Bitte bestätigen, dass der Import mit seinem Inhalt gelöscht werden soll.");
+  const ref = mailboxRef(job);
+  try {
+    return await db.transaction(async (tx) => {
+      // zuerst der Auftrag – mit Versionsbedingung: ein gleichzeitig bestätigter oder umgehängter Import wird nicht gelöscht
+      await tx.delete(schema.mergeReviewItems).where(eq(schema.mergeReviewItems.importJobId, job.id));
+      if (job.sourceId) await tx.delete(schema.sourceVersions).where(eq(schema.sourceVersions.sourceId, job.sourceId));
+      const [gone] = await tx.delete(schema.importJobs).where(and(eq(schema.importJobs.id, job.id), eq(schema.importJobs.version, job.version))).returning({ id: schema.importJobs.id });
+      if (!gone) throw new ConflictError();
+      let deleted = 0;
+      if (job.sourceId) {
+        const sugg = await suggestionsOfSource(tx, actor.workspaceId, job.sourceId);
+        const taken = sugg.filter(isTaken).length;
+        if (taken) throw new ConflictError(`Aus diesem Import ${taken === 1 ? "ist schon 1 Vorschlag" : `sind schon ${taken} Vorschläge`} übernommen worden – er lässt sich deshalb nicht mehr löschen. Du kannst ihn in das richtige Projekt umhängen oder bestätigen.`);
+        const inArtifact = await tx.query.artifactVersions.findFirst({ where: arrayContains(schema.artifactVersions.sourceIds, [job.sourceId]), columns: { id: true } });
+        if (inArtifact) throw new ConflictError(IN_USE);
+        for (const s of sugg) {
+          // ein Vorschlag aus mehreren Quellen verliert nur diese Quelle
+          if (s.sourceIds.length > 1) await tx.update(schema.suggestions).set({ sourceIds: s.sourceIds.filter((x) => x !== job.sourceId), version: s.version + 1 }).where(eq(schema.suggestions.id, s.id));
+          else {
+            await tx.delete(schema.suggestions).where(eq(schema.suggestions.id, s.id));
+            deleted++;
+          }
+        }
+        await tx.delete(schema.sources).where(and(eq(schema.sources.id, job.sourceId), eq(schema.sources.workspaceId, actor.workspaceId)));
+      }
+      if (ref) await tx.insert(schema.mailboxIgnored).values({ workspaceId: actor.workspaceId, userId: actor.userId, kind: ref.kind, externalId: ref.externalId }).onConflictDoNothing();
+      // bewusst ohne Titel: das Protokoll hält fest, dass gelöscht wurde, nicht was darin stand
+      await recordAudit(tx, actor, "import.discarded", "IMPORT", job.id, { art: job.kind, vorschlaege: deleted });
+      return { title: job.title, suggestions: deleted, ignored: !!ref };
+    });
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+    if (code === "23503") throw new ConflictError(IN_USE);
+    throw e;
+  }
+}
+
+export const mailboxItemInput = z.object({ kind: z.enum(MAILBOX_KINDS), externalId: z.string().min(1).max(600) });
+
+/** Ein Postfachobjekt nicht importieren wollen: Es verschwindet aus der eigenen Auswahlliste. Gespeichert wird nur seine Kennung. */
+export async function ignoreMailboxItem(actor: Actor, raw: unknown): Promise<void> {
+  const parsed = mailboxItemInput.safeParse(raw);
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+  await db.insert(schema.mailboxIgnored).values({ workspaceId: actor.workspaceId, userId: actor.userId, kind: parsed.data.kind, externalId: parsed.data.externalId }).onConflictDoNothing();
+}
+
+/** Ein ignoriertes Postfachobjekt wieder in der Auswahlliste zeigen. */
+export async function unignoreMailboxItem(actor: Actor, raw: unknown): Promise<void> {
+  const parsed = mailboxItemInput.safeParse(raw);
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+  await db.delete(schema.mailboxIgnored).where(and(eq(schema.mailboxIgnored.userId, actor.userId), eq(schema.mailboxIgnored.workspaceId, actor.workspaceId), eq(schema.mailboxIgnored.kind, parsed.data.kind), eq(schema.mailboxIgnored.externalId, parsed.data.externalId)));
+}
+
+/** Kennungen („ART:Kennung“) der Postfachobjekte, die die Person ignoriert. */
+export async function ignoredMailboxKeys(actor: Actor): Promise<Set<string>> {
+  const rows = await db.query.mailboxIgnored.findMany({ where: and(eq(schema.mailboxIgnored.userId, actor.userId), eq(schema.mailboxIgnored.workspaceId, actor.workspaceId)), columns: { kind: true, externalId: true } });
+  return new Set(rows.map((r) => `${r.kind}:${r.externalId}`));
 }
 
 export async function listMyImports(actor: Actor) {
