@@ -74,3 +74,9 @@ export const KENNZAHL_LABEL: Record<KennzahlKey, string> = {
   bestellnummerFehlt: "Einsätze ohne Bestellnummer",
   freelancerVertragOffen: "Einsätze ohne unterschriebenen Freelancer-Vertrag",
 };
+
+/**
+ * e180: Plantage je Person und Monat für jeden Monatswert in Euro (Planumsatz der Einsätze, Monatswert der Pipeline).
+ * Entscheidung der Geschäftsführung, Dezember 2026: 18 statt 20. Die Regeln dazu stehen in kennzahlen/planumsatz.
+ */
+export const PLAN_TAGE_JE_MONAT = 18;

@@ -1004,7 +1004,7 @@ async function SalesOpsKpis({ actor }: { actor: Actor }) {
     <div>
       {/* e150: vier Kennzahlen, die heute eine Handlung verlangen; alles Weitere als Zeile darunter – nichts fällt weg */}
       <KpiRow>
-        {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Umsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
+        {rev.revenueMonth != null && <KpiTile value={eur(rev.revenueMonth)} label={`Planumsatz je Monat, laufend${rev.expiringMonth ? ` · ${eur(rev.expiringMonth)} davon ohne Entscheidung` : ""}${planned ? ` · ${eur(planned)} geplant` : ""}`} href="/einsaetze/verlaengerungen" />}
         <KpiTile value={k.anzustossen} label={KENNZAHL_LABEL.verlaengerungAnzustossen} href="/einsaetze/verlaengerungen#anstossen" tone={t(k.anzustossen)} />
         <KpiTile value={k.nichtImGleichlauf} label={k.gleichlaufUeberfaellig ? `nicht im Gleichlauf mit Moco · ${k.gleichlaufUeberfaellig} überfällig` : "nicht im Gleichlauf mit Moco"} href="/gleichlauf" tone={t(k.nichtImGleichlauf)} />
         <KpiTile value={k.unterlagenOffen} label={KENNZAHL_LABEL.unterlagenOffen} href="/einsaetze?f=vertrag_offen" tone={t(k.unterlagenOffen)} />

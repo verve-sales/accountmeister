@@ -41,7 +41,7 @@ beide stehen benannt nebeneinander.
 | Verlängerungen offen | anzustoßen plus zu entscheiden (angestoßen, Antwort fehlt) | Start „Verlängerungen offen“ |
 | überfällige Aufgaben und Check-ins | Aufgaben mit Fälligkeit vor heute plus Check-ins, die fällig oder angefragt und nicht erledigt sind, je zuständiger Person | Start „Team“ |
 | Freelancer-Check-in überfällig | je Einsatz der älteste überfällige Check-in der Freelancer-Seite – auch wenn ein Kunden-Check-in früher fällig ist | Check-ins |
-| Pipeline gewichtet | Satz × 20 Tage × Gewicht der Stufe; Chancen, deren Einsatz schon läuft, zählen nicht mit (sie stehen im laufenden Umsatz) | Pipeline, BDs im Vergleich, Start der Geschäftsführung |
+| Pipeline gewichtet | Satz × 18 Plantage × Gewicht der Stufe; Chancen, deren Einsatz schon läuft, zählen nicht mit (sie stehen im laufenden Umsatz) | Pipeline, BDs im Vergleich, Start der Geschäftsführung |
 
 Regel: Dieselbe Zahl trägt überall dieselbe Bezeichnung und führt per Klick zu ihrer Liste. Fristen stehen als Datum, nicht als „in N Tagen“ in gespeicherten Texten – die werden sonst mit jedem Tag falsch.
 
@@ -71,7 +71,7 @@ Beide Teams sehen Einkaufssätze. Zwei Teams, zwei Eingänge im Menü.
 - **Sales-Ops-Arbeitsplatz (e150):** Für Sales Operations ist der Start die Sales-Ops-Sicht (vier Kennzahlen, alles Weitere als Zeile darunter); der eigene Menüpunkt entfällt für sie. Aufgaben ans Team stehen als „Zu übernehmen“ oben auf Start und Meine Arbeit – kein eigener Team-Eingang im Menü, kein Team-Reiter.
 - **Moco-Import und Abgleich:** dürfen Geschäftsführung, Principal und Sales Operations anstoßen.
 - **Fehlende Timesheets erinnern:** Knopf auf der Monatstafel; Interne direkt, bei Freelancern der BD des Einsatzes, höchstens einmal am Tag je Einsatz.
-- **Auswertung (e151):** Steuerung › Auswertung – Umsatz und Marge je Kunde, auslaufender Umsatz je Monat, Auslastung der Internen. Nur für die Geschäftsführung; alle anderen bekommen „nicht gefunden“, jeder Aufruf wird protokolliert. Marge = Verkauf − Einkauf je Monat (Tagessatz × 20), nur Freelancer-Einsätze mit Einkaufssatz.
+- **Auswertung (e151):** Steuerung › Auswertung – Umsatz und Marge je Kunde, auslaufender Umsatz je Monat, Auslastung der Internen. Nur für die Geschäftsführung; alle anderen bekommen „nicht gefunden“, jeder Aufruf wird protokolliert. Marge = Verkauf − Einkauf je Monat nach den Regeln des Planumsatzes, nur Freelancer-Einsätze mit Einkaufssatz.
 - **Prüfen und bestätigen (e151):** bei einer Sammelbestellung erst die Weiche (Sammelbestellung oder ein einzelner Vorgang), dann nur ein Formular; rechts der gelesene Text des Dokuments mit markierten Fundstellen.
 - **Einsatzseite (e152):** direkt unter dem Kopf steht eine Leiste „Als Nächstes“ – die Entscheidung zur Verlängerung, dann die offenen Punkte (überfällige zuerst), sonst der nächste Schritt aus der Kette. Die Kette „Angebot und Bestellung“ und der Strang stehen im Reiter Überblick.
 
@@ -89,6 +89,8 @@ Bestellnummer · Einsätze ohne unterschriebenen Freelancer-Vertrag.
 
 ## Chancen, Pipeline, Health-Check, Timesheets aus je einer Quelle (e154)
 
-- **Chancen und Pipeline** (`src/modules/kennzahlen/chancen.ts`): offen = antizipiert, in Klärung, bestätigt, Profil/Angebot vorgestellt, Auswahl/Bestellung. Zurückgestellte, beauftragte und beendete Chancen sind nicht offen. In der Pipeline zählt eine offene Chance nur, solange ihr Einsatz nicht läuft. Monatswert = Tagessatz × Köpfe × 20; gewichtet mit 10/25/50/70/90 % je Stufe.
+- **Chancen und Pipeline** (`src/modules/kennzahlen/chancen.ts`): offen = antizipiert, in Klärung, bestätigt, Profil/Angebot vorgestellt, Auswahl/Bestellung. Zurückgestellte, beauftragte und beendete Chancen sind nicht offen. In der Pipeline zählt eine offene Chance nur, solange ihr Einsatz nicht läuft. Monatswert = Tagessatz × Köpfe × 18 (Plantage, e180); gewichtet mit 10/25/50/70/90 % je Stufe.
 - **Health-Check** (`src/modules/kennzahlen/health.ts`): ab 70 sattelfest, ab 45 wackelig, darunter gefährdet – überall dieselben Schwellen (Kurzansicht bisher 65, KI-Vorschläge bisher 60).
 - **Timesheets:** Die Zähler der Filter kommen aus derselben Funktion, die die Monatstafel filtert; „abrechnen“ zählt einen Einsatz einmal.
+
+- **Planumsatz und Ist-Umsatz (e180)** (`src/modules/kennzahlen/planumsatz.ts`): Planumsatz je Einsatz und Monat = Satz je Tag × Plantage. Plantage: 18 je Monat, anteilig nach vereinbartem Umfang (Tage je Woche ÷ 5, Stunden je Woche ÷ 40, Prozent ÷ 100); ein Kontingent („Tage gesamt“) begrenzt auf den Rest nach den Timesheets bis zum Vormonat; pausiert = 0; je Person zusammen höchstens 18 (anteilig gekürzt). Ist-Umsatz eines Monats = Stunden der Timesheets × Verkaufssatz je Stunde; bestätigte zählen, alle anderen stehen als „vorläufig“. Kachel „Planumsatz je Monat“ (Start der Geschäftsführung, Sales-Ops-Sicht), Ausblick und Auswertung nutzen dieselbe Funktion.

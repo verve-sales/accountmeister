@@ -132,7 +132,7 @@ describe("e153: eine Quelle je Kennzahl", () => {
     expect(o.kpis.pipelineCount).toBe(cards.filter((c) => chance.inPipeline(c, !!c.stageLag)).length);
     // jede offene Stufe hat ein Gewicht, keine andere
     expect(Object.keys(STUFEN_GEWICHT).sort()).toEqual([...OFFENE_STUFEN].sort());
-    expect(chance.gewichteterMonatswert(1000, 2, "BESTAETIGT")).toBe(1000 * 2 * 20 * 0.5);
+    expect(chance.gewichteterMonatswert(1000, 2, "BESTAETIGT")).toBe(1000 * 2 * 18 * 0.5);
     expect(chance.offen({ status: "ZURUECKGESTELLT" })).toBe(false);
     expect(chance.offen({ status: "BEAUFTRAGT" })).toBe(false);
   });

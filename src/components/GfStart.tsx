@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Hint } from "@/components/Hint";
 import type { ReactNode } from "react";
 import type { GfOverview } from "@/modules/overview/gf";
-import { DAYS_PER_MONTH } from "@/modules/overview/gf";
+import { PLAN_TAGE_JE_MONAT } from "@/modules/kennzahlen/regeln";
+import { chance } from "@/modules/kennzahlen/chancen";
 import { HealthBadge } from "@/components/HealthBadge";
 import { fmtDate, opportunityStatusLabel } from "@/lib/labels";
 import { EXPIRY_WINDOW_LABEL } from "@/lib/window";
@@ -14,6 +15,8 @@ import { CHANCE_STEPS } from "@/lib/chanceStages";
 
 const AMPEL: Record<string, string> = { ROT: "var(--danger)", GELB: "#b7791f", GRUEN: "#2f7d32" };
 const AMPEL_LABEL: Record<string, string> = { ROT: "dringend", GELB: "beobachten", GRUEN: "keiner" };
+const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const monthLabel = (m: string) => MONATE[Number(m.slice(5, 7)) - 1] ?? m;
 const eur = (n: number) => `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 }).format(n)} €`;
 const MOOD: Record<string, string> = { POSITIV: "positiv", MITTEL: "mittel", NEGATIV: "negativ" };
 
@@ -41,8 +44,8 @@ export function GfKpis({ o }: { o: GfOverview }) {
     <section className="kpi-row" aria-label="Kennzahlen">
       <KpiTile value={k.persons} label={<>Köpfe im Einsatz<span className="muted"> · {k.heads} Einsätze</span>{t("persons", true)}<Sparkline values={o.headsTrend.map((p) => p.value)} futureFrom={13} /></>} href="#koepfe" />
       <Kpi value={k.endingUndecided} label={`enden in ${EXPIRY_WINDOW_LABEL}, offen`} href="#laeuft-aus" warn={k.endingUndecided > 0} trend={t("endingUndecided", false)} />
-      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Umsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}`} href="#laeuft-aus" trend={t("revenueRunning", true, true)} />}
-      <Kpi value={k.pipelinePerDay ? eur(k.pipelinePerDay * 20) : "ohne Satz"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(k.pipelineWeighted * 20)}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, 20)} />
+      {k.revenueMonth != null && <Kpi value={eur(k.revenueMonth)} label={`Planumsatz je Monat, laufend${k.expiringMonth ? ` · ${eur(k.expiringMonth)} davon ohne Entscheidung` : ""}${k.plannedMonth ? ` · dazu ${eur(k.plannedMonth)} geplant` : ""}${o.actual && o.actual.sheetsConfirmed + o.actual.sheetsProvisional > 0 ? ` · Ist ${monthLabel(o.actual.month)}: ${eur(o.actual.confirmed)} aus ${o.actual.sheetsConfirmed} bestätigten Timesheets${o.actual.provisional ? `, ${eur(o.actual.provisional)} vorläufig (${o.actual.sheetsProvisional} noch nicht bestätigt)` : ""}${o.actual.withoutRate ? `, ${o.actual.withoutRate} ohne Satz` : ""}` : ""}${k.rateExpired ? ` · ${k.rateExpired} mit abgelaufenem Satz` : ""}`} href="#laeuft-aus" trend={t("revenuePlan", true, true)} />}
+      <Kpi value={k.pipelinePerDay ? eur(chance.monatswert(k.pipelinePerDay)) : "ohne Satz"} label={`Pipeline je Monat · ${k.pipelineCount} Chancen${k.pipelineWeighted ? ` · gewichtet ${eur(chance.monatswert(k.pipelineWeighted))}` : ""}${k.pipelineRunning ? ` · ohne ${k.pipelineRunning} mit laufendem Einsatz` : ""}`} href="#pipeline" trend={t("pipelineNet", true, true, PLAN_TAGE_JE_MONAT)} />
       <Kpi value={<>{k.red} <span className="text-base font-medium">dringend</span></>} label={`Kunden mit Handlungsbedarf · ${k.yellow} beobachten`} href="#kunden" warn={k.red > 0} trend={t("red", false)} />
       <Kpi value={k.teamOverdue} label="überfällige Aufgaben und Check-ins im Team" href="#team" warn={k.teamOverdue > 0} trend={t("teamOverdue", false)} />
       {k.openSuggestions > 0 && <Kpi value={k.openSuggestions} label="offene KI-Vorschläge" href="/start#vorschlaege" />}
@@ -120,7 +123,7 @@ export function GfPipeline({ o }: { o: GfOverview }) {
     <section className="card" id="pipeline">
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="font-semibold">Pipeline ({o.pipeline.length})</h2>
-        <span className="muted text-xs">sortiert nach „hängt am längsten“ · VK/Tag = Verkaufssatz × Köpfe{o.kpis.pipelinePerDay ? ` · zusammen ${eur(o.kpis.pipelinePerDay)}/Tag ≈ ${eur(o.kpis.pipelinePerDay * DAYS_PER_MONTH)}/Monat bei ${DAYS_PER_MONTH} Tagen` : ""}{o.kpis.pipelineRunning ? ` · ohne ${o.kpis.pipelineRunning} Chancen mit laufendem Einsatz (stehen schon im Umsatz)` : ""}</span>
+        <span className="muted text-xs">sortiert nach „hängt am längsten“ · VK/Tag = Verkaufssatz × Köpfe{o.kpis.pipelinePerDay ? ` · zusammen ${eur(o.kpis.pipelinePerDay)}/Tag ≈ ${eur(chance.monatswert(o.kpis.pipelinePerDay))}/Monat bei ${PLAN_TAGE_JE_MONAT} Tagen` : ""}{o.kpis.pipelineRunning ? ` · ohne ${o.kpis.pipelineRunning} Chancen mit laufendem Einsatz (stehen schon im Umsatz)` : ""}</span>
       </div>
       {o.pipeline.length > 0 && (
         <div className="mt-2 mb-3">
@@ -217,23 +220,23 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
   const max = Math.max(1, t.revenueMonth ?? 0, ...out.map((m) => m.secured + m.open + m.weighted));
   const pct = (n: number) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
   const mon = (ym: string) => ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"][Number(ym.slice(5, 7)) - 1] + " " + ym.slice(2, 4);
-  const hist = (o.history ?? []).filter((h) => h.values.revenueRunning != null || h.values.persons != null);
+  const hist = (o.history ?? []).filter((h) => h.values.revenuePlan != null || h.values.persons != null);
   const series = (key: string) => hist.map((h) => h.values[key]).filter((v): v is number => v != null);
   const sollIst = [
-    { label: "Umsatz je Monat (laufend)", ist: k.revenueMonth, soll: t.revenueMonth, money: true },
+    { label: "Planumsatz je Monat (laufend)", ist: k.revenueMonth, soll: t.revenueMonth, money: true },
     { label: "Köpfe im Einsatz", ist: k.persons, soll: t.heads, money: false },
   ];
   return (
     <section className="card" id="ausblick">
       <div className="flex flex-wrap items-baseline gap-3 mb-3">
         <h2 className="font-semibold">Ausblick und Zielvergleich</h2>
-        <span className="muted text-sm">gewichtete Pipeline {k.pipelineWeighted ? eur(k.pipelineWeighted * 20) : "–"} je Monat</span>
+        <span className="muted text-sm">gewichtete Pipeline {k.pipelineWeighted ? eur(chance.monatswert(k.pipelineWeighted)) : "–"} je Monat</span>
         <details className="ml-auto">
           <summary>Ziele einstellen</summary>
           <form action={saveAction} className="grid gap-3 mt-2">
-            <div><label className="label" htmlFor="tg-rev">Ziel Umsatz je Monat (€, laufende Einsätze)</label><input id="tg-rev" name="revenueMonth" className="input" inputMode="numeric" defaultValue={t.revenueMonth ?? ""} placeholder="z. B. 250000" /></div>
+            <div><label className="label" htmlFor="tg-rev">Ziel Planumsatz je Monat (€, laufende Einsätze)</label><input id="tg-rev" name="revenueMonth" className="input" inputMode="numeric" defaultValue={t.revenueMonth ?? ""} placeholder="z. B. 250000" /></div>
             <div><label className="label" htmlFor="tg-heads">Ziel Köpfe im Einsatz</label><input id="tg-heads" name="heads" className="input" inputMode="numeric" defaultValue={t.heads ?? ""} placeholder="z. B. 15" /></div>
-            <p className="muted text-xs">Leer lassen = kein Ziel. Der Umsatz rechnet mit Verkaufssatz × 20 Tagen je laufendem Einsatz.</p>
+            <p className="muted text-xs">Leer lassen = kein Ziel. Der Planumsatz rechnet je laufendem Einsatz Verkaufssatz × Plantage: höchstens {PLAN_TAGE_JE_MONAT} Tage je Person, anteilig nach vereinbartem Umfang, begrenzt durch ein Restkontingent; pausierte Einsätze zählen nicht. Bis Dezember 2026 rechnete er mit 20 Tagen ohne diese Regeln – ein älteres Ziel bitte daran messen und bei Bedarf anpassen.</p>
             <button className="btn" type="submit">Speichern</button>
           </form>
         </details>
@@ -244,7 +247,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
             <div className="flex items-baseline gap-2"><span className="text-sm">{x.label}</span><strong className="ml-auto">{x.ist == null ? "–" : x.money ? eur(x.ist) : x.ist}</strong>{x.soll ? <span className="muted text-sm">von {x.money ? eur(x.soll) : x.soll}</span> : <span className="muted text-xs">kein Ziel eingestellt</span>}</div>
             {x.soll && x.ist != null ? (
               <>
-                <div className="sollist-bar" role="progressbar" aria-valuemin={0} aria-valuemax={x.soll} aria-valuenow={x.ist} aria-label={`${x.label}: Ist gegen Ziel`}><span data-tone={x.ist >= x.soll ? "ok" : x.ist >= x.soll * 0.7 ? "warn" : "bad"} style={{ width: `${Math.min(100, Math.round((x.ist / x.soll) * 100))}%` }} /></div>
+                <div className="sollist-bar" role="progressbar" aria-valuemin={0} aria-valuemax={x.soll} aria-valuenow={x.ist} aria-label={`${x.label}: Stand gegen Ziel`}><span data-tone={x.ist >= x.soll ? "ok" : x.ist >= x.soll * 0.7 ? "warn" : "bad"} style={{ width: `${Math.min(100, Math.round((x.ist / x.soll) * 100))}%` }} /></div>
                 <div className="muted text-xs mt-1">{Math.round((x.ist / x.soll) * 100)} % des Ziels{x.ist < x.soll ? ` · es fehlen ${x.money ? eur(x.soll - x.ist) : x.soll - x.ist}` : " · Ziel erreicht"}</div>
               </>
             ) : null}
@@ -277,7 +280,7 @@ export function GfOutlook({ o, saveAction }: { o: GfOverview; saveAction: (fd: F
       <h3 className="font-medium text-sm mt-4 mb-1">Verlauf der letzten zwölf Wochen</h3>
       {hist.length < 2 ? <p className="muted text-sm">Der Verlauf entsteht aus den täglichen Ständen – ab dem zweiten Tag erscheint hier die Linie für Umsatz, gewichtete Pipeline und Köpfe.</p> : (
         <div className="grid sm:grid-cols-3 gap-4 text-sm">
-          {[{ key: "revenueRunning", label: "Umsatz je Monat", money: true, f: 1 }, { key: "pipelineWeightedNet", label: "Pipeline gewichtet je Monat", money: true, f: 20 }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
+          {[{ key: "revenuePlan", label: "Planumsatz je Monat", money: true, f: 1 }, { key: "pipelineWeightedNet", label: "Pipeline gewichtet je Monat", money: true, f: PLAN_TAGE_JE_MONAT }, { key: "persons", label: "Köpfe im Einsatz", money: false, f: 1 }].map((c) => {
             const v = series(c.key).map((n) => n * c.f);
             if (v.length < 2) return <div key={c.key}><div className="muted">{c.label}</div><div className="muted text-xs">noch zu wenig Stände</div></div>;
             // e139: keine leere Linie – solange sich der Wert nicht bewegt hat, steht der Stand als Satz da

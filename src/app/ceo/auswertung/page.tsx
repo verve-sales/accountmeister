@@ -25,7 +25,7 @@ export default async function GfAuswertungPage() {
         <span className="muted text-sm">Umsatz, Marge, auslaufender Umsatz und Auslastung – nur für die Geschäftsführung sichtbar.</span>
       </div>
       <div className="kpi-row">
-        <div className="kpi"><div className="kpi-value">{eur(r.totals.revenue)}</div><div className="kpi-label">Umsatz je Monat aus {r.totals.engagements} laufenden Einsätzen</div></div>
+        <div className="kpi"><div className="kpi-value">{eur(r.totals.revenue)}</div><div className="kpi-label">Planumsatz je Monat aus {r.totals.engagements} laufenden Einsätzen{r.actual.sheetsConfirmed + r.actual.sheetsProvisional > 0 ? ` · Ist ${r.actual.month.split("-").reverse().join("/")}: ${eur(r.actual.confirmed)} aus ${r.actual.sheetsConfirmed} bestätigten Timesheets${r.actual.provisional ? `, ${eur(r.actual.provisional)} vorläufig (${r.actual.sheetsProvisional})` : ""}` : ""}</div></div>
         <div className="kpi"><div className="kpi-value">{eur(r.totals.margin)}</div><div className="kpi-label">Marge je Monat aus Freelancer-Einsätzen · {pct(r.totals.marginShare)} vom Freelancer-Umsatz</div></div>
         <div className={`kpi${r.months[0] && r.months[0].undecided + (r.months[1]?.undecided ?? 0) > 0 ? " kpi-warn" : ""}`}><div className="kpi-value">{eur((r.months[0]?.undecided ?? 0) + (r.months[1]?.undecided ?? 0))}</div><div className="kpi-label">Umsatz je Monat, der in diesem und im nächsten Monat ohne Entscheidung ausläuft</div></div>
         <div className="kpi"><div className="kpi-value">{pct(r.utilization)}</div><div className="kpi-label">der Internen im Einsatz ({r.internals.filter((i) => i.running.length > 0).length} von {r.internals.length})</div></div>
@@ -92,7 +92,7 @@ export default async function GfAuswertungPage() {
           </table>
         )}
       </section>
-      <p className="muted text-xs">Rechnung: Tagessatz (Stundensatz × 8) × 20 Arbeitstage je Monat, aus dem heute geltenden Satz. Marge = Verkauf − Einkauf, nur für Freelancer-Einsätze mit hinterlegtem Einkaufssatz; Interne haben keinen Einkaufssatz. Geplante, noch nicht gestartete Einsätze zählen nicht mit. Jeder Aufruf dieser Seite wird protokolliert.</p>
+      <p className="muted text-xs">Rechnung (Plan): Tagessatz (Stundensatz × 8) × Plantage, aus dem heute geltenden Satz. Plantage sind höchstens 18 je Person und Monat, anteilig nach vereinbartem Umfang; hat eine Person mehrere Einsätze, teilen sie sich die 18 Tage. Ein Kontingent begrenzt den Plan auf den Rest, der nach den Timesheets noch offen ist; pausierte Einsätze zählen nicht. Ist: Stunden der Timesheets × Verkaufssatz – bestätigte zählen, noch nicht bestätigte stehen als vorläufig. Gezählt werden gestartete Einsätze, deren Ende nicht überschritten ist. Marge = Verkauf − Einkauf, nur für Freelancer-Einsätze mit hinterlegtem Einkaufssatz; Interne haben keinen Einkaufssatz. Geplante, noch nicht gestartete Einsätze zählen nicht mit. Jeder Aufruf dieser Seite wird protokolliert.</p>
     </div>
   );
 }

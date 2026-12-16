@@ -34,8 +34,8 @@ describe("e151: Auswertung mit Marge nur für die Geschäftsführung", () => {
     const p = (await db.query.engagementPeriods.findMany({ where: eq(schema.engagementPeriods.engagementId, q.engagement.id) }))[0]!;
     const f = p.rateUnit === "STUNDE" ? 8 : 1;
     const after = await gfReport(ceo);
-    expect(after.totals.revenue - before.totals.revenue).toBe(Number(p.vk) * f * 20);
-    expect(after.totals.margin - before.totals.margin).toBe((Number(p.vk) - Number(p.ek)) * f * 20);
+    expect(after.totals.revenue - before.totals.revenue).toBe(Number(p.vk) * f * 18);
+    expect(after.totals.margin - before.totals.margin).toBe((Number(p.vk) - Number(p.ek)) * f * 18);
     // läuft in den nächsten beiden Monaten ohne Entscheidung aus
     expect(after.months.slice(0, 2).reduce((n, m) => n + m.undecided, 0)).toBeGreaterThan(before.months.slice(0, 2).reduce((n, m) => n + m.undecided, 0));
     const audit = await db.query.auditEvents.findFirst({ where: eq(schema.auditEvents.action, "report.gf_viewed") });

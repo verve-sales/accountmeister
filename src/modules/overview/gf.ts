@@ -11,6 +11,7 @@ import { todayIso } from "@/modules/work/calendar";
 import { RUNNING, regel } from "@/modules/kennzahlen/regeln";
 import { OFFENE_STUFEN } from "@/modules/kennzahlen/chancen";
 import { chance } from "@/modules/kennzahlen/chancen";
+import { istUmsatz, planAusblick, planumsatz, vormonat, type IstUmsatz } from "@/modules/kennzahlen/planumsatz";
 
 /**
  * GF-Start (e48): eine Seite, die die Montagsfragen der Geschäftsführung beantwortet – nichts eingeklappt.
@@ -20,8 +21,6 @@ import { chance } from "@/modules/kennzahlen/chancen";
 
 const OPEN_ACTION = ["ANGENOMMEN", "IN_ARBEIT", "BLOCKIERT"] as const;
 const OPEN_WORK = ["ANGEFRAGT", "OFFEN", "IN_ARBEIT", "BLOCKIERT", "ZUR_PRUEFUNG"];
-/** Arbeitstage je Monat für die grobe Monatsangabe (kein Forecast, nur Umrechnung des Tagessatzes) */
-export const DAYS_PER_MONTH = 20;
 
 export type GfExpiring = { engagementId: string; person: string; accountId: string; accountName: string; end: string; daysToEnd: number; renewal: string; decided: boolean; owner: string; mood: string | null; urgent: boolean };
 export type GfCustomer = { accountId: string; name: string; ampel: "ROT" | "GELB" | "GRUEN"; score: number | null; level: string | null; coverage: number | null; heads: number; headsDelta: number; nextEnd: string | null; owner: string; sentence: string };
@@ -31,6 +30,8 @@ export type GfOverview = {
   /** e82: Umsatz-Ausblick je Monat – gesichert, mit offener Verlängerung, gewichtete Pipeline */
   outlook?: { month: string; secured: number; open: number; weighted: number }[];
   targets?: { revenueMonth: number | null; heads: number | null } | null;
+  /** e180: Ist-Umsatz des letzten abgeschlossenen Monats aus den Timesheets */
+  actual?: IstUmsatz | null;
   /** e82: Tagesstände der letzten zwölf Wochen für den Verlauf */
   history?: { day: string; values: Record<string, number | null> }[];
   /** e75: Vergleichsstand für Trends (etwa eine Woche alt, sonst der älteste vorhandene) */
@@ -38,7 +39,7 @@ export type GfOverview = {
   windowDays: number;
   /** e65: Köpfe je Woche – 12 Wochen zurück (aus Start/Ende der Einsätze) und 12 Wochen voraus (geplante Enden) */
   headsTrend: { date: string; value: number; future: boolean }[];
-  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; plannedMonth?: number | null; pipelineRunning?: number; revenueRunning?: number | null; pipelineNet?: number; pipelineWeightedNet?: number; pipelineWeighted?: number };
+  kpis: { heads: number; persons: number; endingUndecided: number; pipelinePerDay: number; pipelineCount: number; red: number; yellow: number; teamOverdue: number; openSuggestions: number; revenueMonth: number | null; expiringMonth: number | null; rateExpired?: number; revenuePlan?: number | null; plannedMonth?: number | null; pipelineRunning?: number; pipelineNet?: number; pipelineWeightedNet?: number; pipelineWeighted?: number };
   expiring: GfExpiring[];
   customers: GfCustomer[];
   /** e66: gefährdete Kunden ohne laufenden Einsatz – stehen nicht in der Kundenrunde, sollen aber nicht fehlen */
@@ -212,8 +213,8 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       teamOverdue: team.reduce((s, t) => s + t.overdue, 0),
       openSuggestions,
       // e86: „laufend“ heißt gestartet – geplante Einsätze stehen daneben, damit Kachel und Ausblick dieselbe Zahl zeigen
-      ...(await revenueKpis(engs.items.filter((e) => !NOT_STARTED.includes(e.status)).map((e) => e.id), new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId)))),
-      plannedMonth: (await revenueKpis(engs.items.filter((e) => NOT_STARTED.includes(e.status)).map((e) => e.id), new Set())).revenueMonth,
+      ...(await revenueKpis(engs.items.filter((e) => !NOT_STARTED.includes(e.status)).map((e) => e.id), new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId)), today)),
+      plannedMonth: (await revenueKpis(engs.items.filter((e) => NOT_STARTED.includes(e.status)).map((e) => e.id), new Set(), today)).revenueMonth,
     },
     expiring,
     customers,
@@ -224,27 +225,37 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
   // e82: gewichtete Pipeline, Umsatz-Ausblick über sechs Monate, Soll-Ist und Verlauf
   result.kpis.pipelineWeighted = Math.round(pipeline.filter((p) => !p.stageLag).reduce((sum, p) => sum + (p.vkPerDay ?? 0) * chance.gewicht(p.status), 0));
   // neue Schlüssel für Trend und Verlauf: die Zählweise hat sich geändert (e86/e88), alte Tagesstände wären nicht vergleichbar
-  result.kpis.revenueRunning = result.kpis.revenueMonth;
+  // e180: neuer Schlüssel – die Rechnung hat sich geändert (18 Tage, Umfang, Kontingent), alte Stände wären nicht vergleichbar
+  result.kpis.revenuePlan = result.kpis.revenueMonth;
   result.kpis.pipelineNet = result.kpis.pipelinePerDay;
   result.kpis.pipelineWeightedNet = result.kpis.pipelineWeighted;
-  const rates = await engagementRates(engs.items.map((e) => e.id));
+  // e180: Ausblick aus dem Planumsatz – je Monat zählen die Einsätze, die dann laufen; 18 Tage je Person und das
+  // Restkontingent gelten in jedem Monat neu
+  const plan = await planumsatz(engs.items.map((e) => e.id), today);
   const undecided = new Set(expiring.filter((x) => !x.decided).map((x) => x.engagementId));
   const posByOpp = new Map<string, { start: string | null; end: string | null }>();
   for (const p of positions) if (!posByOpp.has(p.opportunityId)) posByOpp.set(p.opportunityId, { start: p.desiredStart ?? null, end: p.plannedEnd ?? null });
   const t0 = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  const span = (k: number) => ({ from: new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k, 1)).toISOString().slice(0, 10), to: new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k + 1, 0)).toISOString().slice(0, 10) });
+  const engById = new Map(engs.items.map((e) => [e.id, e]));
+  const runsIn = (id: string, k: number) => {
+    const e = engById.get(id)!;
+    const { from, to } = span(k);
+    const st = e.actualStart ?? e.plannedStart;
+    return !(st && st > to) && !(e.plannedEnd && e.plannedEnd < from);
+  };
+  const outlookDays = planAusblick([...plan.values()].map((l) => l.input), runsIn, 6);
   result.outlook = Array.from({ length: 6 }, (_, k) => {
-    const from = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k, 1)).toISOString().slice(0, 10);
-    const to = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + k + 1, 0)).toISOString().slice(0, 10);
+    const { from, to } = span(k);
     let secured = 0;
     let open = 0;
     for (const e of engs.items) {
-      const r = rates.get(e.id);
-      const st = e.actualStart ?? e.plannedStart;
-      if (!r || (st && st > to)) continue;
-      if (e.plannedEnd && e.plannedEnd < from) continue;
+      const line = plan.get(e.id);
+      if (!line) continue;
+      const value = line.vkPerDay * (outlookDays.get(e.id)?.[k] ?? 0);
       // läuft der Einsatz in diesem Monat aus und ist die Verlängerung offen, zählt er ab dem Folgemonat nicht mehr
-      if (undecided.has(e.id) && e.plannedEnd && e.plannedEnd <= to) open += r * DAYS_PER_MONTH;
-      else secured += r * DAYS_PER_MONTH;
+      if (undecided.has(e.id) && e.plannedEnd && e.plannedEnd <= to) open += value;
+      else secured += value;
     }
     let weighted = 0;
     for (const p of pipeline) {
@@ -252,10 +263,11 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
       const span = posByOpp.get(p.opportunityId);
       const start = span?.start ?? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
       if (p.stageLag || !p.vkPerDay || start > to || (span?.end && span.end < from)) continue;
-      weighted += p.vkPerDay * DAYS_PER_MONTH * w;
+      weighted += chance.monatswert(p.vkPerDay) * w;
     }
     return { month: from.slice(0, 7), secured: Math.round(secured), open: Math.round(open), weighted: Math.round(weighted) };
   });
+  result.actual = await istUmsatz(ws, vormonat(today)).catch(() => null);
   const { loadTargets } = await import("@/modules/settings/targets");
   result.targets = await loadTargets(ws).catch(() => null);
   // e75: Tagesstand merken und mit dem Stand vor etwa einer Woche vergleichen (Trend an den Kacheln)
@@ -268,47 +280,24 @@ export async function buildGfOverview(actor: Actor, today = todayIso()): Promise
   return result;
 }
 
-/**
- * e68 (Entscheidung E3): Wertblick für Geschäftsführung und Sales Operations – laufender Monatsumsatz aus dem aktuellen
- * Verkaufssatz der laufenden Einsätze (Tag bzw. Stunde × 8, × 20 Arbeitstage) und der Teil davon, der in 8 Wochen ohne
- * Entscheidung ausläuft. Keine Prognose, nur Umrechnung vorhandener Sätze; EK und Spanne bleiben außen vor.
- */
 /** e82: Gewichtung der Pipeline je Stufe (Abschlusswahrscheinlichkeit) – fest, bewusst einfach. */
 export { STAGE_WEIGHT } from "@/lib/stages";
 
-/** e82: aktueller Verkaufssatz je Tag je Einsatz (jüngste gültige Periode). */
-export async function engagementRates(engagementIds: string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  if (!engagementIds.length) return out;
-  const today = todayIso();
-  const periods = await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, engagementIds), columns: { engagementId: true, vk: true, rateUnit: true, validFrom: true, validTo: true, supersededById: true } });
-  for (const id of engagementIds) {
-    const mine = periods.filter((p) => p.engagementId === id && !p.supersededById && p.vk != null).sort((a, b) => b.validFrom.localeCompare(a.validFrom));
-    const p = mine.find((x) => x.validFrom <= today && (!x.validTo || x.validTo >= today)) ?? mine[0];
-    const perDay = p ? Number(p.vk) * (p.rateUnit === "STUNDE" ? 8 : 1) : NaN;
-    if (Number.isFinite(perDay)) out.set(id, perDay);
-  }
-  return out;
-}
-
 const NOT_STARTED = ["VORBEREITUNG", "GEPLANT"];
 
-export async function revenueKpis(engagementIds: string[], expiringIds: Set<string>): Promise<{ revenueMonth: number | null; expiringMonth: number | null }> {
-  if (!engagementIds.length) return { revenueMonth: null, expiringMonth: null };
-  const today = todayIso();
-  const periods = await db.query.engagementPeriods.findMany({ where: inArray(schema.engagementPeriods.engagementId, engagementIds), columns: { engagementId: true, vk: true, rateUnit: true, validFrom: true, validTo: true, supersededById: true, createdAt: true } });
+/**
+ * e68 (Entscheidung E3), e180: Wertblick für Geschäftsführung und Sales Operations – Planumsatz der genannten Einsätze
+ * für den laufenden Monat (Regeln: kennzahlen/planumsatz) und der Teil davon, der in 8 Wochen ohne Entscheidung
+ * ausläuft. EK und Spanne bleiben außen vor.
+ */
+export async function revenueKpis(engagementIds: string[], expiringIds: Set<string>, today = todayIso()): Promise<{ revenueMonth: number | null; expiringMonth: number | null; rateExpired: number }> {
+  const plan = await planumsatz(engagementIds, today);
+  if (!plan.size) return { revenueMonth: null, expiringMonth: null, rateExpired: 0 };
   let total = 0;
   let expiring = 0;
-  let any = false;
-  for (const id of engagementIds) {
-    const ps = periods.filter((p) => p.engagementId === id && !p.supersededById && p.vk != null && p.validFrom <= today && (!p.validTo || p.validTo >= today)).sort((a, b) => b.validFrom.localeCompare(a.validFrom) || b.createdAt.getTime() - a.createdAt.getTime());
-    const p = ps[0] ?? periods.filter((x) => x.engagementId === id && !x.supersededById && x.vk != null).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0];
-    if (!p) continue;
-    const perDay = Number(p.vk) * (p.rateUnit === "STUNDE" ? 8 : 1);
-    if (!Number.isFinite(perDay)) continue;
-    any = true;
-    total += perDay * DAYS_PER_MONTH;
-    if (expiringIds.has(id)) expiring += perDay * DAYS_PER_MONTH;
+  for (const l of plan.values()) {
+    total += l.revenue;
+    if (expiringIds.has(l.engagementId)) expiring += l.revenue;
   }
-  return any ? { revenueMonth: Math.round(total), expiringMonth: Math.round(expiring) } : { revenueMonth: null, expiringMonth: null };
+  return { revenueMonth: Math.round(total), expiringMonth: Math.round(expiring), rateExpired: [...plan.values()].filter((l) => l.rateExpired).length };
 }

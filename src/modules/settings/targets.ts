@@ -4,7 +4,7 @@ import { ForbiddenError, ValidationError } from "@/lib/errors";
 import type { Actor } from "@/modules/identity/actor";
 
 /**
- * e82: Zwei Zielwerte für den Soll-Ist-Vergleich auf der GF-Startseite – Umsatz je Monat (laufende Einsätze, VK × 20 Tage)
+ * e82: Zwei Zielwerte für den Soll-Ist-Vergleich auf der GF-Startseite – Planumsatz je Monat (laufende Einsätze, Regeln in kennzahlen/planumsatz)
  * und Köpfe im Einsatz. Leer = kein Ziel, dann zeigt die Startseite keinen Vergleich.
  */
 export type Targets = { revenueMonth: number | null; heads: number | null };
@@ -25,7 +25,7 @@ export async function saveTargets(actor: Actor, raw: Record<string, unknown>): P
     if (!Number.isFinite(x) || x < 0 || x > max) throw new ValidationError(`${label}: bitte eine Zahl zwischen 0 und ${max.toLocaleString("de-DE")} (leer = kein Ziel).`);
     return x === 0 ? null : Math.round(x);
   };
-  const next: Targets = { revenueMonth: num(raw.revenueMonth, "Umsatz je Monat", 100_000_000), heads: num(raw.heads, "Köpfe im Einsatz", 10_000) };
+  const next: Targets = { revenueMonth: num(raw.revenueMonth, "Planumsatz je Monat", 100_000_000), heads: num(raw.heads, "Köpfe im Einsatz", 10_000) };
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, actor.workspaceId) });
   await db.update(schema.workspaces).set({ settings: { ...((ws?.settings as Record<string, unknown>) ?? {}), targets: next }, updatedAt: new Date() }).where(eq(schema.workspaces.id, actor.workspaceId));
   return next;
