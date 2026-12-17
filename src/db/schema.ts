@@ -2826,7 +2826,7 @@ export const knowledgeAsks = pgTable(
  * e92: Timesheets – genau ein Vorgang je Einsatz und Abrechnungsmonat. Der Berater (bzw. das Backoffice für Freelancer)
  * lädt hoch, die Anwendung liest Tage und Stunden, der Hochladende bestätigt die Summe, dann geht das Original nach
  * SharePoint. Ein zweiter Upload ist eine neue Fassung desselben Vorgangs (frühere Fassungen in `versions`).
- * Abrechnung (Rechnung bzw. Hays-Portal, bei Freelancern Zahlungsanweisung) hakt das Backoffice ab. Stufe 1 bucht nicht in Moco.
+ * Abrechnung (Rechnung bzw. Gutschriftverfahren, bei Freelancern Zahlungsanweisung) hakt das Backoffice ab. Stufe 1 bucht nicht in Moco.
  */
 export const timesheets = pgTable(
   "timesheets",
@@ -2861,12 +2861,21 @@ export const timesheets = pgTable(
     spItemId: text("sp_item_id"),
     spFileName: text("sp_file_name"),
     spError: text("sp_error"),
-    /** Rechnung geschrieben bzw. ins Hays-Portal hochgeladen */
+    /** Rechnung geschrieben bzw. (Gutschriftverfahren) Gutschrift erhalten */
     billedAt: timestamp("billed_at", { withTimezone: true }),
     billedBy: text("billed_by").references(() => users.id),
     /** e113: aus Moco erkannt – Rechnung (ID und Nummer) bzw. „Stunden in Moco abgerechnet“ */
     billedMocoInvoiceId: integer("billed_moco_invoice_id"),
     billedRef: text("billed_ref"),
+    /** e189: Stand der verknüpften Moco-Rechnung (created | sent | overdue | partially_paid | paid), täglich nachgezogen */
+    billedInvoiceStatus: text("billed_invoice_status"),
+    /** e189: Tag, an dem der Abgleich die Rechnung zum ersten Mal als versendet gesehen hat (Moco nennt kein Versanddatum) */
+    billedSentAt: timestamp("billed_sent_at", { withTimezone: true }),
+    /** e189: Zahlungseingang laut Moco (Zahlungsdatum, sonst der Tag, an dem „bezahlt“ gesehen wurde) */
+    billedPaidAt: timestamp("billed_paid_at", { withTimezone: true }),
+    /** e189: Gutschriftverfahren – Timesheet im Kundenportal eingereicht („Gutschrift ausgelöst“), setzt das Backoffice */
+    creditRequestedAt: timestamp("credit_requested_at", { withTimezone: true }),
+    creditRequestedBy: text("credit_requested_by").references(() => users.id),
     /** Freelancer-Rechnung gegen das Timesheet geprüft und zur Zahlung angewiesen */
     payoutAt: timestamp("payout_at", { withTimezone: true }),
     payoutBy: text("payout_by").references(() => users.id),

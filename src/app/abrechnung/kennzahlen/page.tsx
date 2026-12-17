@@ -67,7 +67,7 @@ export default async function BackofficeKennzahlenPage({ searchParams }: { searc
 
       <section className="card space-y-3" id="rechnungen">
         <h2 className="font-semibold">2 · Rechnung innerhalb von {RECHNUNG_FRIST_ARBEITSTAGE} Arbeitstagen nach Timesheet-Eingang</h2>
-        <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Die Frist beginnt mit dem Hochladen des Timesheets und endet am dritten Arbeitstag danach; eine korrigierte Fassung beginnt sie neu. Abgerechnet heißt: Rechnung in Moco bzw. von Hand abgehakt (auch Hays-Portal). In die Quote zählen Timesheets, die abgerechnet sind oder deren Frist abgelaufen ist. Noch laufende Fristen und Timesheets in Klärung mit dem Kunden zählen nicht mit.</p>
+        <p className="muted text-xs" style={{ maxWidth: "52rem" }}>Die Frist beginnt mit dem Hochladen des Timesheets und endet am dritten Arbeitstag danach; eine korrigierte Fassung beginnt sie neu. Abgerechnet heißt: Rechnung in Moco bzw. von Hand abgehakt; im Gutschriftverfahren zählt der Tag, an dem das Timesheet im Kundenportal eingereicht wurde („Gutschrift ausgelöst“). In die Quote zählen Timesheets, die abgerechnet sind oder deren Frist abgelaufen ist. Noch laufende Fristen und Timesheets in Klärung mit dem Kunden zählen nicht mit.</p>
         <div className="table-wrap"><table className="list text-sm" data-noview>
           <thead><tr><th>Abrechnungsmonat</th><th>Gezählt</th><th>Pünktlich</th><th>Quote</th><th>Offen oder verspätet</th></tr></thead>
           <tbody>{k.invoices.map((m) => (
@@ -79,7 +79,7 @@ export default async function BackofficeKennzahlenPage({ searchParams }: { searc
               <td>
                 {m.overdue.length + m.late.length === 0 ? <span className="muted">{m.counted ? "nichts" : "–"}</span> : null}
                 <Names label="nicht abgerechnet, Frist abgelaufen" lines={m.overdue} extra={(l) => { const c = l as InvoiceCase; return `Timesheet vom ${fmtDate(c.received)}${c.unconfirmed ? " (noch zu bestätigen)" : ""}, fällig ${fmtDate(c.due)}, ${c.daysLate} ${c.daysLate === 1 ? "Arbeitstag" : "Arbeitstage"} darüber`; }} />
-                <Names label="verspätet abgerechnet" lines={m.late} extra={(l) => { const c = l as InvoiceCase; return `Timesheet vom ${fmtDate(c.received)}, Rechnung am ${fmtDate(c.billed!)} (${c.daysLate} ${c.daysLate === 1 ? "Arbeitstag" : "Arbeitstage"} zu spät)`; }} />
+                <Names label="verspätet abgerechnet" lines={m.late} extra={(l) => { const c = l as InvoiceCase; return `Timesheet vom ${fmtDate(c.received)}, abgerechnet am ${fmtDate(c.billed!)} (${c.daysLate} ${c.daysLate === 1 ? "Arbeitstag" : "Arbeitstage"} zu spät)`; }} />
               </td>
             </tr>
           ))}</tbody>

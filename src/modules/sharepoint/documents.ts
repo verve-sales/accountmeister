@@ -106,7 +106,7 @@ export function looksLikeOrder(subject: string, body: string, fileName: string):
 
 /**
  * e92: bestätigtes Timesheet nach Timesheets › JJJJ-MM legen – „Nachname, Vorname – Kunde – JJJJ-MM.pdf“, damit das
- * Backoffice es für das Hays-Lieferantenportal findet. Fehlt die Bibliothek, wird sie angelegt.
+ * Backoffice es für das Kundenportal (Gutschriftverfahren) findet. Fehlt die Bibliothek, wird sie angelegt.
  */
 export async function fileTimesheet(input: { month: string; fileName: string; bytes: ArrayBuffer; fields: Record<string, string | null> }, deps: Deps = {}): Promise<{ webUrl: string; driveId: string; itemId: string } | null> {
   const client = await clientOf(deps);

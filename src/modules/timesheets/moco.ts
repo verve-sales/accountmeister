@@ -11,7 +11,7 @@ import { todayIso } from "@/modules/work/calendar";
 import { bookingFor } from "./booking";
 import { fmtHours, sumHours } from "./parse";
 export { bookingFor };
-import { loadTsSettings, monthBounds, monthLabel, previousMonth, saveTsSettings, type BookingMode, type TimesheetRow } from "./service";
+import { loadTsSettings, monthBounds, monthLabel, previousMonth, routesFor, saveTsSettings, type BookingMode, type TimesheetRow } from "./service";
 import { BEAUFTRAGT } from "@/modules/kennzahlen/regeln";
 
 /**
@@ -236,24 +236,40 @@ export async function syncMocoHours(workspaceId: string, deps: Deps = {}, today 
 }
 
 const INVOICE_IGNORED = new Set(["draft", "ignored", "cancelled", "canceled"]);
+const INVOICE_SENT = new Set(["sent", "overdue", "partially_paid", "paid"]);
+type Inv = Awaited<ReturnType<NonNullable<MocoTimeClient["invoices"]>>>[number];
 
 /**
  * e113: Abgerechnet aus Moco übernehmen. Ein Timesheet gilt als abgerechnet, wenn es in Moco eine Rechnung zum Projekt des
  * Einsatzes gibt, deren Leistungszeitraum den Monat berührt (ohne Leistungszeitraum: Rechnungsdatum im Folgemonat, nur bei
  * genau einer Rechnung), oder wenn alle Zeiteinträge der Person im Monat in Moco als abgerechnet markiert sind. Gesetzt
  * wird nur – ein von Hand gesetztes „abgerechnet“ bleibt, zurückgenommen wird nichts.
+ *
+ * e189: Der Status der verknüpften Rechnung (erstellt → versendet → bezahlt) wird bei jedem Lauf nachgezogen, auch für
+ * ältere Monate, bis die Rechnung bezahlt ist. Im Gutschriftverfahren setzt Moco „abgerechnet“ nicht mehr: die Rechnung
+ * dort ist nur der Buchungsbeleg, sie wird verknüpft und liefert den Zahlungseingang.
  */
 export async function syncMocoBilling(workspaceId: string, client: MocoTimeClient, engs: Eng[], months: string[], today = todayIso()): Promise<number> {
   const ids = engs.map((e) => e.id);
-  if (!ids.length) return 0;
-  const tss = (await db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, ids), inArray(schema.timesheets.month, months)) })).filter((t) => (!t.billedAt && t.billedRef !== "-") || (t.billedAt && !t.billedRef));
-  if (!tss.length) return 0;
-  const hours = await db.query.mocoHours.findMany({ where: and(inArray(schema.mocoHours.engagementId, ids), inArray(schema.mocoHours.month, months)) });
-  let invoices: Awaited<ReturnType<NonNullable<MocoTimeClient["invoices"]>>> | null = null;
+  const settings = await loadTsSettings(workspaceId);
+  const routes = await routesFor(workspaceId, engs, settings);
+  const recent = ids.length ? await db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, ids), inArray(schema.timesheets.month, months)) }) : [];
+  // Kandidaten zum Erkennen: alles ohne verknüpfte Rechnung – außer von Hand zurückgenommen („-“). Auch schon abgerechnete
+  // Monate ohne Rechnung (Haken von Hand, „Stunden in Moco abgerechnet“) bleiben dabei, damit die Rechnung später verknüpft wird.
+  const detect = recent.filter((t) => !t.billedMocoInvoiceId && (routes.get(t.engagementId) === "GUTSCHRIFT" || t.billedRef !== "-"));
+  // Kandidaten zum Nachziehen: verknüpfte Rechnung, noch nicht bezahlt – bis zwölf Monate zurück
+  const floor = `${Number(today.slice(0, 4)) - 1}-${today.slice(5, 7)}`;
+  const linked = (await db.query.timesheets.findMany({ where: and(eq(schema.timesheets.workspaceId, workspaceId), isNotNull(schema.timesheets.billedMocoInvoiceId)) })).filter((t) => t.month >= floor && (t.billedInvoiceStatus ?? "") !== "paid");
+  if (!detect.length && !linked.length) return 0;
+  const hours = ids.length ? await db.query.mocoHours.findMany({ where: and(inArray(schema.mocoHours.engagementId, ids), inArray(schema.mocoHours.month, months)) }) : [];
+  let invoices: Inv[] | null = null;
+  let all: Inv[] = [];
   let note: string | null = null;
   if (client.invoices) {
     try {
-      invoices = (await client.invoices({ from: monthBounds(months[0]!).from, to: today })).filter((i) => !INVOICE_IGNORED.has(i.status.toLowerCase()));
+      const first = [months[0]!, ...linked.map((t) => t.month)].sort()[0]!;
+      all = await client.invoices({ from: monthBounds(first).from, to: today });
+      invoices = all.filter((i) => !INVOICE_IGNORED.has(i.status.toLowerCase()));
     } catch (e) {
       const msg = (e as Error).message;
       note = /HTTP 40[13]/.test(msg) ? "Der Moco-Schlüssel darf keine Rechnungen lesen – erkannt wird nur über abgerechnete Zeiteinträge." : `Rechnungen nicht lesbar (${msg.slice(0, 120)})`;
@@ -261,11 +277,28 @@ export async function syncMocoBilling(workspaceId: string, client: MocoTimeClien
   }
   await saveTsSettings(workspaceId, (s) => ({ ...s, invoices: { at: new Date().toISOString(), ok: invoices !== null, note } }));
   const next = (m: string) => { const [y, mm] = m.split("-").map(Number); return mm === 12 ? `${y! + 1}-01` : `${y}-${String(mm! + 1).padStart(2, "0")}`; };
+  // Zahlungsdatum nur holen, wenn eine Rechnung neu „bezahlt“ ist (ein Abruf je Lauf)
+  let payments: Promise<{ invoiceId: number; date: string }[]> | null = null;
+  const paidDay = async (inv: Inv): Promise<Date> => {
+    payments ??= (async () => { try { return client.invoicePayments ? await client.invoicePayments({ from: `${floor}-01`, to: today }) : []; } catch { return []; } })();
+    const d = (await payments).filter((x) => x.invoiceId === inv.id && /^\d{4}-\d{2}-\d{2}$/.test(x.date)).map((x) => x.date).sort().at(-1);
+    return d ? new Date(`${d}T12:00:00Z`) : new Date();
+  };
+  /** Status der Rechnung am Timesheet festhalten; „versendet gesehen am“ und Zahlungseingang nur einmal setzen. */
+  const statusPatch = async (ts: { billedInvoiceStatus: string | null; billedSentAt: Date | null; billedPaidAt: Date | null }, inv: Inv) => {
+    const st = inv.status.toLowerCase();
+    return {
+      billedInvoiceStatus: st,
+      ...(INVOICE_SENT.has(st) && !ts.billedSentAt ? { billedSentAt: new Date() } : {}),
+      ...(st === "paid" && !ts.billedPaidAt ? { billedPaidAt: await paidDay(inv) } : {}),
+    };
+  };
   let n = 0;
-  for (const ts of tss) {
+  const done = new Set<string>();
+  for (const ts of detect) {
     const e = engs.find((x) => x.id === ts.engagementId)!;
     const { from, to } = monthBounds(ts.month);
-    let inv: NonNullable<typeof invoices>[number] | null = null;
+    let inv: Inv | null = null;
     if (invoices && e.mocoProjectId) {
       const mine = invoices.filter((i) => i.projectId === e.mocoProjectId);
       inv = mine.find((i) => i.servicePeriodFrom && i.servicePeriodTo && i.servicePeriodFrom <= to && i.servicePeriodTo >= from) ?? null;
@@ -274,17 +307,41 @@ export async function syncMocoBilling(workspaceId: string, client: MocoTimeClien
         if (loose.length === 1) inv = loose[0]!;
       }
     }
+    if (routes.get(e.id) === "GUTSCHRIFT") {
+      // nur den Buchungsbeleg verknüpfen – „Gutschrift ausgelöst“ und „abgerechnet“ setzt das Backoffice
+      if (inv) {
+        await db.update(schema.timesheets).set({ billedMocoInvoiceId: inv.id, ...(await statusPatch(ts, inv)) }).where(eq(schema.timesheets.id, ts.id));
+        done.add(ts.id);
+      }
+      continue;
+    }
     const h = hours.find((x) => x.engagementId === ts.engagementId && x.month === ts.month);
     const allBilled = !!h && h.entries > 0 && h.billedEntries === h.entries;
-    if (!inv && !allBilled) continue;
+    if (!inv && (!allBilled || (ts.billedAt && ts.billedRef))) continue; // ohne Rechnung nichts Neues, wenn der Bezug schon steht
     const ref = inv ? `Rechnung ${inv.identifier}` : "Stunden in Moco abgerechnet";
-    if (ts.billedAt && ts.billedRef) continue;
     // e181: war schon von Hand abgehakt und Moco nennt ein früheres Rechnungsdatum, gilt das Rechnungsdatum (Kennzahl „Rechnung in 3 Arbeitstagen“)
     const invAt = inv?.date ? new Date(`${inv.date}T12:00:00Z`) : null;
-    await db.update(schema.timesheets).set(ts.billedAt ? { billedRef: ref, billedMocoInvoiceId: inv?.id ?? null, ...(invAt && invAt < ts.billedAt ? { billedAt: invAt } : {}) } : { billedAt: inv?.date ? new Date(`${inv.date}T12:00:00Z`) : new Date(), billedBy: null, billedRef: ref, billedMocoInvoiceId: inv?.id ?? null }).where(eq(schema.timesheets.id, ts.id));
+    const status = inv ? await statusPatch(ts, inv) : {};
+    await db.update(schema.timesheets).set(ts.billedAt ? { billedRef: ref, billedMocoInvoiceId: inv?.id ?? null, ...status, ...(invAt && invAt < ts.billedAt ? { billedAt: invAt } : {}) } : { billedAt: invAt ?? new Date(), billedBy: null, billedRef: ref, billedMocoInvoiceId: inv?.id ?? null, ...status }).where(eq(schema.timesheets.id, ts.id));
+    done.add(ts.id);
     if (!ts.billedAt) {
       await db.insert(schema.auditEvents).values({ workspaceId, actorUserId: null, action: "timesheet.billed", objectType: "TIMESHEET", objectId: ts.id, changes: { quelle: "Moco-Abgleich", bezug: ref } });
       n++;
+    }
+  }
+  // Nachziehen: der Status der schon verknüpften Rechnungen. Fehlt die Rechnung in der Liste (gelöscht, storniert), bleibt der letzte Stand.
+  if (invoices) {
+    for (const ts of linked) {
+      if (done.has(ts.id)) continue;
+      // In Moco storniert, ignoriert oder wieder Entwurf: die Verknüpfung lösen („abgerechnet“ bleibt, zurückgenommen wird
+      // nichts) – der nächste Lauf erkennt die Ersatzrechnung.
+      if (all.some((i) => i.id === ts.billedMocoInvoiceId && INVOICE_IGNORED.has(i.status.toLowerCase()))) {
+        await db.update(schema.timesheets).set({ billedMocoInvoiceId: null, billedInvoiceStatus: null, billedSentAt: null, billedPaidAt: null, ...(ts.billedRef?.startsWith("Rechnung ") ? { billedRef: null } : {}) }).where(eq(schema.timesheets.id, ts.id));
+        continue;
+      }
+      const inv = invoices.find((i) => i.id === ts.billedMocoInvoiceId);
+      if (!inv || inv.status.toLowerCase() === (ts.billedInvoiceStatus ?? "")) continue;
+      await db.update(schema.timesheets).set(await statusPatch(ts, inv)).where(eq(schema.timesheets.id, ts.id));
     }
   }
   return n;
@@ -361,6 +418,7 @@ export async function unbookTimesheet(actor: Actor, id: string, deps: Deps = {})
   const e = (await db.query.engagements.findFirst({ where: eq(schema.engagements.id, ts.engagementId) }))!;
   if (e.internalUserId !== actor.userId && !actor.roles.has("SALES_OPS") && !(await isBackoffice(actor))) throw new ForbiddenError("Das machen der Berater, Sales Operations oder das Backoffice.");
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – bitte zuerst die Abrechnung zurücknehmen.");
+  if (ts.creditRequestedAt) throw new ValidationError("Dieser Monat ist schon im Kundenportal eingereicht – bitte zuerst „Gutschrift ausgelöst“ zurücknehmen.");
   if (!ts.mocoActivities.length) return setState(ts.id, { mocoState: null, mocoError: null, mocoHours: null });
   const guard = await mayActAs(actor, e);
   if (!guard.ok) throw new ForbiddenError(guard.reason);

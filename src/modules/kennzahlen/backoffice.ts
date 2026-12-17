@@ -5,6 +5,7 @@ import { recordAudit } from "@/modules/audit/audit";
 import { isBackoffice } from "@/modules/conversion/profile";
 import { hasRole, type Actor } from "@/modules/identity/actor";
 import { loadReceivables, syncReceivables } from "@/modules/moco/receivables";
+import { billingDoneAt } from "@/modules/timesheets/billing";
 import { engagementsDueIn, previousMonth, workdayAfter } from "@/modules/timesheets/service";
 import { addWorkdays, todayIso } from "@/modules/work/calendar";
 
@@ -15,7 +16,8 @@ import { addWorkdays, todayIso } from "@/modules/work/calendar";
  *     wie Interne (dieselbe Regel wie die Monatstafel). Ist = Einsätze, für die ein Timesheet hochgeladen ist.
  *  2. RECHNUNG INNERHALB VON 3 ARBEITSTAGEN nach Eingang des Timesheets, je Abrechnungsmonat. Eingang ist das Hochladen
  *     der geltenden Fassung (eine korrigierte Fassung beginnt die Frist neu). „Abgerechnet“ ist der Zeitpunkt aus der
- *     Monatstafel: das Rechnungsdatum aus Moco bzw. der Haken von Hand (auch für das Hays-Portal). Pünktlich = abgerechnet spätestens am dritten Arbeitstag danach (Feiertage NRW). Gezählt
+ *     Monatstafel: das Rechnungsdatum aus Moco bzw. der Haken von Hand; im Gutschriftverfahren der Tag, an dem das
+ *     Timesheet im Kundenportal eingereicht wurde („Gutschrift ausgelöst“, eine Regel: timesheets/billing.ts). Pünktlich = abgerechnet spätestens am dritten Arbeitstag danach (Feiertage NRW). Gezählt
  *     werden Timesheets, deren Frist abgelaufen ist oder die schon abgerechnet sind; noch laufende Fristen und
  *     Timesheets in Klärung mit dem Kunden zählen nicht in die Quote.
  *  3. AUSSTEHENDE FORDERUNGEN je Rechnungsmonat aus den offenen Rechnungen in Moco (letzter Abruf).
@@ -103,7 +105,7 @@ export async function backofficeKpis(actor: Actor, today = todayIso()): Promise<
   const ids = [...new Set(due.flat().map((e) => e.id))];
   const all = due.flat();
   const [sheets, accounts, freelancers, users, snapshot] = await Promise.all([
-    ids.length ? db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, ids), inArray(schema.timesheets.month, months)), columns: { id: true, engagementId: true, month: true, status: true, uploadedAt: true, billedAt: true } }) : [],
+    ids.length ? db.query.timesheets.findMany({ where: and(inArray(schema.timesheets.engagementId, ids), inArray(schema.timesheets.month, months)), columns: { id: true, engagementId: true, month: true, status: true, uploadedAt: true, billedAt: true, creditRequestedAt: true } }) : [],
     ids.length ? db.query.accounts.findMany({ where: inArray(schema.accounts.id, [...new Set(all.map((e) => e.accountId))]), columns: { id: true, name: true } }) : [],
     ids.length ? db.query.freelancers.findMany({ where: inArray(schema.freelancers.id, [...new Set(all.map((e) => e.freelancerId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }) : [],
     ids.length ? db.query.users.findMany({ where: inArray(schema.users.id, [...new Set(all.map((e) => e.internalUserId).filter((x): x is string => !!x)), "-"]), columns: { id: true, displayName: true } }) : [],
@@ -126,7 +128,8 @@ export async function backofficeKpis(actor: Actor, today = todayIso()): Promise<
     const engs = new Map(due[k]!.map((e) => [e.id, e]));
     const cases: InvoiceCase[] = sheets.filter((t) => t.month === month && engs.has(t.engagementId)).map((t) => {
       const received = berlinDay(t.uploadedAt);
-      const billed = t.billedAt ? berlinDay(t.billedAt) : null;
+      const doneAt = billingDoneAt(t); // e189: Gutschriftverfahren – das Einreichen im Portal zählt
+      const billed = doneAt ? berlinDay(doneAt) : null;
       return { ...line(engs.get(t.engagementId)!), received, billed, unconfirmed: t.status === "HOCHGELADEN", ...rechnungsStand({ received, billed, clarify: t.status === "KLAERUNG" }, today) };
     });
     const of = (s: InvoiceState) => cases.filter((c) => c.state === s);

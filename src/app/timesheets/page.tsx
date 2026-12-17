@@ -5,7 +5,7 @@ import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
 import { todayIso } from "@/modules/work/calendar";
-import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pendingUpload, previousMonth, statusLabel, workdayAfter, type TimesheetRow } from "@/modules/timesheets/service";
+import { canUseBoard, loadTsSettings, monthLabel, moveTargets, myTimesheets, pendingUpload, previousMonth, settled, statusLabel, workdayAfter, type TimesheetRow } from "@/modules/timesheets/service";
 import { bookingFor } from "@/modules/timesheets/booking";
 import { mocoWriteOn } from "@/modules/o2o/moco";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
@@ -38,7 +38,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
   const open = typeof q.pruefen === "string" ? q.pruefen : null;
   // e95: ein Upload für alle Einsätze – die Anwendung erkennt den Einsatz und fragt, wenn es nicht eindeutig ist
   const pending = q.zuordnen ? await pendingUpload(actor, q.zuordnen) : null;
-  const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !i.ts.billedAt).map(async (i) => [i.ts!.id, i.ts!.mocoActivities.length ? [] : await moveTargets(actor, i.ts!)] as const)));
+  const targets = new Map(await Promise.all(mine.items.filter((i) => i.ts && !settled(i.ts)).map(async (i) => [i.ts!.id, i.ts!.mocoActivities.length ? [] : await moveTargets(actor, i.ts!)] as const)));
   const missing = mine.items.filter((i) => !i.ts).length;
   // e186: ein Statuswort überall – wie auf Start: „offen“ bis zum 3. Arbeitstag, danach „überfällig“
   const late = todayIso() > workdayAfter(mine.month, 3);
@@ -131,7 +131,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
           {ts && <Reading ts={ts} back={back} open={open === ts.id || ts.status !== "BESTAETIGT"} booking={books(ts)} />}
           {!ts ? (
             <p className="muted text-sm mt-2">Noch kein Timesheet{e.orderReference ? ` · Bestellnummer ${e.orderReference}` : ""}.</p>
-          ) : (ts.status !== "BESTAETIGT" || open === `neu-${e.id}`) && !ts.billedAt ? (
+          ) : (ts.status !== "BESTAETIGT" || open === `neu-${e.id}`) && !settled(ts) ? (
             <form action={uploadTimesheetAction} encType="multipart/form-data" className="mt-3 flex flex-wrap items-center gap-3">
               <input type="hidden" name="engagementId" value={e.id} />
               <input type="hidden" name="month" value={mine.month} />
@@ -141,7 +141,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
               <input type="file" name="file" required accept=".pdf,.xlsx,.csv,.txt" aria-label={`Neue Fassung ${e.accountName}`} />
               <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Neue Fassung hochladen</PendingButton>
             </form>
-          ) : ts.status === "BESTAETIGT" && !ts.billedAt ? (
+          ) : ts.status === "BESTAETIGT" && !settled(ts) ? (
             <p className="text-sm mt-2"><Link href={`/timesheets?monat=${mine.month}&pruefen=neu-${e.id}#ts-${ts.id}`} className="link">Korrigierte Fassung hochladen</Link></p>
           ) : null}
           {ts && targets.has(ts.id) && (
@@ -224,7 +224,7 @@ function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; 
         {ts.versionNo > 1 && <span className="muted"> · Fassung {ts.versionNo}</span>}
         <span className="muted"> · hochgeladen {fmtDate(ts.uploadedAt.toISOString().slice(0, 10))}</span>
         {ts.status === "BESTAETIGT" && <> · <strong>{fmtHours(ts.confirmedHours)} h</strong> ({fmtHours(daysOf(Number(ts.confirmedHours)))} Tage) bestätigt{ts.spWebUrl ? <> · <a href={ts.spWebUrl} className="link" target="_blank" rel="noreferrer">in SharePoint</a></> : null}</>}
-        {ts.billedAt && <span className="muted"> · abgerechnet</span>}
+        {ts.billedAt && <span className="muted"> · abgerechnet</span>}{!ts.billedAt && ts.creditRequestedAt && <span className="muted"> · beim Kunden eingereicht</span>}
       </p>
       {ts.status === "KLAERUNG" && ts.clarifyNote && <p className="callout" data-tone="warn">Backoffice klärt: {ts.clarifyNote}</p>}
       {booking && ts.mocoState && (
@@ -264,7 +264,7 @@ function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; 
           )}
           {warns.length > 0 && <div className="callout" data-tone="warn"><ul className="list-disc pl-5">{warns.map((c) => <li key={c.text}>{c.text}</li>)}</ul></div>}
           {infos.length > 0 && <ul className="muted text-xs list-disc pl-5">{infos.map((c) => <li key={c.text}>{c.text}</li>)}</ul>}
-          {ts.status !== "BESTAETIGT" && !ts.billedAt && (booking && ts.entries.length ? <DaysForm ts={ts} back={back} label="Tage bestätigen und in Moco buchen" /> : (
+          {ts.status !== "BESTAETIGT" && !settled(ts) && (booking && ts.entries.length ? <DaysForm ts={ts} back={back} label="Tage bestätigen und in Moco buchen" /> : (
             <form action={confirmTimesheetAction} className="flex flex-wrap items-end gap-3 mt-2">
               <input type="hidden" name="id" value={ts.id} />
               <input type="hidden" name="back" value={back} />
@@ -282,7 +282,7 @@ function Reading({ ts, back, open, booking }: { ts: TimesheetRow; back: string; 
           ))}
         </>
       )}
-      {ts.status === "BESTAETIGT" && booking && !ts.billedAt && ts.entries.length > 0 && (
+      {ts.status === "BESTAETIGT" && booking && !settled(ts) && ts.entries.length > 0 && (
             <details><summary className="cursor-pointer text-sm" title="Tageswerte korrigieren (bucht in Moco um)">Tageswerte korrigieren<span className="sum-note"> (bucht in Moco um)</span></summary><DaysForm ts={ts} back={back} label="Korrektur bestätigen und umbuchen" /></details>
           )}
     </div>

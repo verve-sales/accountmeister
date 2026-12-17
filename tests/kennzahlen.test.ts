@@ -142,7 +142,11 @@ describe("e153: eine Quelle je Kennzahl", () => {
     expect([healthStufe(null), healthStufe(44), healthStufe(45), healthStufe(69), healthStufe(70)]).toEqual(["UNKLAR", "GEFAEHRDET", "WACKELIG", "WACKELIG", "SATTELFEST"]);
     expect([healthTon(44), healthTon(65), healthTon(70), healthTon(null)]).toEqual(["bad", "warn", "ok", null]);
     const { filterBoardRows } = await import("@/modules/timesheets/service");
-    const rows = [{ status: "ERWARTET", billed: false, payoutOpen: false }, { status: "BESTAETIGT", billed: false, payoutOpen: true }, { status: "BESTAETIGT", billed: true, payoutOpen: false }, { status: "KLAERUNG", billed: false, payoutOpen: false }] as never[];
+    const open = { stage: "OFFEN" }, requested = { stage: "AUSGELOEST" }, done = { stage: "ABGERECHNET" };
+    const rows = [{ status: "ERWARTET", billed: false, payoutOpen: false, billing: open }, { status: "BESTAETIGT", billed: false, payoutOpen: true, billing: open }, { status: "BESTAETIGT", billed: true, payoutOpen: false, billing: done }, { status: "KLAERUNG", billed: false, payoutOpen: false, billing: open },
+      // e189: Gutschrift ausgelöst – wartet auf den Kunden, steht unter „nachweis“, nicht unter „abrechnen“
+      { status: "BESTAETIGT", billed: false, payoutOpen: false, billing: requested }] as never[];
+    expect(filterBoardRows(rows, "nachweis")).toHaveLength(1);
     // „abrechnen“ zählt einen Einsatz einmal, auch wenn Abrechnung und Auszahlung offen sind
     expect(filterBoardRows(rows, "abrechnen")).toHaveLength(1);
     expect(filterBoardRows(rows, "fehlt")).toHaveLength(1);

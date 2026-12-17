@@ -6,7 +6,7 @@ import { getCurrentActor } from "@/modules/identity/session";
 import { Feedback, type SearchParams } from "@/components/Feedback";
 import { PendingButton } from "@/components/PendingButton";
 import { fmtDate } from "@/lib/labels";
-import { approvalLabel, board, filterBoardRows, canUseBoard, loadTsSettings, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, statusLabel, type BoardRow } from "@/modules/timesheets/service";
+import { approvalLabel, board, filterBoardRows, canUseBoard, loadTsSettings, listParked, monthLabel, moveTargets, strayTimesheets, previousMonth, routeLabel, routeShort, settled, statusLabel, type BoardRow } from "@/modules/timesheets/service";
 import { daysOf, fmtHours } from "@/modules/timesheets/parse";
 import { mocoEnabled, mocoInvoiceUrl } from "@/modules/moco/client";
 import { todayIso } from "@/modules/work/calendar";
@@ -20,12 +20,13 @@ const FILTERS = [
   { key: "fehlt", label: "Timesheet fehlt" },
   { key: "pruefen", label: "Zu bestätigen / Klärung" },
   { key: "abrechnen", label: "Abzurechnen" },
+  { key: "nachweis", label: "Versand / Gutschrift offen" },
   { key: "erledigt", label: "Abgerechnet" },
 ] as const;
 
 /**
  * e92: Monatstafel des Backoffice – nur für das Team „Backoffice“. Wer fehlt, was ist zu prüfen, was ist abzurechnen
- * (Rechnung aus Moco oder Hays-Lieferantenportal), Summen je Kunde. Freelancer-Timesheets lädt das Backoffice hier hoch.
+ * (Rechnung aus Moco oder Gutschriftverfahren über das Kundenportal), Summen je Kunde. Freelancer-Timesheets lädt das Backoffice hier hoch.
  */
 export default async function AbrechnungPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
@@ -172,6 +173,7 @@ const short = (name: string) => name.replace(/ \(.*\)$/, "");
 
 function Row({ r, back, bo }: { r: BoardRow; back: string; month: string; bo: boolean }) {
   const ts = r.ts;
+  const bill = r.billing.stage !== "OFFEN"; // e189: Stand der Abrechnung geht vor dem Timesheet-Stand
   const open = `${back}${back.includes("?") ? "&" : "?"}offen=${r.engagementId}#detail`;
   const moco = ts?.mocoState === "GEBUCHT" || ts?.mocoState === "VORHANDEN" ? Number(ts.mocoHours) : r.mocoMonth;
   const diff = moco !== null && r.hours !== null && r.status === "BESTAETIGT" ? Math.round((moco - r.hours) * 100) / 100 : null;
@@ -181,8 +183,9 @@ function Row({ r, back, bo }: { r: BoardRow; back: string; month: string; bo: bo
       <td style={{ whiteSpace: "nowrap" }}><strong>{short(r.person)}</strong><div className="muted text-xs">{r.kind === "FREELANCER" ? "Freelancer" : "intern"}</div></td>
       <td><Link href={`/einsaetze/${r.engagementId}`} className="link">{short(r.accountName)}</Link><div className="muted text-xs" style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.title}>{r.title}</div></td>
       <td style={{ whiteSpace: "nowrap" }}>
-        <span className="status" data-tone={r.billed || r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"} title={r.status === "ERWARTET" ? "Das Timesheet (Stundenzettel für den Kunden) ist noch nicht hochgeladen. Die Moco-Spalte zeigt davon unabhängig die dort gebuchten Stunden." : undefined}>{r.billed ? "abgerechnet" : r.status === "ERWARTET" ? "Timesheet fehlt" : statusLabel[r.status]}</span>
-        {r.billed && ts?.billedRef && ts.billedRef !== "-" && <div className="muted text-xs" title={ts.billedBy ? "von Hand gesetzt, in Moco bestätigt" : "aus Moco übernommen"}>{ts.billedMocoInvoiceId && mocoInvoiceUrl(ts.billedMocoInvoiceId) ? <a href={mocoInvoiceUrl(ts.billedMocoInvoiceId)!} className="link" target="_blank" rel="noreferrer">{ts.billedRef}</a> : ts.billedRef}</div>}
+        <span className="status" data-tone={bill ? r.billing.tone : r.status === "BESTAETIGT" ? "ok" : r.status === "ERWARTET" ? undefined : "warn"} title={bill ? r.billing.hint ?? undefined : r.status === "ERWARTET" ? "Das Timesheet (Stundenzettel für den Kunden) ist noch nicht hochgeladen. Die Moco-Spalte zeigt davon unabhängig die dort gebuchten Stunden." : undefined}>{bill ? r.billing.label : r.status === "ERWARTET" ? "Timesheet fehlt" : statusLabel[r.status]}</span>
+        {r.billed && ts?.billedRef && ts.billedRef !== "-" && <div className="muted text-xs" title={ts.billedRef.startsWith("Gutschrift ") ? "Gutschrift des Kunden" : ts.billedBy ? "von Hand gesetzt, in Moco bestätigt" : "aus Moco übernommen"}>{r.route === "RECHNUNG" && ts.billedMocoInvoiceId && mocoInvoiceUrl(ts.billedMocoInvoiceId) ? <a href={mocoInvoiceUrl(ts.billedMocoInvoiceId)!} className="link" target="_blank" rel="noreferrer">{ts.billedRef}</a> : ts.billedRef}</div>}
+        {r.route === "GUTSCHRIFT" && ts?.billedMocoInvoiceId && mocoInvoiceUrl(ts.billedMocoInvoiceId) && <div className="muted text-xs"><a href={mocoInvoiceUrl(ts.billedMocoInvoiceId)!} className="link" target="_blank" rel="noreferrer" title="Buchungsbeleg zur Gutschrift in Moco – er steuert den Stand hier nicht, liefert aber den Zahlungseingang">Beleg in Moco</a></div>}
         {ts?.storagePath && <a href={`/api/timesheets/${ts.id}`} className="link text-xs" style={{ marginLeft: 6 }} title={`Timesheet herunterladen: ${ts.fileName}`} aria-label={`Timesheet ${short(r.person)} herunterladen`} download>⬇</a>}
         {r.warnings > 0 && !r.billed && <span className="text-xs" style={{ color: "#8a5a00", marginLeft: 6 }} title={ts?.checks.filter((c) => c.level === "warn").map((c) => c.text).join("\n")}>⚠ {r.warnings}</span>}
       </td>
@@ -193,10 +196,10 @@ function Row({ r, back, bo }: { r: BoardRow; back: string; month: string; bo: bo
         {diff === 0 && <span style={{ color: "#1f6b3a" }}> ✓</span>}
         {mocoProblem && <span style={{ color: "#8a5a00" }} title={ts?.mocoError ?? undefined}> ⚠</span>}
       </td>
-      <td className="text-xs" style={{ whiteSpace: "nowrap" }}>{r.route === "HAYS" ? "Hays-Portal" : "Rechnung"}</td>
+      <td className="text-xs" style={{ whiteSpace: "nowrap" }} title={routeLabel[r.route]}>{routeShort[r.route]}</td>
       <td style={{ whiteSpace: "nowrap", textAlign: "right" }}>
         <div className="flex items-center justify-end gap-2">
-        {bo && ts && r.status === "BESTAETIGT" && !r.billed ? <Mark id={ts.id} what="BILLED" done={false} back={back} label={r.route === "HAYS" ? "Im Portal hochgeladen" : "Rechnung geschrieben"} /> : null}
+        {bo && ts && r.status === "BESTAETIGT" && !r.billed ? (r.route === "GUTSCHRIFT" ? (ts.creditRequestedAt ? <Mark id={ts.id} what="BILLED" done={false} back={back} label="Gutschrift erhalten" /> : <Mark id={ts.id} what="CREDIT_REQUESTED" done={false} back={back} label="Gutschrift ausgelöst" />) : <Mark id={ts.id} what="BILLED" done={false} back={back} label="Rechnung geschrieben" />) : null}
         <Link href={open} className="btn btn-secondary btn-small">{r.status === "ERWARTET" ? (r.kind === "FREELANCER" ? "Hochladen" : "Öffnen") : r.status === "BESTAETIGT" ? "Öffnen" : "Prüfen"}</Link>
         </div>
       </td>
@@ -247,7 +250,19 @@ function Detail({ r, back, month, targets, strays, bo }: { r: BoardRow; back: st
           )}
           {bo && ts && r.status === "BESTAETIGT" && (
             <div className="flex flex-wrap items-center gap-2">
-              <Mark id={ts.id} what="BILLED" done={!!ts.billedAt} back={here} label={r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"} />
+              {r.route === "GUTSCHRIFT" ? <>
+                <Mark id={ts.id} what="CREDIT_REQUESTED" done={!!ts.creditRequestedAt} back={here} label="Gutschrift ausgelöst (im Portal eingereicht)" />
+                {ts.billedAt ? <Mark id={ts.id} what="BILLED" done back={here} label="abgerechnet (Gutschrift erhalten)" /> : (
+                  <form action={markTimesheetAction} className="flex flex-wrap items-center gap-2" data-inline>
+                    <input type="hidden" name="id" value={ts.id} /><input type="hidden" name="what" value="BILLED" /><input type="hidden" name="back" value={here} />
+                    <input name="ref" className="input" style={{ width: 210 }} maxLength={60} placeholder="Gutschrift-Nr. (optional)" aria-label="Nummer der Gutschrift" />
+                    <button type="submit" className="btn btn-secondary btn-small">Abgerechnet (Gutschrift erhalten)</button>
+                  </form>
+                )}
+              </> : <>
+                <Mark id={ts.id} what="BILLED" done={!!ts.billedAt} back={here} label="Rechnung geschrieben" />
+                {ts.creditRequestedAt && <Mark id={ts.id} what="CREDIT_REQUESTED" done back={here} label="Gutschrift ausgelöst (Weg ist inzwischen Rechnung – zurücknehmen)" />}
+              </>}
               {r.kind === "FREELANCER" && <Mark id={ts.id} what="PAYOUT" done={!!ts.payoutAt} back={here} label="Zahlung angewiesen" />}
             </div>
           )}
@@ -260,14 +275,15 @@ function Detail({ r, back, month, targets, strays, bo }: { r: BoardRow; back: st
               <PendingButton className="btn btn-secondary btn-small" busy="Lese …">Hochladen</PendingButton>
             </form>
           )}
-          {ts && ts.billedAt && <p className="muted text-xs">Abgerechnet – umhängen oder zurückziehen geht erst, wenn das Häkchen „{r.route === "HAYS" ? "im Hays-Portal hochgeladen" : "Rechnung geschrieben"}“ zurückgenommen ist (Klick darauf).</p>}
-          {ts && !ts.billedAt && ts.mocoActivities.length > 0 && (
+          {ts && r.billing.stage !== "OFFEN" && <p className="text-xs"><strong>Stand der Abrechnung: {r.billing.label}</strong>{r.billing.hint ? <span className="muted"> · {r.billing.hint}</span> : null}{r.route === "RECHNUNG" && r.billing.stage === "ERSTELLT" ? <span className="muted"> Sobald sie in Moco auf „Versendet“ steht (Versand aus Moco oder Status von Hand), zieht der tägliche Abgleich das hier nach.</span> : null}</p>}
+          {ts && settled(ts) && <p className="muted text-xs">{ts.billedAt ? "Abgerechnet" : "Im Kundenportal eingereicht"} – umhängen oder zurückziehen geht erst, wenn {ts.billedAt ? `das Häkchen „${r.route === "GUTSCHRIFT" ? "abgerechnet (Gutschrift erhalten)" : "Rechnung geschrieben"}“` : "das Häkchen „Gutschrift ausgelöst“"} zurückgenommen ist (Klick darauf).</p>}
+          {ts && !settled(ts) && ts.mocoActivities.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="muted text-xs">In Moco gebucht ({ts.mocoActivities.length} Tage) – zum Umhängen oder Zurückziehen zuerst die Buchung entfernen.</span>
               <form action={unbookTimesheetAction}><input type="hidden" name="id" value={ts.id} /><input type="hidden" name="back" value={here} /><button className="btn btn-secondary btn-small" type="submit">Moco-Buchung entfernen</button></form>
             </div>
           )}
-          {ts && !ts.billedAt && !ts.mocoActivities.length && (
+          {ts && !settled(ts) && !ts.mocoActivities.length && (
             <div className="flex flex-wrap items-center gap-2">
               {targets.length > 0 && (
                 <form action={moveTimesheetAction} className="flex flex-wrap items-center gap-2">
@@ -297,11 +313,13 @@ function Detail({ r, back, month, targets, strays, bo }: { r: BoardRow; back: st
               ))}
             </div></div>
           )}
-          {bo && <form action={timesheetSettingAction} className="flex items-center gap-2" data-inline>
+          {bo && <form action={timesheetSettingAction} className="flex flex-wrap items-center gap-2" data-inline>
             <input type="hidden" name="engagementId" value={r.engagementId} /><input type="hidden" name="back" value={here} />
             <label className="muted">Abrechnungsweg</label>
             <select name="route" defaultValue={r.route} className="select" style={{ width: "auto" }} aria-label="Abrechnungsweg">{Object.entries(routeLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <label className="flex items-center gap-1 text-xs" style={{ whiteSpace: "nowrap" }} title="Gilt dann für alle Einsätze dieses Kunden, auch für künftige – solange an einem Einsatz nichts anderes eingestellt ist."><input type="checkbox" name="forAccount" value="1" /> für alle Einsätze von {short(r.accountName)}</label>
             <button className="btn btn-secondary btn-small" type="submit">Speichern</button>
+            <span className="muted text-xs">{r.routeFrom === "EINSATZ" ? "an diesem Einsatz eingestellt" : r.routeFrom === "KUNDE" ? "vom Kunden übernommen" : "Vorgabe"}</span>
           </form>}
           <div><div className="muted mb-1">Moco</div><MocoCell r={r} back={here} /></div>
         </div>

@@ -11,6 +11,7 @@ import { canonicalMime, extensionOf, extractDocumentText } from "@/modules/docum
 import { readStoredFile, relativePathFor, storeFile } from "@/modules/documents/storage";
 import { addWorkdays, holidaysNrw, isWorkday, plusDaysIso, todayIso } from "@/modules/work/calendar";
 import { bookingFor } from "./booking";
+import { billingState, normRoute, proofOpen, settled, type BillingRoute, type BillingState } from "./billing";
 import { MAX_HOURS_PER_DAY, daysOf, fmtHours, lastFirst, mentionsPerson, parseTimesheetText, sumHours, tooLongDays, type TsEntry, type TsParse } from "./parse";
 import { ABRECHENBAR } from "@/modules/kennzahlen/regeln";
 
@@ -25,9 +26,9 @@ import { ABRECHENBAR } from "@/modules/kennzahlen/regeln";
 
 export type TimesheetRow = typeof schema.timesheets.$inferSelect;
 export type ApprovalRule = "UNTERSCHRIFT" | "APPROVED" | "KEINE";
-export type BillingRoute = "RECHNUNG" | "HAYS";
+export type { BillingRoute } from "./billing";
 export const approvalLabel: Record<ApprovalRule, string> = { UNTERSCHRIFT: "Unterschrift des Kunden", APPROVED: "jede Zeile „Approved“", KEINE: "keine Freigabe nötig" };
-export const routeLabel: Record<BillingRoute, string> = { RECHNUNG: "Rechnung aus Moco", HAYS: "Hays-Lieferantenportal" };
+export { routeLabel, routeShort, billingState, proofOpen, settled } from "./billing";
 export const statusLabel: Record<string, string> = { ERWARTET: "fehlt", HOCHGELADEN: "zu bestätigen", BESTAETIGT: "bestätigt", KLAERUNG: "in Klärung" };
 
 const ALLOWED = ["pdf", "xlsx", "csv", "txt"];
@@ -57,6 +58,8 @@ export type BookingMode = "AUS" | "PILOT" | "ALLE";
 export type TsSettings = {
   approval: Record<string, ApprovalRule>;
   routes: Record<string, BillingRoute>;
+  /** e189: Abrechnungsweg je Kunde – gilt für alle Einsätze des Kunden, solange am Einsatz nichts anderes steht */
+  accountRoutes: Record<string, BillingRoute>;
   /** e93: Moco-Buchung – aus, nur Pilotpersonen oder alle */
   moco: { mode: BookingMode; pilot: string[] };
   /** e93: gewählte Moco-Leistung je Einsatz (wenn das Projekt mehrere hat) */
@@ -75,7 +78,8 @@ export type TsSettings = {
 export async function loadTsSettings(workspaceId: string): Promise<TsSettings> {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId), columns: { settings: true } });
   const t = ((ws?.settings ?? {}) as { timesheets?: Partial<TsSettings> }).timesheets ?? {};
-  return { approval: t.approval ?? {}, routes: t.routes ?? {}, moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}), ...(t.revenueSync ? { revenueSync: t.revenueSync } : {}), ...(t.revenueVersion ? { revenueVersion: t.revenueVersion } : {}), ...(t.revenueFullAt ? { revenueFullAt: t.revenueFullAt } : {}) };
+  const routeMap = (m: unknown) => Object.fromEntries(Object.entries((m ?? {}) as Record<string, unknown>).map(([k, v]) => [k, normRoute(v)]).filter((x): x is [string, BillingRoute] => !!x[1]));
+  return { approval: t.approval ?? {}, routes: routeMap(t.routes), accountRoutes: routeMap(t.accountRoutes), moco: { mode: t.moco?.mode ?? "AUS", pilot: t.moco?.pilot ?? [] }, tasks: t.tasks ?? {}, ...(t.invoices ? { invoices: t.invoices } : {}), ...(t.revenueMonths ? { revenueMonths: t.revenueMonths } : {}), ...(t.revenueSync ? { revenueSync: t.revenueSync } : {}), ...(t.revenueVersion ? { revenueVersion: t.revenueVersion } : {}), ...(t.revenueFullAt ? { revenueFullAt: t.revenueFullAt } : {}) };
 }
 export async function saveTsSettings(workspaceId: string, patch: (s: TsSettings) => TsSettings) {
   const ws = await db.query.workspaces.findFirst({ where: eq(schema.workspaces.id, workspaceId) });
@@ -89,14 +93,32 @@ export async function setApprovalRule(actor: Actor, accountId: string, rule: str
   await saveTsSettings(actor.workspaceId, (s) => ({ ...s, approval: { ...s.approval, [accountId]: rule as ApprovalRule } }));
   await recordAudit(db, actor, "timesheet.approval_rule", "ACCOUNT", accountId, { regel: rule });
 }
-export async function setBillingRoute(actor: Actor, engagementId: string, route: string) {
+/**
+ * Abrechnungsweg einstellen (Backoffice). Am Einsatz – oder mit `forAccount` für den ganzen Kunden: dann gilt er für alle
+ * Einsätze des Kunden, auch künftige; der Einsatz selbst folgt wieder dem Kunden. Berater stellen hier nichts ein.
+ */
+export async function setBillingRoute(actor: Actor, engagementId: string, route: string, forAccount = false) {
   await requireBackoffice(actor);
-  if (!["RECHNUNG", "HAYS"].includes(route)) throw new ValidationError("Unbekannter Abrechnungsweg.");
-  await saveTsSettings(actor.workspaceId, (s) => ({ ...s, routes: { ...s.routes, [engagementId]: route as BillingRoute } }));
+  if (route !== "RECHNUNG" && route !== "GUTSCHRIFT") throw new ValidationError("Unbekannter Abrechnungsweg.");
+  const e = await db.query.engagements.findFirst({ where: and(eq(schema.engagements.id, engagementId), eq(schema.engagements.workspaceId, actor.workspaceId)), columns: { id: true, accountId: true } });
+  if (!e) throw new NotFoundError("Einsatz");
+  if (forAccount) {
+    await saveTsSettings(actor.workspaceId, (s) => {
+      const routes = { ...s.routes };
+      delete routes[e.id];
+      return { ...s, routes, accountRoutes: { ...s.accountRoutes, [e.accountId]: route } };
+    });
+    await recordAudit(db, actor, "timesheet.billing_route", "ACCOUNT", e.accountId, { weg: route, gilt: "alle Einsätze des Kunden" });
+    return;
+  }
+  await saveTsSettings(actor.workspaceId, (s) => ({ ...s, routes: { ...s.routes, [engagementId]: route } }));
   await recordAudit(db, actor, "timesheet.billing_route", "ENGAGEMENT", engagementId, { weg: route });
 }
-/** Abrechnungsweg: eingestellt, sonst Hays, wenn der Einsatz über Hays läuft (Kunde oder Vertragspartner im Auftragseingang). */
-async function routesFor(workspaceId: string, engs: { id: string; accountId: string }[], settings: TsSettings): Promise<Map<string, BillingRoute>> {
+/**
+ * Abrechnungsweg: am Einsatz eingestellt, sonst der des Kunden, sonst Gutschriftverfahren, wenn der Einsatz über Hays
+ * läuft (Kunde oder Vertragspartner im Auftragseingang), sonst Rechnung.
+ */
+export async function routesFor(workspaceId: string, engs: { id: string; accountId: string }[], settings: TsSettings): Promise<Map<string, BillingRoute>> {
   const out = new Map<string, BillingRoute>();
   const ids = engs.map((e) => e.id);
   const cases = ids.length ? await db.query.orderCases.findMany({ where: and(eq(schema.orderCases.workspaceId, workspaceId), inArray(schema.orderCases.engagementId, ids)), columns: { engagementId: true, partnerAccountId: true } }) : [];
@@ -104,7 +126,7 @@ async function routesFor(workspaceId: string, engs: { id: string; accountId: str
   const names = new Map((accIds.length ? await db.query.accounts.findMany({ where: inArray(schema.accounts.id, accIds), columns: { id: true, name: true } }) : []).map((a) => [a.id, a.name]));
   for (const e of engs) {
     const viaHays = /\bhays\b/i.test(names.get(e.accountId) ?? "") || cases.some((c) => c.engagementId === e.id && /\bhays\b/i.test(names.get(c.partnerAccountId ?? "") ?? ""));
-    out.set(e.id, settings.routes[e.id] ?? (viaHays ? "HAYS" : "RECHNUNG"));
+    out.set(e.id, settings.routes[e.id] ?? settings.accountRoutes[e.accountId] ?? (viaHays ? "GUTSCHRIFT" : "RECHNUNG"));
   }
   return out;
 }
@@ -243,6 +265,8 @@ async function uploadTimesheetBuffer(actor: Actor, input: { engagementId: string
   const existing = await db.query.timesheets.findFirst({ where: and(eq(schema.timesheets.engagementId, e.id), eq(schema.timesheets.month, month)) });
   if (existing && existing.sha256 === sha) return { ts: existing, unchanged: true };
   if (existing?.billedAt && !backoffice) throw new ForbiddenError(`${monthLabel(month)} ist schon abgerechnet – eine Korrektur bitte über das Backoffice.`);
+  // e189: im Gutschriftverfahren liegt das Timesheet dann schon im Portal des Kunden
+  if (existing?.creditRequestedAt && !backoffice) throw new ForbiddenError(`${monthLabel(month)} ist schon beim Kunden eingereicht – eine Korrektur bitte über das Backoffice.`);
   if (existing?.status === "BESTAETIGT" && !input.replace) throw new ValidationError(`Für ${monthLabel(month)} gibt es schon eine bestätigte Fassung vom ${fmtDate(existing.uploadedAt.toISOString().slice(0, 10))}. Zum Ersetzen „neue Fassung hochladen“ wählen.`);
 
   const [acc, person, settings, cases] = await Promise.all([
@@ -320,8 +344,9 @@ export function assertDailyLimit(entries: { date: string; hours: number }[], at:
  * (Bibliothek „Timesheets“, Ordner JJJJ-MM, „Nachname, Vorname – Kunde – JJJJ-MM“).
  */
 export async function confirmTimesheet(actor: Actor, raw: Record<string, string | undefined> & { id?: string; hours?: string; customerApproved?: string; note?: string }): Promise<TimesheetRow> {
-  const { ts, e } = await requireTimesheet(actor, raw.id ?? "");
+  const { ts, e, backoffice } = await requireTimesheet(actor, raw.id ?? "");
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet.");
+  if (ts.creditRequestedAt && !backoffice) throw new ForbiddenError("Dieser Monat ist schon beim Kunden eingereicht – eine Korrektur bitte über das Backoffice.");
   // e93: Tageswerte korrigieren (Felder day.<JJJJ-MM-TT> und newDate.n/newHours.n) – dann gilt die Summe der Tage
   const days = editedEntries(ts.entries, raw);
   const given = (raw.hours ?? "").trim();
@@ -401,14 +426,31 @@ export async function clarifyTimesheet(actor: Actor, raw: { id?: string; note?: 
   await recordAudit(db, actor, "timesheet.clarify", "ENGAGEMENT", e.id, { monat: ts.month, notiz: note });
 }
 
-/** Backoffice: Abrechnung (Rechnung bzw. Hays-Portal) bzw. Freelancer-Zahlungsanweisung abhaken – oder zurücknehmen. */
-export async function markTimesheet(actor: Actor, raw: { id?: string; what?: string; undo?: string }) {
+/**
+ * Backoffice: Abrechnung bzw. Freelancer-Zahlungsanweisung abhaken – oder zurücknehmen. Im Gutschriftverfahren zwei
+ * Schritte: CREDIT_REQUESTED („Gutschrift ausgelöst“ = im Kundenportal eingereicht) und BILLED („abgerechnet“ =
+ * Gutschrift erhalten, auf Wunsch mit Gutschrift-Nummer in `ref`).
+ */
+export async function markTimesheet(actor: Actor, raw: { id?: string; what?: string; undo?: string; ref?: string }) {
   const { ts, e, backoffice } = await requireTimesheet(actor, raw.id ?? "");
   if (!backoffice) throw new ForbiddenError("Das macht das Backoffice.");
   const undo = raw.undo === "1";
   if (!undo && ts.status !== "BESTAETIGT") throw new ValidationError("Abgehakt wird erst, wenn das Timesheet bestätigt ist.");
   // e113: von Hand zurückgenommen → der Moco-Abgleich setzt es nicht wieder („-“ merkt die Entscheidung)
-  if (raw.what === "BILLED") await db.update(schema.timesheets).set(undo ? { billedAt: null, billedBy: null, billedRef: "-", billedMocoInvoiceId: null } : { billedAt: new Date(), billedBy: actor.userId }).where(eq(schema.timesheets.id, ts.id));
+  const route = (await routesFor(actor.workspaceId, [e], await loadTsSettings(actor.workspaceId))).get(e.id) ?? "RECHNUNG";
+  if (raw.what === "BILLED") {
+    // Gutschriftverfahren: die Nummer der Gutschrift ist der Bezug; eine Moco-Rechnung (Buchungsbeleg) bleibt verknüpft
+    const ref = (raw.ref ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 60);
+    // schon abgehakt (doppelt abgeschickt): nichts überschreiben – Datum und Gutschrift-Nummer bleiben
+    if (!undo && ts.billedAt) return;
+    if (route === "GUTSCHRIFT") await db.update(schema.timesheets).set(undo ? { billedAt: null, billedBy: null, billedRef: null } : { billedAt: new Date(), billedBy: actor.userId, billedRef: ref ? `Gutschrift ${ref}` : null }).where(eq(schema.timesheets.id, ts.id));
+    // Rücknahme merkt sich „-“ (Moco setzt es nicht wieder); wer danach selbst wieder abhakt, hebt das auf – der Abgleich verknüpft die Rechnung dann neu
+    else await db.update(schema.timesheets).set(undo ? { billedAt: null, billedBy: null, billedRef: "-", billedMocoInvoiceId: null, billedInvoiceStatus: null, billedSentAt: null, billedPaidAt: null } : { billedAt: new Date(), billedBy: actor.userId, billedRef: null }).where(eq(schema.timesheets.id, ts.id));
+  } else if (raw.what === "CREDIT_REQUESTED") {
+    if (!undo && route !== "GUTSCHRIFT") throw new ValidationError("„Gutschrift ausgelöst“ gibt es nur im Gutschriftverfahren – der Abrechnungsweg dieses Einsatzes ist die Rechnung.");
+    if (undo && ts.billedAt) throw new ValidationError("Die Gutschrift ist schon als erhalten abgehakt – bitte zuerst „abgerechnet“ zurücknehmen.");
+    await db.update(schema.timesheets).set(undo ? { creditRequestedAt: null, creditRequestedBy: null } : { creditRequestedAt: ts.creditRequestedAt ?? new Date(), creditRequestedBy: ts.creditRequestedBy ?? actor.userId }).where(eq(schema.timesheets.id, ts.id));
+  }
   else if (raw.what === "PAYOUT") {
     if (!e.freelancerId) throw new ValidationError("Zahlungsanweisung gibt es nur bei Freelancern.");
     await db.update(schema.timesheets).set(undo ? { payoutAt: null, payoutBy: null } : { payoutAt: new Date(), payoutBy: actor.userId }).where(eq(schema.timesheets.id, ts.id));
@@ -451,14 +493,19 @@ export async function myTimesheets(actor: Actor, month = previousMonth()) {
 export type BoardRow = {
   engagementId: string; person: string; kind: "INTERN" | "FREELANCER"; accountId: string; accountName: string; title: string; bdName: string; teamLeads: string[];
   ts: TimesheetRow | null; status: "ERWARTET" | "HOCHGELADEN" | "BESTAETIGT" | "KLAERUNG"; hours: number | null; route: BillingRoute; rule: ApprovalRule;
+  /** e189: Stand der Abrechnung (eine Regel: billing.ts) und ob der Weg vom Kunden kommt */
+  billing: BillingState; routeFrom: "EINSATZ" | "KUNDE" | "VORGABE";
   billed: boolean; payoutOpen: boolean; revenue: number | null; warnings: number;
   /** e93: Stunden laut Moco (Tagesabgleich) und ob für diesen Einsatz in Moco gebucht wird */
   mocoMonth: number | null; mocoSyncedAt: Date | null; booking: boolean;
 };
 
+/** e189: „abzurechnen“ heißt: das Backoffice ist am Zug. „Gutschrift ausgelöst“ wartet auf den Kunden und steht unter „Versand / Gutschrift offen“. */
+const toBill = (r: Pick<BoardRow, "status" | "billed" | "billing">) => r.status === "BESTAETIGT" && !r.billed && r.billing.stage !== "AUSGELOEST";
+
 /** e112: Filter der Monatstafel – eine Stelle für Seite und ZIP-Download. */
 export function filterBoardRows(rows: BoardRow[], filter: string): BoardRow[] {
-  return rows.filter((r) => filter === "fehlt" ? r.status === "ERWARTET" : filter === "pruefen" ? r.status === "HOCHGELADEN" || r.status === "KLAERUNG" : filter === "abrechnen" ? r.status === "BESTAETIGT" && (!r.billed || r.payoutOpen) : filter === "erledigt" ? r.billed : true);
+  return rows.filter((r) => filter === "fehlt" ? r.status === "ERWARTET" : filter === "pruefen" ? r.status === "HOCHGELADEN" || r.status === "KLAERUNG" : filter === "abrechnen" ? toBill(r) || (r.status === "BESTAETIGT" && r.payoutOpen) : filter === "nachweis" ? proofOpen(r.billing) : filter === "erledigt" ? r.billed : true);
 }
 
 /**
@@ -531,6 +578,7 @@ export async function board(actor: Actor, month = previousMonth()) {
       engagementId: e.id, person: e.freelancerId ? fn.get(e.freelancerId) ?? e.title : e.internalUserId ? un.get(e.internalUserId) ?? e.title : e.title, kind: (e.freelancerId ? "FREELANCER" : "INTERN") as BoardRow["kind"],
       accountId: e.accountId, accountName: an.get(e.accountId) ?? "?", title: e.title, bdName: un.get(e.bdUserId) ?? "?", teamLeads: e.internalUserId ? members.get(e.internalUserId) ?? [] : [],
       ts, status: (ts?.status ?? "ERWARTET") as BoardRow["status"], hours: Number.isFinite(hours) ? hours : null, route: routes.get(e.id) ?? "RECHNUNG", rule: settings.approval[e.accountId] ?? "UNTERSCHRIFT",
+      billing: billingState(ts, routes.get(e.id) ?? "RECHNUNG"), routeFrom: (settings.routes[e.id] ? "EINSATZ" : settings.accountRoutes[e.accountId] ? "KUNDE" : "VORGABE") as BoardRow["routeFrom"],
       billed: !!ts?.billedAt, payoutOpen: !!e.freelancerId && !!ts && ts.status === "BESTAETIGT" && !ts.payoutAt,
       revenue: Number.isFinite(hours) && rate ? Math.round(rate.unit === "STUNDE" ? hours * rate.vk : daysOf(hours) * rate.vk) : null,
       warnings: ts?.checks.filter((c) => c.level === "warn").length ?? 0,
@@ -545,9 +593,9 @@ export async function board(actor: Actor, month = previousMonth()) {
     month, today, dueConsultant, dueBilling, rows: out, byCustomer,
     counts: {
       // e154: Zähler der Filter aus derselben Funktion, die die Liste filtert
-      byFilter: Object.fromEntries(["fehlt", "pruefen", "abrechnen", "erledigt"].map((f) => [f, filterBoardRows(out, f).length])) as Record<"fehlt" | "pruefen" | "abrechnen" | "erledigt", number>,
+      byFilter: Object.fromEntries(["fehlt", "pruefen", "abrechnen", "nachweis", "erledigt"].map((f) => [f, filterBoardRows(out, f).length])) as Record<"fehlt" | "pruefen" | "abrechnen" | "nachweis" | "erledigt", number>,
       expected: out.length, missing: out.filter((r) => r.status === "ERWARTET").length, toConfirm: out.filter((r) => r.status === "HOCHGELADEN").length, clarify: out.filter((r) => r.status === "KLAERUNG").length,
-      billable: out.filter((r) => r.status === "BESTAETIGT" && !r.billed).length, billed: out.filter((r) => r.billed).length, payoutOpen: out.filter((r) => r.payoutOpen).length,
+      billable: out.filter(toBill).length, billed: out.filter((r) => r.billed).length, payoutOpen: out.filter((r) => r.payoutOpen).length,
       warnings: out.filter((r) => r.warnings > 0 && !r.billed).length,
       hours: out.reduce((s, r) => s + (r.hours ?? 0), 0), revenue: out.reduce((s, r) => s + (r.revenue ?? 0), 0),
     },
@@ -604,7 +652,6 @@ export async function remindMissingTimesheets(actor: Actor, month = previousMont
 export async function timesheetsOfEngagement(engagementId: string) {
   return db.query.timesheets.findMany({ where: eq(schema.timesheets.engagementId, engagementId), columns: { id: true, month: true, status: true, confirmedHours: true, readHours: true, billedAt: true, spWebUrl: true }, orderBy: (t, { desc }) => desc(t.month), limit: 6 });
 }
-
 
 /** Backoffice: SharePoint-Ablage eines bestätigten Timesheets nachholen. */
 export async function refileTimesheet(actor: Actor, id: string): Promise<TimesheetRow> {
@@ -707,6 +754,7 @@ export async function assignPending(actor: Actor, id: string, engagementId: stri
 
 async function ensureMovable(ts: TimesheetRow) {
   if (ts.billedAt) throw new ValidationError("Dieser Monat ist schon abgerechnet – das Backoffice nimmt die Abrechnung zuerst zurück.");
+  if (ts.creditRequestedAt) throw new ValidationError("Dieser Monat ist schon im Kundenportal eingereicht – das Backoffice nimmt „Gutschrift ausgelöst“ zuerst zurück.");
   if (ts.mocoActivities.length) throw new ValidationError("Dieses Timesheet ist schon in Moco gebucht – bitte das Backoffice, die Buchung zu entfernen.");
 }
 
@@ -724,7 +772,7 @@ export async function moveTimesheet(actor: Actor, raw: { id?: string; engagement
   const read: TsParse = { granularity: "TAG", entries: ts.entries, statedHours: ts.statedHours ? Number(ts.statedHours) : null, statedDays: null, orderNumbers: ts.orderNumbers, month: ts.month };
   const { checks, approved } = checkTimesheet(read, text, { e: to, personName: person, month: ts.month, rule: settings.approval[to.accountId] ?? "UNTERSCHRIFT", orderNumbers: [to.orderReference, ...cases.map((c) => c.orderNumber)].filter((x): x is string => !!x) });
   const spNote = ts.spFileName ? [{ level: "warn" as const, text: `In SharePoint liegt noch „${ts.spFileName}“ unter dem alten Einsatz – nach dem Bestätigen wird neu abgelegt; die alte Datei bitte löschen.` }] : [];
-  const [u] = await db.update(schema.timesheets).set({ engagementId: to.id, status: "HOCHGELADEN", checks: [...checks, ...spNote], customerApproved: approved, confirmedHours: null, confirmedBy: null, confirmedAt: null, clarifyNote: null, spWebUrl: null, spDriveId: null, spItemId: null, spFileName: null, spError: null, mocoState: null, mocoError: null, mocoTasks: null, version: ts.version + 1, updatedAt: new Date() }).where(and(eq(schema.timesheets.id, ts.id), eq(schema.timesheets.version, ts.version))).returning();
+  const [u] = await db.update(schema.timesheets).set({ engagementId: to.id, status: "HOCHGELADEN", billedMocoInvoiceId: null, billedInvoiceStatus: null, billedSentAt: null, billedPaidAt: null, checks: [...checks, ...spNote], customerApproved: approved, confirmedHours: null, confirmedBy: null, confirmedAt: null, clarifyNote: null, spWebUrl: null, spDriveId: null, spItemId: null, spFileName: null, spError: null, mocoState: null, mocoError: null, mocoTasks: null, version: ts.version + 1, updatedAt: new Date() }).where(and(eq(schema.timesheets.id, ts.id), eq(schema.timesheets.version, ts.version))).returning();
   if (!u) throw new ConflictError();
   await recordAudit(db, actor, "timesheet.moved", "ENGAGEMENT", to.id, { monat: ts.month, von: from.id, nach: to.id });
   return u;
@@ -830,6 +878,6 @@ export async function strayTimesheets(actor: Actor, engagementId: string, month:
     })
     .map((r) => {
       const x = engs.find((y) => y.id === r.engagementId)!;
-      return { ts: r, label: `${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}`, movable: !r.billedAt && !r.mocoActivities.length };
+      return { ts: r, label: `${accs.find((a) => a.id === x.accountId)?.name ?? "?"} · ${x.title}`, movable: !settled(r) && !r.mocoActivities.length };
     });
 }

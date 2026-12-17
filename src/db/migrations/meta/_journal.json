@@ -617,6 +617,13 @@
       "when": 1797453781173,
       "tag": "0087_eintrittsdatum",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797525186485,
+      "tag": "0088_abrechnungsstand",
+      "breakpoints": true
     }
   ]
 }

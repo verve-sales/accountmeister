@@ -2976,7 +2976,7 @@ export async function timesheetSettingAction(fd: FormData) {
   return run(backOf(data, "/abrechnung"), async (actor) => {
     const { setApprovalRule, setBillingRoute } = await import("@/modules/timesheets/service");
     if (data.accountId && data.rule) await setApprovalRule(actor, data.accountId, data.rule);
-    if (data.engagementId && data.route) await setBillingRoute(actor, data.engagementId, data.route);
+    if (data.engagementId && data.route) await setBillingRoute(actor, data.engagementId, data.route, data.forAccount === "1" || data.forAccount === "on");
   }, "Gespeichert.");
 }
 
