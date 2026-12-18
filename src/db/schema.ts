@@ -3127,6 +3127,33 @@ export const creditPitches = pgTable(
   ],
 );
 
+/**
+ * e192: weitere Teilnehmer eines Credit-Pitches – je Person eigene Credits, eigene Zuordnung (Budget) in Moco und eigene
+ * Sperre. Die einreichende Person steht weiter am Pitch selbst (credit_pitches.user_id, effort_days, approved_credits …);
+ * gelesen werden beide zusammen über `shares()` in modules/credits/pitches.ts.
+ */
+export const creditPitchMembers = pgTable(
+  "credit_pitch_members",
+  {
+    id: id(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id),
+    pitchId: text("pitch_id").notNull().references(() => creditPitches.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id),
+    /** beantragte Credits (Tage) dieser Person */
+    credits: numeric("credits", { precision: 6, scale: 1, mode: "number" }).notNull(),
+    /** freigegeben – 0 heißt: nimmt nicht teil */
+    approvedCredits: numeric("approved_credits", { precision: 6, scale: 1, mode: "number" }),
+    acceptedCredits: numeric("accepted_credits", { precision: 6, scale: 1, mode: "number" }),
+    mocoContractId: integer("moco_contract_id"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    lockReason: text("lock_reason"),
+    warnedAt: timestamp("warned_at", { withTimezone: true }),
+    fullAt: timestamp("full_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("credit_pitch_members_uq").on(t.pitchId, t.userId), index("credit_pitch_members_user_ix").on(t.workspaceId, t.userId)],
+);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // e129: Kompetenzen (eigener Bereich). Der Katalog kommt aus der Academy (führend dort), Skillprofile, Zuordnungen und
 // Praxisbestätigungen führt der Accountmeister. Sichtbarkeit: die Person selbst, ihre Teamleitung, die Geschäftsführung.

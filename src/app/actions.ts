@@ -3265,13 +3265,17 @@ export async function setEntryDateAction(fd: FormData) {
 
 // --- e184: Credit-Pitches ------------------------------------------------------------------------------------------
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.trim().replace(",", ".")));
+/** e192: Credits je weiterem Teilnehmer aus Feldern „mc_<userId>“ */
+const memberCredits = (fd: FormData): Record<string, number> => Object.fromEntries([...fd.keys()].filter((k) => k.startsWith("mc_")).map((k) => [k.slice(3), num(String(fd.get(k) ?? ""))]));
 
 export async function creditPitchSaveAction(fd: FormData) {
   const id = fdId(fd, "id");
   const submit = fdText(fd, "submit", 2) === "1";
   return run(id ? `/credits?pitch=${encodeURIComponent(id)}#formular` : "/credits#formular", async (actor) => {
     const { savePitch, submitPitch } = await import("@/modules/credits/pitches");
-    const row = await savePitch(actor, id || null, { title: fdText(fd, "title", 200), description: fdText(fd, "description", 5000), benefit: fdText(fd, "benefit", 5000), effortDays: num(fdText(fd, "effortDays", 12)), doneCriteria: fdText(fd, "doneCriteria", 5000), plannedDone: fdText(fd, "plannedDone", 12) });
+    // e192: weitere Teilnehmer – Zeilen m_user_<n> / m_credits_<n>; Zeilen ohne Person zählen nicht
+    const members = Array.from({ length: 40 }, (_, n) => ({ userId: fdText(fd, `m_user_${n}`, 80), credits: num(fdText(fd, `m_credits_${n}`, 12)) })).filter((m) => m.userId);
+    const row = await savePitch(actor, id || null, { title: fdText(fd, "title", 200), description: fdText(fd, "description", 5000), benefit: fdText(fd, "benefit", 5000), effortDays: num(fdText(fd, "effortDays", 12)), doneCriteria: fdText(fd, "doneCriteria", 5000), plannedDone: fdText(fd, "plannedDone", 12), ...(fdText(fd, "membersForm", 2) === "1" ? { members } : {}) });
     if (submit && (row.status === "ENTWURF" || row.status === "ZURUECK")) await submitPitch(actor, row.id);
     throw new PendingInfo(submit ? "Pitch eingereicht – Credit-Pate und Geschäftsführung sind benachrichtigt." : "Gespeichert.", "/credits#pitches");
   }, "");
@@ -3295,18 +3299,18 @@ export async function creditPitchReviewAction(fd: FormData) {
   return run(`/credits/pruefen#p-${id}`, async (actor) => {
     const p = await import("@/modules/credits/pitches");
     if (what === "approve" || what === "return" || what === "reject") {
-      await p.decidePitch(actor, id, { decision: what === "approve" ? "APPROVE" : what === "return" ? "RETURN" : "REJECT", credits: num(fdText(fd, "credits", 12)), note: fdText(fd, "note", 2100), seen: fdText(fd, "seen", 40) || undefined });
+      await p.decidePitch(actor, id, { decision: what === "approve" ? "APPROVE" : what === "return" ? "RETURN" : "REJECT", credits: num(fdText(fd, "credits", 12)), memberCredits: memberCredits(fd), note: fdText(fd, "note", 2100), seen: fdText(fd, "seen", 40) || undefined });
       throw new PendingInfo(what === "approve" ? "Freigegeben. Als Nächstes: Projekt in Moco anlegen." : what === "return" ? "Zur Überarbeitung zurückgegeben." : "Abgelehnt.");
     }
     if (what === "moco") {
       const { createInMoco } = await import("@/modules/credits/moco");
       await createInMoco(actor, id);
-      throw new PendingInfo("Projekt in Moco angelegt – die Person kann buchen.");
+      throw new PendingInfo("Projekt in Moco angelegt – alle Teilnehmer können buchen.");
     }
     if (what === "accept") {
       const { acceptAndLock } = await import("@/modules/credits/moco");
-      const r = await acceptAndLock(actor, id, { credits: num(fdText(fd, "credits", 12)), note: fdText(fd, "note", 2100) });
-      throw new PendingInfo(`Abgenommen – die Credits zählen.${r.pitch.mocoContractId ? (r.locked ? " Das Projekt ist in Moco gesperrt." : " Das Projekt konnte in Moco nicht gesperrt werden – bitte dort die Zuordnung der Person deaktivieren.") : ""}`);
+      const r = await acceptAndLock(actor, id, { credits: num(fdText(fd, "credits", 12)), memberCredits: memberCredits(fd), note: fdText(fd, "note", 2100) });
+      throw new PendingInfo(`Abgenommen – die Credits zählen.${r.pitch.mocoContractId ? (r.locked ? " Das Projekt ist in Moco gesperrt." : " Das Projekt konnte in Moco nicht vollständig gesperrt werden – bitte dort die Zuordnungen der Teilnehmer deaktivieren.") : ""}`);
     }
     throw new ValidationError("Unbekannter Schritt.");
   }, "");

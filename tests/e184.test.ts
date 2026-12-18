@@ -7,7 +7,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@
 import { loadActor, type Actor } from "@/modules/identity/actor";
 import { ledLineTeamIds, lineLeadsOf, lineLeadUserIds, lineMemberIds } from "@/modules/identity/line";
 import { acceptAndLock, createInMoco, creditProjectName, lockPitch, runCreditGuard } from "@/modules/credits/moco";
-import { acceptDeadline, acceptPitch, canReview, checkinDay, decidePitch, deciderIds, isSponsor, mayDecide, myPitches, PITCH_REQUIRED_FROM, reportDone, reviewList, savePitch, sponsorIds, sponsorNames, SPONSOR_MAX_CREDITS, submitPitch, withdrawPitch, type PitchInput } from "@/modules/credits/pitches";
+import { acceptDeadline, acceptPitch, canReview, checkinDay, decidePitch, deciderIds, isSponsor, mayDecide, membersOf, myPitchMembers, myPitches, pitchCandidates, PITCH_REQUIRED_FROM, relationTo, reportDone, reviewList, savePitch, sharedPitches, sharesOf, sponsorIds, sponsorNames, SPONSOR_MAX_CREDITS, submitPitch, withdrawPitch, type PitchInput } from "@/modules/credits/pitches";
 import { assignRole, revokeRole } from "@/modules/governance/service";
 import { canSeeRateCardDetails, isTeamLead as rateCardTeamLead, manageableUserIds } from "@/modules/ratecard/service";
 import { creditsFor, creditYears, myCredits, myPreviousCredits } from "@/modules/teamlead/revenue";
@@ -864,7 +864,8 @@ describe("e184 Architektur und Oberfläche", () => {
       expect(src, f).not.toMatch(/@\/db\/|drizzle-orm/);
       expect(src, f).not.toMatch(/roleAssignments|teamMembers/);
     }
-    expect(read("src/modules/credits/moco.ts")).toMatch(/mayDecide\(relation, Math\.max\(credits, pitch\.effortDays\)\)/);
+    // e192: Maß ist der größte Anteil einer Person (beantragt oder freigegeben)
+    expect(read("src/modules/credits/moco.ts")).toMatch(/mayDecide\(relation, maxShare\(pitch, allMembers\)\)/);
   });
 
   it("die Seite „Pitches prüfen“ gibt es nur mit dem Recht; Entscheidungsknöpfe nicht für die lesende Teamleitung", () => {
@@ -913,5 +914,229 @@ describe("e184 Architektur und Oberfläche", () => {
     expect(sql).toMatch(/"moco_started_at" timestamp with time zone/);
     expect(sql).toMatch(/"checkin_on" date/);
     expect(sql).not.toMatch(/pitch_at/);
+  });
+});
+
+// e192: Pitches mit mehreren Teilnehmern – jede Person mit eigenen Credits, eigenem Budget in Moco und eigener Sperre.
+describe("e192 Pitch mit mehreren Teilnehmern", () => {
+  let w: World;
+  beforeAll(async () => { w = await world(); });
+  const team = (...ms: [Actor, number][]) => ({ members: ms.map(([a, credits]) => ({ userId: a.userId, credits })) });
+  const mc = (...ms: [Actor, number][]) => Object.fromEntries(ms.map(([a, c]) => [a.userId, c]));
+
+  it("Teilnehmer eintragen: nur aktive Personen des Arbeitsraums, nicht man selbst, nicht doppelt, halbe Schritte; ändern ersetzt die Liste", async () => {
+    await expect(savePitch(w.m1, null, input(team([w.m1, 1])), TODAY)).rejects.toThrow(/Du selbst bist immer dabei/);
+    await expect(savePitch(w.m1, null, input(team([w.m2, 1], [w.m2, 2])), TODAY)).rejects.toThrow(/doppelt/);
+    await expect(savePitch(w.m1, null, input(team([w.m2, 0.3])), TODAY)).rejects.toBeInstanceOf(ValidationError);
+    await expect(savePitch(w.m1, null, input({ members: [{ userId: "gibt-es-nicht", credits: 1 }] }), TODAY)).rejects.toThrow(/nicht gefunden/);
+    await expect(savePitch(w.m1, null, input({ members: [{ userId: w.m2.userId, credits: NaN }] }), TODAY)).rejects.toBeInstanceOf(ValidationError);
+    const p = await savePitch(w.m1, null, input({ effortDays: 2, ...team([w.m2, 1], [w.mb, 0.5]) }), TODAY);
+    expect((await membersOf([p.id])).map((m) => [m.userId, m.credits]).sort()).toEqual([[w.m2.userId, 1], [w.mb.userId, 0.5]].sort());
+    expect((await myPitchMembers(w.m1, [p.id])).length).toBe(2);
+    expect((await myPitchMembers(w.m2, [p.id])).length).toBe(0); // nur die eigenen Pitches
+    // ohne Angabe bleibt die Liste, mit Angabe wird sie ersetzt
+    await savePitch(w.m1, p.id, input({ effortDays: 2 }), TODAY);
+    expect((await membersOf([p.id])).length).toBe(2);
+    await savePitch(w.m1, p.id, input({ effortDays: 2, ...team([w.m2, 3]) }), TODAY);
+    expect((await membersOf([p.id])).map((m) => [m.userId, m.credits])).toEqual([[w.m2.userId, 3]]);
+    // wen man eintragen kann: nie sich selbst
+    expect((await pitchCandidates(w.m1)).some((c) => c.id === w.m1.userId)).toBe(false);
+    expect((await pitchCandidates(w.m1)).some((c) => c.id === w.m2.userId)).toBe(true);
+  });
+
+  it("Sicht: Teilnehmer sehen den Pitch erst nach dem Einreichen und nur lesend; die Teamleitung eines Teilnehmers liest mit", async () => {
+    const tC = await w.mkTeam("C", true);
+    const [lc, mcU] = [await w.mkUser("Lars Leitung"), await w.mkUser("Mona Mitglied")];
+    await w.join(tC.id, lc.id, "LEITUNG"); await w.join(tC.id, mcU.id, "MITGLIED");
+    const leadC = await w.A(lc.id), memberC = await w.A(mcU.id);
+    const draft = await savePitch(w.m1, null, input({ effortDays: 2, ...team([memberC, 1]) }), TODAY);
+    expect(await sharedPitches(memberC)).toHaveLength(0); // Entwurf
+    expect((await reviewList(leadC)).rows.some((r) => r.pitch.id === draft.id)).toBe(false);
+    const p = await submitPitch(w.m1, draft.id, TODAY);
+    const mine = await sharedPitches(memberC);
+    expect(mine.map((x) => x.pitch.id)).toEqual([p.id]);
+    expect(mine[0]!.mine.credits).toBe(1);
+    expect((await notes(memberC.userId, "als Teilnehmer eingetragen")).length).toBe(1);
+    expect(await relationTo(memberC, p)).toBe("MEMBER");
+    expect(await myPitches(memberC)).toHaveLength(0);
+    // Teilnehmer ändert, zieht zurück und entscheidet nicht
+    await expect(savePitch(memberC, p.id, input(), TODAY)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(withdrawPitch(memberC, p.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(decidePitch(memberC, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([memberC, 1]) })).rejects.toBeInstanceOf(ForbiddenError);
+    // Leitung des Teilnehmers: liest mit, entscheidet nicht
+    const row = (await reviewList(leadC)).rows.find((r) => r.pitch.id === p.id)!;
+    expect(row.relation).toBe("LEAD");
+    expect(row.mayDecide).toBe(false);
+    expect(row.members.map((m) => m.userId)).toEqual([memberC.userId]);
+    await expect(decidePitch(leadC, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([memberC, 1]) })).rejects.toBeInstanceOf(ForbiddenError);
+    // jemand ohne Bezug sieht nichts
+    expect(await relationTo(w.wl, p)).toBe("NONE");
+  });
+
+  it("Grenze des Paten gilt je Teilnehmer: 2 + 1 + 0,5 + 5 gibt der Pate frei; 5,5 für eine Person nur die Geschäftsführung", async () => {
+    const ole = await w.A((await w.mkUser("Ole Fünf")).id);
+    const p = await submitted(w.m1, { effortDays: 2, ...team([w.m2, 1], [w.la, 0.5], [ole, 5]) });
+    const row = (await reviewList(w.sponsor)).rows.find((r) => r.pitch.id === p.id)!;
+    expect(row.mayDecide).toBe(true); // Summe 8,5 – aber niemand über 5
+    // jeder Teilnehmer braucht eine Angabe; über 5 für eine Person darf der Pate nicht
+    await expect(decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([w.m2, 1]) })).rejects.toThrow(/für jeden Teilnehmer/);
+    await expect(decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([w.m2, 1], [w.la, 0.5], [ole, 5.5]) })).rejects.toBeInstanceOf(ForbiddenError);
+    const ok = await decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([w.m2, 1], [w.la, 0.5], [ole, 5]) });
+    expect(ok.status).toBe("FREIGEGEBEN");
+    expect((await membersOf([p.id])).map((m) => m.approvedCredits).sort()).toEqual([0.5, 1, 5]);
+    expect((await notes(ole.userId, "Credit-Pitch freigegeben")).length).toBe(1);
+    // 5,5 beantragt für eine Person: der Pate entscheidet gar nicht, auch nicht „mit 5“
+    const big = await submitted(w.m1, { effortDays: 1, ...team([ole, 5.5]) });
+    expect((await reviewList(w.sponsor)).rows.find((r) => r.pitch.id === big.id)!.mayDecide).toBe(false);
+    await expect(decidePitch(w.sponsor, big.id, { decision: "APPROVE", credits: 1, memberCredits: mc([ole, 5]) })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await decidePitch(w.ceo, big.id, { decision: "APPROVE", credits: 1, memberCredits: mc([ole, 5.5]) })).status).toBe("FREIGEGEBEN");
+  });
+
+  it("der Pate als Teilnehmer entscheidet nicht mit – dann die Geschäftsführung", async () => {
+    const p = await submitted(w.m1, { effortDays: 1, ...team([w.sponsor, 1]) });
+    expect(await relationTo(w.sponsor, p)).toBe("MEMBER");
+    expect((await reviewList(w.sponsor)).rows.some((r) => r.pitch.id === p.id)).toBe(false);
+    expect(await deciderIds(w.ws, 1, [w.m1.userId, w.sponsor.userId])).not.toContain(w.sponsor.userId);
+    await expect(decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.sponsor, 1]) })).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await decidePitch(w.ceo, p.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.sponsor, 1]) })).status).toBe("FREIGEGEBEN");
+    await expect(createInMoco(w.sponsor, p.id, { client: fakeMoco().client, today: TODAY })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("Moco: ein Projekt mit der Summe, je Teilnehmer eine Zuordnung mit eigenem Budget; 0 Credits = keine Zuordnung; ohne Moco-Verknüpfung wird nichts angelegt", async () => {
+    const nolink = await w.A((await w.mkUser("Nora Ohne", false)).id);
+    const bad = await submitted(w.m1, { effortDays: 1, ...team([nolink, 1]) });
+    await decidePitch(w.sponsor, bad.id, { decision: "APPROVE", credits: 1, memberCredits: mc([nolink, 1]) });
+    const none = fakeMoco();
+    await expect(createInMoco(w.sponsor, bad.id, { client: none.client, today: TODAY })).rejects.toThrow(/Nicht mit einem Moco-Nutzer verknüpft: Nora Ohne/);
+    expect(none.calls).toHaveLength(0);
+
+    const p = await submitted(w.m1, { effortDays: 2, ...team([w.m2, 1], [w.la, 0.5], [nolink, 3]) });
+    // Nora wird mit 0 freigegeben: nimmt nicht teil, braucht keine Verknüpfung
+    await decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 2, memberCredits: mc([w.m2, 1], [w.la, 0.5], [nolink, 0]) });
+    const m = fakeMoco();
+    const row = await createInMoco(w.sponsor, p.id, { client: m.client, today: TODAY });
+    expect(row.status).toBe("ANGELEGT");
+    expect(m.of("project")).toHaveLength(1);
+    expect(m.of("project")[0]!.payload.budget).toBe(350);
+    const contracts = m.of("contract").map((c) => [c.payload.user_id, c.payload.budget, c.payload.hourly_rate]);
+    expect(contracts).toHaveLength(3);
+    expect(contracts).toContainEqual([w.rows.m1.mocoUserId, 200, 12.5]);
+    expect(contracts).toContainEqual([w.rows.m2.mocoUserId, 100, 12.5]);
+    expect(contracts).toContainEqual([w.rows.la.mocoUserId, 50, 12.5]);
+    const ms = await membersOf([p.id]);
+    expect(ms.find((x) => x.userId === w.m2.userId)!.mocoContractId).not.toBeNull();
+    expect(ms.find((x) => x.userId === nolink.userId)!.mocoContractId).toBeNull();
+    expect(await sharedPitches(nolink)).toHaveLength(1 /* der andere, noch nicht angelegte Pitch */);
+    expect((await notes(w.m2.userId, "du kannst buchen")).some((n) => n.title.includes(p.title))).toBe(true);
+  });
+
+  it("Deckel je Person: wer sein Budget ausschöpft, wird allein gesperrt; Credits zählen je Person erst nach der Abnahme und höchstens bis zum eigenen Deckel", async () => {
+    const p0 = await submitted(w.m1, { effortDays: 2, ...team([w.m2, 1]) });
+    await decidePitch(w.sponsor, p0.id, { decision: "APPROVE", credits: 2, memberCredits: mc([w.m2, 1]) });
+    const m = fakeMoco();
+    const p = await createInMoco(w.sponsor, p0.id, { client: m.client, today: TODAY });
+    const member = (await membersOf([p.id]))[0]!;
+    // m2 bucht 10 h auf einen Deckel von 8 h, m1 bucht 4 h von 16 h
+    await book(w, { ...p, userId: w.m2.userId }, "2027-03", 10);
+    await book(w, p, "2027-03", 4);
+    const g = fakeMoco();
+    const r = await runCreditGuard(w.ws, { client: g.client, today: "2027-03-20" });
+    expect(r.gesperrt).toBeGreaterThanOrEqual(1);
+    expect(g.of("contract.update").filter((c) => c.payload.projectId === p.mocoProjectId).map((c) => c.payload.contractId)).toEqual([member.mocoContractId]);
+    expect((await membersOf([p.id]))[0]!.lockedAt).not.toBeNull();
+    expect((await pitchOf(p.id)).lockedAt).toBeNull();
+    expect((await notes(w.m2.userId, "Credit-Projekt ausgeschöpft")).some((n) => n.title.includes(p.title))).toBe(true);
+    expect((await notes(w.m1.userId, "Credit-Projekt ausgeschöpft")).some((n) => n.title.includes(p.title))).toBe(false);
+    // vor der Abnahme zählt nichts, der Deckel ist der eigene
+    let c2 = (await myCredits(w.m2, "2027-06-15"))!.projects.find((x) => x.mocoProjectId === p.mocoProjectId)!;
+    expect(c2).toMatchObject({ state: "OFFEN", cap: 1, credits: 0, locked: true });
+    expect((await myCredits(w.m1, "2027-06-15"))!.projects.find((x) => x.mocoProjectId === p.mocoProjectId)).toMatchObject({ state: "OFFEN", cap: 2, locked: false });
+    // Abnahme: je Teilnehmer eine Angabe, nicht über das Freigegebene, Teilabnahme mit Begründung
+    await reportDone(w.m1, p.id, "Ergebnis liegt vor und ist vorgestellt (fiktiv).");
+    await expect(acceptPitch(w.sponsor, p.id, { credits: 2 }, "2027-04-01")).rejects.toThrow(/für jeden Teilnehmer/);
+    await expect(acceptPitch(w.sponsor, p.id, { credits: 2, memberCredits: mc([w.m2, 1.5]) }, "2027-04-01")).rejects.toThrow(/freigegebenen Credits eines Teilnehmers/);
+    await expect(acceptPitch(w.sponsor, p.id, { credits: 2, memberCredits: mc([w.m2, 0.5]) }, "2027-04-01")).rejects.toThrow(/Teilabnahme/);
+    await expect(acceptPitch(w.m2, p.id, { credits: 2, memberCredits: mc([w.m2, 1]) }, "2027-04-01")).rejects.toBeInstanceOf(ForbiddenError);
+    const a = fakeMoco();
+    const done = await acceptAndLock(w.sponsor, p.id, { credits: 2, memberCredits: mc([w.m2, 0.5]), note: "Teil von Max nur zur Hälfte fertig (fiktiv)." }, { client: a.client, today: "2027-04-01" });
+    expect(done.pitch.status).toBe("ABGENOMMEN");
+    expect(done.locked).toBe(true);
+    // gesperrt wird jetzt auch die einreichende Person; m2 war es schon
+    expect(a.of("contract.update").map((c) => c.payload.contractId)).toEqual([p.mocoContractId]);
+    c2 = (await myCredits(w.m2, "2027-06-15"))!.projects.find((x) => x.mocoProjectId === p.mocoProjectId)!;
+    expect(c2).toMatchObject({ state: "ZAEHLT", credits: 0.5 }); // gebucht 1,25 Tage, Deckel 1, abgenommen 0,5
+    expect((await myCredits(w.m1, "2027-06-15"))!.projects.find((x) => x.mocoProjectId === p.mocoProjectId)).toMatchObject({ state: "ZAEHLT", credits: 0.5 }); // gebucht 4 h
+    expect((await notes(w.m2.userId, "Credit-Projekt abgenommen")).some((n) => n.title.includes(p.title))).toBe(true);
+  });
+
+  it("aus der Blindprüfung: GF als Teilnehmer entscheidet nicht; später Eingetragene werden benachrichtigt; mit 0 freigegeben = eigene Nachricht; inaktive nur mit 0", async () => {
+    const gf = await submitted(w.m1, { effortDays: 1, ...team([w.ceo, 1]) });
+    expect(await relationTo(w.ceo, gf)).toBe("MEMBER");
+    await expect(decidePitch(w.ceo, gf.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.ceo, 1]) })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(createInMoco(w.m2, gf.id, { client: fakeMoco().client, today: TODAY })).rejects.toBeInstanceOf(NotFoundError);
+
+    const late = await w.A((await w.mkUser("Lena Später")).id);
+    const p = await submitted(w.m1, { effortDays: 1, ...team([w.m2, 1]) });
+    await savePitch(w.m1, p.id, input({ title: p.title, effortDays: 1, ...team([w.m2, 1], [late, 2]) }), TODAY);
+    expect((await notes(late.userId, "als Teilnehmer eingetragen")).filter((n) => n.title.includes(p.title))).toHaveLength(1);
+    expect((await notes(w.m2.userId, "als Teilnehmer eingetragen")).filter((n) => n.title.includes(p.title))).toHaveLength(1); // nicht noch einmal
+    // inaktiv geworden: nur mit 0
+    await db.update(schema.users).set({ status: "INACTIVE" }).where(eq(schema.users.id, late.userId));
+    await expect(decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.m2, 1], [late, 2]) })).rejects.toThrow(/Nicht mehr aktiv: Lena Später/);
+    await decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.m2, 1], [late, 0]) });
+    expect((await notes(late.userId, "freigegeben ohne dich")).filter((n) => n.title.includes(p.title))).toHaveLength(1);
+    expect((await notes(w.m2.userId, "freigegeben ohne dich")).filter((n) => n.title.includes(p.title))).toHaveLength(0);
+  });
+
+  it("aus der Blindprüfung: Jahressumme je Person zählt auch Anteile als Teilnehmer; abgenommen ohne Angabe zählt nie unbegrenzt", async () => {
+    const x = await w.A((await w.mkUser("Xaver Stück")).id), y = await w.A((await w.mkUser("Yara Stück")).id);
+    await w.join(w.teams.tA.id, x.userId, "MITGLIED"); await w.join(w.teams.tA.id, y.userId, "MITGLIED");
+    const a = await submitted(x, { effortDays: 5, ...team([y, 5]) });
+    await decidePitch(w.sponsor, a.id, { decision: "APPROVE", credits: 5, memberCredits: mc([y, 5]) });
+    const b = await submitted(y, { effortDays: 4, ...team([x, 3]) });
+    const row = (await reviewList(w.sponsor)).rows.find((r) => r.pitch.id === b.id)!;
+    expect(row).toMatchObject({ yearApproved: 5, yearPitches: 1 }); // Yara: 5 als Teilnehmerin bei Xaver
+    expect(row.members[0]).toMatchObject({ userId: x.userId, yearApproved: 5, yearPitches: 1 });
+    const fake = { ...(await pitchOf(a.id)), status: "ABGENOMMEN" };
+    const share = sharesOf(fake, [{ ...(await membersOf([a.id]))[0]!, acceptedCredits: null }]).find((s) => s.memberId)!;
+    expect(share.acceptedCredits).toBe(0);
+  });
+
+  it("aus der Blindprüfung: Moco – zweiter Anlauf übernimmt vorhandene Zuordnungen; derselbe Moco-Nutzer doppelt wird abgewiesen", async () => {
+    const p = await submitted(w.m1, { effortDays: 1, ...team([w.m2, 1]) });
+    await decidePitch(w.sponsor, p.id, { decision: "APPROVE", credits: 1, memberCredits: mc([w.m2, 1]) });
+    // erster Anlauf: Projekt und Zuordnung der einreichenden Person entstehen, beim Teilnehmer bricht es ab – nachdem Moco ihn schon angelegt hat
+    const first = fakeMoco();
+    let n = 0;
+    const orig = first.client!.createProjectContract;
+    first.client!.createProjectContract = (async (pid: number, body: never) => { const c = await orig(pid, body); if (++n === 2) throw new Error("Verbindung abgebrochen"); return c; }) as never;
+    await expect(createInMoco(w.sponsor, p.id, { client: first.client, today: TODAY })).rejects.toThrow(/abgebrochen/);
+    const mid = await pitchOf(p.id);
+    expect(mid.status).toBe("FREIGEGEBEN");
+    expect(mid.mocoContractId).not.toBeNull();
+    expect((await membersOf([p.id]))[0]!.mocoContractId).toBeNull();
+    // zweiter Anlauf: Moco kennt die Zuordnung des Teilnehmers schon
+    const second = fakeMoco();
+    second.client!.project = (async () => ({ contracts: [{ id: 987654, user_id: w.rows.m2.mocoUserId }] })) as never;
+    const done = await createInMoco(w.sponsor, p.id, { client: second.client, today: TODAY });
+    expect(done.status).toBe("ANGELEGT");
+    expect(second.of("contract")).toHaveLength(0);
+    expect(second.of("project")).toHaveLength(0);
+    expect((await membersOf([p.id]))[0]!.mocoContractId).toBe(987654);
+
+    const twin = await w.mkUser("Zoe Zwilling");
+    await db.update(schema.users).set({ mocoUserId: w.rows.m1.mocoUserId }).where(eq(schema.users.id, twin.id));
+    const q = await submitted(w.m1, { effortDays: 1, ...team([await w.A(twin.id), 1]) });
+    await decidePitch(w.sponsor, q.id, { decision: "APPROVE", credits: 1, memberCredits: { [twin.id]: 1 } });
+    const none = fakeMoco();
+    await expect(createInMoco(w.sponsor, q.id, { client: none.client, today: TODAY })).rejects.toThrow(/demselben Moco-Nutzer/);
+    expect(none.calls).toHaveLength(0);
+    await db.update(schema.users).set({ mocoUserId: null }).where(eq(schema.users.id, twin.id));
+  });
+
+  it("Migration 0089 legt die Teilnehmer-Tabelle an und löscht nichts", () => {
+    const sql = read("src/db/migrations/0089_pitch_teilnehmer.sql");
+    expect(sql).toMatch(/CREATE TABLE "credit_pitch_members"/);
+    expect(sql).not.toMatch(/DROP /);
   });
 });

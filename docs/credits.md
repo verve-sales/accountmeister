@@ -42,3 +42,19 @@ Projekte.
 
 **Teamleitung** ist überall dieselbe Regel (`identity/line.ts`): Leitung eines aktiven Linienteams – Kompetenzen,
 Ratecard, Umsatz und Credits in „Mein Team“, Credit-Pitches.
+
+
+## Pitches mit mehreren Teilnehmern (e192)
+
+Ein Projekt kann für mehrere Personen gepitcht werden, jede mit eigenen Credits – zum Beispiel „Bernd 2, Silke 1, Katrin 0,5, Ole 5“.
+
+- **Eintragen:** Die einreichende Person trägt im Formular unter „Weitere Teilnehmer“ die anderen mit ihren Credits ein. Sie selbst ist immer dabei (Feld „Dein Aufwand“) und bleibt Ansprechpartner: nur sie ändert, zieht zurück und meldet fertig.
+- **Teilnehmer:** werden beim Einreichen benachrichtigt, stimmen nicht zu und sehen den Pitch lesend unter „Credits & Pitches › Pitches, an denen ich beteiligt bin“. Über einen Pitch, an dem man beteiligt ist, entscheidet man nie – auch nicht als Pate oder Geschäftsführung.
+- **Grenze des Paten:** 5 Credits **je Teilnehmer**, nicht für die Summe. Ist für eine Person mehr beantragt oder freigegeben, entscheidet die Geschäftsführung.
+- **Freigabe:** einmal für das Projekt, mit Credits je Person. 0 Credits heißt: die Person nimmt nicht teil.
+- **Moco:** ein Projekt „[Credit] Name“ mit der Summe als Projektbudget; je Teilnehmer eine eigene Zuordnung mit 12,50 €/h und eigenem Budget (Credits × 100 €). Fehlt bei einem Teilnehmer die Moco-Verknüpfung, wird nichts angelegt.
+- **Deckel:** je Person. Wer sein Budget ausschöpft, wird allein gesperrt (Zuordnung inaktiv); die anderen buchen weiter. Hinweise bei 80 % und 100 % gehen an die jeweilige Person.
+- **Abnahme:** einmal für das Projekt, mit Credits je Person (höchstens die freigegebenen; bei weniger mit Begründung). Danach sind alle Zuordnungen gesperrt.
+- **Credits:** zählen je Person nach der Abnahme das Kleinste aus gebuchten Tagen, eigenem Deckel und abgenommenen Credits.
+
+Technik: weitere Teilnehmer stehen in `credit_pitch_members`; die einreichende Person bleibt am Pitch. Gelesen wird beides über `shares()` in `src/modules/credits/pitches.ts` – Credit-Übersicht, Tageslauf und Sperre rechnen damit für alle gleich.

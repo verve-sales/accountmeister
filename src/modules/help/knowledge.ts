@@ -39,10 +39,11 @@ Im Januar steht zusätzlich die Gesamtsicht des Vorjahres. Die Zahlen kommen tä
     id: "credit-pitch",
     title: "Internes Projekt pitchen",
     where: "Credits & Pitches → Projekt pitchen · Start → Kachel „Internes Projekt pitchen“",
-    keywords: ["pitch", "pitchen", "internes projekt", "credit-projekt", "credit pate", "freigabe", "abnahme", "fertig melden", "moco projekt", "idee"],
+    keywords: ["pitch", "pitchen", "internes projekt", "credit-projekt", "teilnehmer", "mehrere personen", "team-pitch", "credit pate", "freigabe", "abnahme", "fertig melden", "moco projekt", "idee"],
     body: `Du schlägst ein internes Projekt vor: Name, Beschreibung, wo der Mehrwert entsteht, Aufwand in Tagen, woran man misst, dass es fertig ist, und bis wann. Als Entwurf speichern oder einreichen.
 Ablauf: Entwurf → Eingereicht → Freigegeben → Läuft → Fertig gemeldet → Abgenommen. Nach dem Einreichen stimmst du einen Termin zur Vorstellung ab. Bis 5 Credits entscheidet der Credit-Pate, darüber die Geschäftsführung; deine Teamleitung liest mit. Nach der Freigabe wird das Projekt in Moco angelegt und du buchst darauf – höchstens die freigegebenen Tage; bei 100 % wird es gesperrt.
-Credits zählen erst nach der Abnahme. Dafür meldest du das Projekt fertig. Projekte laufen längstens bis zum 31.12.; was länger dauert, pitchst du im Januar neu. Der Accountmeister erinnert zur Halbzeit und am Zieltag, stellt aber nichts in die Kalender.`,
+Credits zählen erst nach der Abnahme. Dafür meldest du das Projekt fertig. Projekte laufen längstens bis zum 31.12.; was länger dauert, pitchst du im Januar neu. Der Accountmeister erinnert zur Halbzeit und am Zieltag, stellt aber nichts in die Kalender.
+Zu mehreren: Im Formular unter „Weitere Teilnehmer“ trägst du die anderen mit ihren Credits ein; du selbst bist immer dabei. Die Teilnehmer werden benachrichtigt und sehen den Pitch unter „Pitches, an denen ich beteiligt bin“. Die Grenze von 5 Credits gilt je Person. Freigegeben und abgenommen wird einmal für das Projekt, mit Credits je Person. In Moco bekommt jede Person ihr eigenes Budget und wird einzeln gesperrt, wenn es ausgeschöpft ist.`,
   },
   {
     id: "kompetenzen",

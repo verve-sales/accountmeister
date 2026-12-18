@@ -624,6 +624,13 @@
       "when": 1797525186485,
       "tag": "0088_abrechnungsstand",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797598774028,
+      "tag": "0089_pitch_teilnehmer",
+      "breakpoints": true
     }
   ]
 }
