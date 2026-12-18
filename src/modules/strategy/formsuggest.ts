@@ -1,3 +1,4 @@
+import { readsAlongOnly } from "@/modules/identity/actor";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
@@ -35,6 +36,9 @@ export const formSuggestRequest = z.object({
 
 export type FormSuggestResult = { suggestion: FormSuggestion | null; note: string; missing: string[] };
 
+/** e191: Das Backoffice liest mit – Formularvorschläge der KI gehören zum Bearbeiten. */
+const BACKOFFICE_NO_AI = "Das Backoffice liest Kundenakten mit – Vorschläge für Formulare gibt es für die, die sie ausfüllen.";
+
 export async function suggestFormFields(actor: Actor, raw: unknown, deps: { provider?: AIProvider } = {}): Promise<FormSuggestResult> {
   const parsed = formSuggestRequest.safeParse(raw);
   if (!parsed.success) throw new ValidationError("Ungültige Anfrage.");
@@ -58,12 +62,14 @@ export async function suggestFormFields(actor: Actor, raw: unknown, deps: { prov
   } else if (req.setupId) {
     const ctx = await loadSetupContext(actor, req.setupId);
     if (!ctx || !canViewSetup(actor, ctx)) throw new NotFoundError("Projekt");
+    if (readsAlongOnly(actor, ctx.account.id)) throw new ForbiddenError(BACKOFFICE_NO_AI);
     if (req.kind === "CHANCE" && !canEditSetup(actor, ctx)) throw new ForbiddenError("Bedarfe erfassen Beteiligte mit Bearbeitungsrecht.");
     setupId = ctx.setup.id;
     analysisText = analysisToText(await analyzeSetup(actor, ctx));
     contextText = await buildContextText(actor, await resolveContext(actor, { type: "SETUP", id: ctx.setup.id }));
   } else if (req.accountId) {
     const account = await getAccount(actor, req.accountId);
+    if (readsAlongOnly(actor, account.id)) throw new ForbiddenError(BACKOFFICE_NO_AI);
     if (req.kind === "SETUP" && !canCreateSetup(actor, account)) throw new ForbiddenError("Projekte legen Kontaktpate, BD oder Principal des Kunden an.");
     if (req.kind === "VORHABEN" && !(await canEditAccountPlan(actor, account.id))) throw new ForbiddenError("Vorhaben schlagen BD und Principal des Kunden vor.");
     contextText = await buildContextText(actor, await resolveContext(actor, { type: "ACCOUNT", id: account.id }));

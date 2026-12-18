@@ -10,7 +10,7 @@ export function HintButtons({ id, kind, back = "/moco" }: { id: string; kind: Hi
   if (kind === "NEUER_CONTRACT" || kind === "NEUES_PROJEKT") {
     return (
       <span className="inline-flex gap-1 flex-wrap">
-        <Link href="/moco" className="btn btn-small">Als Einsatz übernehmen (Import)</Link>
+        <Link href="/moco" className="btn btn-secondary btn-small">Als Einsatz übernehmen (Import)</Link>
         <form action={mocoHintAction} className="inline"><input type="hidden" name="hintId" value={id} /><input type="hidden" name="decision" value="VERWERFEN" /><input type="hidden" name="back" value={back} /><button className="btn btn-secondary btn-small" type="submit">Kein eigener Einsatz – ausblenden</button></form>
       </span>
     );

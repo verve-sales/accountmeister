@@ -5,7 +5,7 @@ import { db, schema } from "@/db/client";
 import { DomainError } from "@/lib/errors";
 import { getCurrentActor } from "@/modules/identity/session";
 import { getAccount } from "@/modules/accounts/service";
-import { isReadOnlyFor } from "@/modules/identity/actor";
+import { viewsOnly } from "@/modules/identity/actor";
 import { canEditSetup, loadSetupContext } from "@/modules/identity/authz";
 import { canMaintainAgenda, initiativeKindLabel, type InitiativeKind } from "@/modules/agenda/service";
 import { listOpportunitiesForAccount } from "@/modules/opportunities/service";
@@ -41,7 +41,7 @@ export default async function InitiativePage({ params, searchParams }: { params:
   const ini = await db.query.accountInitiatives.findFirst({ where: and(eq(schema.accountInitiatives.id, iid), eq(schema.accountInitiatives.accountId, account.id)) });
   if (!ini) notFound();
   const back = `/kunden/${id}/initiativen/${iid}`;
-  const ro = isReadOnlyFor(actor, id);
+  const ro = viewsOnly(actor, id);
   const mayAgenda = !ro && canMaintainAgenda(actor, account);
   const [opps, setups, cardsByIni] = await Promise.all([listOpportunitiesForAccount(actor, id), listSetupsForAccount(actor, id), ro ? Promise.resolve({}) : listCardsByInitiative(actor, id).catch(() => ({}))]);
   const cards = (cardsByIni as Record<string, (typeof schema.suggestions.$inferSelect)[]>)[iid] ?? [];

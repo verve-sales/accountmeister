@@ -8,7 +8,7 @@ import { canEditSetup, canViewSetup, loadSetupContext } from "@/modules/identity
 import { ConflictError, ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
 import { getConfig } from "@/lib/config";
 import { feedbackReasonLabel } from "@/lib/labels";
-import { hasRole } from "@/modules/identity/actor";
+import { hasRole, readsAlongOnly } from "@/modules/identity/actor";
 import { recordAudit } from "@/modules/audit/audit";
 import type { Actor } from "@/modules/identity/actor";
 import { getAIProvider } from "@/modules/ai";
@@ -58,6 +58,11 @@ export type Route = {
 /** Allgemeine Wörter, die in Kundennamen vorkommen, aber nichts über den Kunden sagen (z. B. „Agent Platforms“). */
 const GENERIC_NAME_WORDS = new Set(["gmbh", "gruppe", "group", "holding", "versicherung", "versicherungen", "bank", "fiktiv", "financial", "services", "service", "solutions", "consulting", "digital", "platform", "platforms", "plattform", "agent", "agents", "systems", "system", "software", "technology", "technologies", "partner", "partners", "international", "deutschland", "germany", "europe", "data", "cloud", "global", "management", "kreditbank", "leasing", "insurance"]);
 
+/** e191: Kunden, an denen der Akteur arbeitet – das Backoffice liest alle Akten mit, der Eingang sortiert aber nichts dorthin. */
+async function workableAccounts(actor: Actor) {
+  return (await listVisibleAccounts(actor)).filter((a) => !readsAlongOnly(actor, a.id));
+}
+
 /** Kunde/Projekt aus Absender, E-Mail-Domänen, Kunden-, Personen- und Einsatznamen im Text erkennen – nur sichtbare Kunden. */
 export async function routeText(actor: Actor, text: string, participants: Participant[] = [], hintSetupId?: string): Promise<Route> {
   if (hintSetupId) {
@@ -65,7 +70,7 @@ export async function routeText(actor: Actor, text: string, participants: Partic
     if (!ctx || !canViewSetup(actor, ctx)) throw new NotFoundError("Projekt");
     return { ctx, account: ctx.account, reason: "gewähltes Projekt", confident: true };
   }
-  const accounts = (await listVisibleAccounts(actor)).filter((a) => a.status !== "ARCHIVED");
+  const accounts = (await workableAccounts(actor)).filter((a) => a.status !== "ARCHIVED");
   if (!accounts.length) return { ctx: null, account: null, reason: "keine sichtbaren Kunden", confident: false };
   const ids = accounts.map((a) => a.id);
   const [persons, engs, users] = await Promise.all([
@@ -184,7 +189,7 @@ export async function buildLagebild(actor: Actor, route: Route): Promise<{ text:
   const users = await db.query.users.findMany({ where: eq(schema.users.workspaceId, actor.workspaceId), columns: { displayName: true, email: true } });
   lines.push(`Verve-Personen (keine Kundenpersonen): ${users.map((u) => u.displayName.replace(/\s*\(.*?\)\s*/g, " ").trim()).join("; ")}`);
   if (!route.account) {
-    const known = (await listVisibleAccounts(actor)).filter((a) => a.status !== "ARCHIVED").map((a) => a.name);
+    const known = (await workableAccounts(actor)).filter((a) => a.status !== "ARCHIVED").map((a) => a.name);
     lines.push(`Kein Kunde erkannt. Bekannte Kunden (für EINSORTIERUNG nur exakt so): ${known.join("; ") || "–"}`);
     return { text: lines.join("\n"), refs };
   }
@@ -374,7 +379,7 @@ async function evaluate(actor: Actor, i: { text: string; sourceId: string; sourc
   // e57: Vermittler-Anfrage gehört zum Vermittler, nicht zu einem im Text erwähnten Endkunden
   const vm = valid.find((v) => v.item.type === "VERMITTLER_ANFRAGE")?.item as Extract<IntakeItem, { type: "VERMITTLER_ANFRAGE" }> | undefined;
   if (vm && (!i.route.account || norm(i.route.account.name).split(" ")[0] !== norm(vm.intermediaryName).split(" ")[0])) {
-    const acc = (await listVisibleAccounts(actor)).find((a) => norm(a.name).split(" ")[0] === norm(vm.intermediaryName).split(" ")[0]) ?? null;
+    const acc = (await workableAccounts(actor)).find((a) => norm(a.name).split(" ")[0] === norm(vm.intermediaryName).split(" ")[0]) ?? null;
     i.route = { ...i.route, ctx: null, account: acc, confident: !!acc, setupUnsure: false, reason: `Vermittler-Anfrage von ${vm.intermediaryName}` };
     conflict = null;
   }
@@ -644,6 +649,7 @@ export async function acceptIntakeCard(actor: Actor, s: SuggestionRow, ctx0: Set
   }
   if (ctx && !canEditSetup(actor, ctx) && !["VERLAENGERUNG", "STIMMUNG"].includes(item.type)) throw new ForbiddenError("Du bist an diesem Projekt nicht bearbeitend beteiligt.");
   const account = ctx?.account ?? (s.accountId ? await db.query.accounts.findFirst({ where: eq(schema.accounts.id, s.accountId) }) : null) ?? null;
+  if (account && readsAlongOnly(actor, account.id)) throw new ForbiddenError("Das Backoffice liest Kundenakten mit – Karten übernehmen die, die am Kunden arbeiten.");
   const sourceId = s.sourceIds[0] ?? null;
   let result: { type: string; id: string; note: string };
   switch (item.type) {
@@ -911,7 +917,7 @@ export async function reassignIntake(actor: Actor, suggestionId: string, setupId
 
 /** Bearbeitbare Projekte für die Auswahl „Anderer Kunde“. */
 export async function editableSetupOptions(actor: Actor): Promise<{ id: string; label: string; accountId: string; setupName: string }[]> {
-  const accounts = (await listVisibleAccounts(actor)).filter((x) => x.status !== "ARCHIVED");
+  const accounts = (await workableAccounts(actor)).filter((x) => x.status !== "ARCHIVED");
   if (!accounts.length) return [];
   const setups = (await db.query.projectSetups.findMany({ where: inArray(schema.projectSetups.accountId, accounts.map((a) => a.id)) })).filter((x) => x.status !== "ARCHIVIERT");
   const ctxs = await Promise.all(setups.map((st) => loadSetupContext(actor, st.id)));

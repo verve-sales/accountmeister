@@ -192,7 +192,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: S
       {!(mine.items.length > 0 && !pending) && <p className="muted text-xs">Gebucht wird je Tag; ein Tag sind 8 Stunden. Ein Timesheet mit mehr als 10 Stunden an einem Tag wird abgelehnt. Exporte mit nur Wochensummen lehnt die Anwendung ab – bitte die Tagesansicht exportieren. {pilot ? "Für dich bucht die Anwendung in Moco." : "Für dich wird Moco noch nicht automatisch gebucht; bitte wie bisher buchen."}</p>}
       {pilot && (
         <details className="card text-sm">
-          <summary className="cursor-pointer font-semibold">Rückmeldung zum Pilot</summary>
+          <summary className="cursor-pointer font-semibold">Rückmeldung zur Moco-Buchung</summary>
           <form action={timesheetFeedbackAction} className="mt-2 space-y-2">
             <input type="hidden" name="back" value={back} />
             <div className="flex flex-wrap gap-3">

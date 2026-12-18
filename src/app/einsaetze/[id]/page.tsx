@@ -259,19 +259,20 @@ export default async function EinsatzPage({ params, searchParams }: { params: Pr
           {decideCard && <ul className="mb-2 list-none p-0"><RenewalDecisionCard c={decideCard} back={`${back}#offen`} /></ul>}
           {derived.successor && <p className="text-sm mb-1">Folgeabschnitt: <strong>{derived.successor.label}</strong> <span className="muted">{derived.successor.start ? fmtDate(derived.successor.start) : "?"} – {derived.successor.end ? fmtDate(derived.successor.end) : "offen"}</span></p>}
           <ul className="space-y-2 next-steps">
-            {[...derived.points].sort((x, y) => Number(y.overdue) - Number(x.overdue)).map((p) => (
+            {/* e191 Knopf-Rangfolge: nur der dringendste Punkt trägt einen gefüllten Knopf, und je Punkt höchstens einer */}
+            {[...derived.points].sort((x, y) => Number(y.overdue) - Number(x.overdue)).map((p, pi) => { const main = pi === 0 ? "btn btn-small" : "btn btn-secondary btn-small"; return (
               <li key={p.key} className="flex flex-wrap items-center gap-2 text-sm">
                 <span style={{ color: p.overdue ? "var(--danger)" : undefined, fontWeight: 600 }}>{p.title}</span>
                 {p.detail && <span className="muted">· {p.detail}</span>}
-                {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-small" type="submit">Kunde will verlängern</button></form>}
+                {(a.manage || a.care) && p.actions.includes("FOLGT") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="VERLAENGERN" /><input type="hidden" name="back" value={`${back}#offen`} /><button className={main} type="submit">Kunde will verlängern</button></form>}
                 {(a.manage || a.care) && p.actions.includes("MOEGLICH") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="MOEGLICH" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Möglich – noch zu früh</button></form>}
                 {(a.manage || a.care) && p.actions.includes("ENDET") && <form action={signalRenewalAction} data-inline><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="signal" value="ENDET" /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Wird nicht verlängert</button></form>}
-                {p.kind === "NACHHALTEN" && <Link href="/angebot-bestellung" className="btn btn-small">Bestellung hochladen</Link>}
+                {p.kind === "NACHHALTEN" && <Link href="/angebot-bestellung" className={main}>Bestellung hochladen</Link>}
                 {mayClose && p.actions.includes("ABSCHLIESSEN") && <form action={cleanupCloseOverdueAction} data-inline><input type="hidden" name="id" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><button className="btn btn-secondary btn-small" type="submit">Abschließen</button></form>}
-                {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className="btn btn-small">In Moco anlegen</Link>}
-                {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className="btn btn-small" type="submit">Eintragen</button></form>}
+                {p.actions.includes("MOCO") && p.caseId && <Link href={`/angebot-bestellung/${p.caseId}#moco`} className={main}>In Moco anlegen</Link>}
+                {(a.manage || a.care) && p.actions.includes("BESTELLNUMMER") && <form action={setOrderReferenceAction} className="inline-flex gap-1 items-center"><input type="hidden" name="engagementId" value={e.id} /><input type="hidden" name="back" value={`${back}#offen`} /><input name="orderReference" className="input" placeholder="Bestellnummer" required style={{ width: "11rem" }} /><button className={p.actions.includes("MOCO") || p.actions.includes("FOLGT") || p.kind === "NACHHALTEN" ? "btn btn-secondary btn-small" : main} type="submit">Eintragen</button></form>}
               </li>
-            ))}
+            ); })}
           </ul>
         </section>
       )}

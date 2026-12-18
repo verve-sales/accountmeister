@@ -368,7 +368,7 @@ export async function giveFeedback(actor: Actor, raw: { timesheetId?: string; ve
   const [row] = await db.insert(schema.timesheetFeedback).values({ workspaceId: actor.workspaceId, timesheetId: tsId, userId: actor.userId, verdict, note }).returning();
   if (verdict !== "PASST") {
     const bo = (await backofficeUserIds(actor.workspaceId)).filter((u) => u !== actor.userId);
-    if (bo.length) await notify(db, { workspaceId: actor.workspaceId, userIds: bo, kind: "KOMMENTAR", title: `Timesheet-Pilot: ${verdictLabel[verdict]} von ${actor.displayName}${label}`, link: "/abrechnung/pilot", dedupeKey: `ts-feedback:${row!.id}` });
+    if (bo.length) await notify(db, { workspaceId: actor.workspaceId, userIds: bo, kind: "KOMMENTAR", title: `Moco-Buchung: ${verdictLabel[verdict]} von ${actor.displayName}${label}`, link: "/abrechnung/pilot", dedupeKey: `ts-feedback:${row!.id}` });
   }
   return row!;
 }

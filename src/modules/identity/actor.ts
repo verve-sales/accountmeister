@@ -15,6 +15,12 @@ export type Actor = {
   roles: ReadonlySet<Role>;
   /** Rollen mit Account-Scope: accountId -> Rollen */
   accountRoles: ReadonlyMap<string, ReadonlySet<Role>>;
+  /**
+   * e191: Mitglied des Teams „Backoffice“. Das Backoffice liest Kundenakten, Projekte und Chancen arbeitsraumweit mit
+   * (authz.ts: canViewAccount, canViewSetup) – ohne Bearbeitungs- oder Entscheidungsrechte. Marge (nur Geschäftsführung),
+   * Kompetenzdaten und Rohquellen folgen weiter ihren eigenen Regeln.
+   */
+  backoffice?: boolean;
 };
 
 export async function loadActor(userId: string): Promise<Actor | null> {
@@ -41,7 +47,9 @@ export async function loadActor(userId: string): Promise<Actor | null> {
       accountRoles.set(a.accountId, set);
     }
   }
-  return { userId: user.id, workspaceId: user.workspaceId, displayName: user.displayName, email: user.email, roles, accountRoles };
+  const [bo] = await db.select({ id: schema.teamMembers.userId }).from(schema.teamMembers).innerJoin(schema.teams, eq(schema.teams.id, schema.teamMembers.teamId))
+    .where(and(eq(schema.teamMembers.userId, userId), eq(schema.teams.workspaceId, user.workspaceId), eq(schema.teams.key, "BACKOFFICE"))).limit(1);
+  return { userId: user.id, workspaceId: user.workspaceId, displayName: user.displayName, email: user.email, roles, accountRoles, ...(bo ? { backoffice: true } : {}) };
 }
 
 export function hasRole(actor: Actor, role: Role, accountId?: string): boolean {
@@ -82,6 +90,25 @@ export function isReadOnlyActor(actor: Actor): boolean {
 export function isReadOnlyFor(actor: Actor, accountId: string | null | undefined): boolean {
   if (!accountId) return isReadOnlyActor(actor);
   if (!isCoach(actor, accountId)) return false;
+  const other: Role[] = ["ANKER", "BD", "PRINCIPAL", "CEO", "SALES_OPS"];
+  return !other.some((r) => hasRole(actor, r, accountId));
+}
+
+/**
+ * e191: Oberfläche der Kundenakte ohne Eingaben – Coach wie oben, und Backoffice ohne fachliche Rolle an diesem Kunden
+ * (liest mit; die Services lehnen Änderungen ohnehin über ihre eigenen Regeln ab). Kommentare und Aufgaben bleiben dem
+ * Backoffice erlaubt, deshalb zählt es NICHT in isReadOnlyFor.
+ */
+export function viewsOnly(actor: Actor, accountId: string): boolean {
+  return isReadOnlyFor(actor, accountId) || readsAlongOnly(actor, accountId);
+}
+
+/**
+ * e191: Backoffice ohne fachliche Rolle an diesem Kunden – liest mit, sonst nichts. Dienste, deren einzige Hürde „sehen“
+ * ist und die mehr tun als Kommentar oder Aufgabe (SOS, KI-Vorschläge, Assistent im Kundenkontext, Eingang), fragen hier.
+ */
+export function readsAlongOnly(actor: Actor, accountId: string): boolean {
+  if (!actor.backoffice) return false;
   const other: Role[] = ["ANKER", "BD", "PRINCIPAL", "CEO", "SALES_OPS"];
   return !other.some((r) => hasRole(actor, r, accountId));
 }

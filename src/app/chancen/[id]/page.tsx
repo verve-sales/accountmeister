@@ -393,7 +393,7 @@ export default async function BedarfPage({ params, searchParams }: { params: Pro
                 {staffedByText ? <strong>{staffedByText}</strong> : <span style={{ color: "#b7791f" }}>noch nicht hinterlegt</span>}
                 {oppEngagements.length > 0 ? <> · {oppEngagements.map((e, i) => <span key={e.id}>{i ? ", " : ""}<Link href={`/einsaetze/${e.id}`}>Einsatz öffnen</Link></span>)}</> : null}
                 {staffingManage && (
-                  <details className="mt-1" open={!staffedByText}>
+                  <details className={staffedByText ? undefined : "mt-1"} style={staffedByText ? { verticalAlign: "middle", marginLeft: ".4rem" } : undefined} open={!staffedByText}>
                     <summary className="text-xs">{staffedByText ? "weitere Person hinterlegen" : "Person hinterlegen (intern oder Freelancer)"}</summary>
                     <QuickFillForm needsYes={!["AUSWAHL_BESTELLUNG", "BEAUFTRAGT"].includes(opp.status)} opportunityId={opp.id} back={`/chancen/${opp.id}#besetzt-mit`} users={activeUsers.map((u) => ({ id: u.id, name: u.displayName }))} freelancers={staffingFreelancers} defaults={{ resourceKind: opp.kind === "FREELANCER_EXPERTE" ? "FREELANCER" : "INTERN", title: opp.title, desiredStart: d.orders[0]?.plannedStart ?? null, plannedEnd: d.orders[0]?.plannedEnd ?? null, endOpen: !d.orders[0]?.plannedEnd }} />
                     <p className="muted text-xs mt-1">Legt die Einsatzakte an und verknüpft sie mit dem vorhandenen Auftrag; läuft der Auftrag schon, ist der Einsatz direkt aktiv.</p>

@@ -7,7 +7,7 @@ import { db, schema, type Tx } from "@/db/client";
 import { getConfig } from "@/lib/config";
 import { ForbiddenError, NotFoundError, TransitionError, ValidationError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit/audit";
-import { hasRole, type Actor } from "@/modules/identity/actor";
+import { hasRole, type Actor, readsAlongOnly } from "@/modules/identity/actor";
 import { canCreateAccount, canCreateSetup, canEditSetup, canReassignResponsibility, canViewSetup, loadSetupContext, type SetupContext } from "@/modules/identity/authz";
 import { getAIProvider } from "@/modules/ai";
 import { createInitiative, parseDueHint, procurementLabel, updateProcurement } from "@/modules/agenda/service";
@@ -59,12 +59,13 @@ export async function resolveContext(actor: Actor, raw: unknown): Promise<Resolv
   const c = parsed.success ? parsed.data : { type: "GLOBAL" as const, id: "" };
   if (c.type === "SETUP" && c.id) {
     const ctx = await loadSetupContext(actor, c.id);
-    if (ctx && canViewSetup(actor, ctx)) return { ref: { type: "SETUP", id: ctx.setup.id }, ctx, account: ctx.account, canWrite: canEditSetup(actor, ctx) };
+    if (ctx && canViewSetup(actor, ctx) && !readsAlongOnly(actor, ctx.account.id)) return { ref: { type: "SETUP", id: ctx.setup.id }, ctx, account: ctx.account, canWrite: canEditSetup(actor, ctx) };
   }
   if (c.type === "ACCOUNT" && c.id) {
     try {
       const account = await getAccount(actor, c.id);
-      return { ref: { type: "ACCOUNT", id: account.id }, ctx: null, account, canWrite: canCreateSetup(actor, account) };
+      // e191: Backoffice liest die Akte mit, arbeitet aber nicht per Assistent am Kunden – Kontext fällt auf „allgemein“
+      if (!readsAlongOnly(actor, account.id)) return { ref: { type: "ACCOUNT", id: account.id }, ctx: null, account, canWrite: canCreateSetup(actor, account) };
     } catch {
       /* unten */
     }

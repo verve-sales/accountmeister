@@ -7,7 +7,7 @@ import { canManagePilot, listFeedback, pilotOverview, verdictLabel } from "@/mod
 import { canUseBoard, monthLabel, previousMonth } from "@/modules/timesheets/service";
 import { handleTimesheetFeedbackAction, timesheetPilotAction } from "../../actions";
 
-export const metadata = { title: "Timesheet-Pilot" };
+export const metadata = { title: "Moco-Buchung" };
 
 /**
  * e93: Pilot „Timesheets bucht Moco“ – Geschäftsführung und Backoffice wählen die Testpersonen, sehen den Stand der
@@ -25,15 +25,15 @@ export default async function PilotPage({ searchParams }: { searchParams: Search
   return (
     <div className="space-y-6" style={{ maxWidth: 980 }}>
       <div className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">Timesheet-Pilot: Buchung in Moco</h1>
+        <h1 className="text-2xl font-semibold">Moco-Buchung der Timesheets</h1>
         {board && <Link href="/abrechnung" className="link text-sm ml-auto">Zur Monatstafel</Link>}
       </div>
-      <p className="muted text-sm">Für die Pilotpersonen bucht die Anwendung bestätigte Timesheets je Tag in Moco – stellvertretend für die Person, nie doppelt: Stehen in Moco schon Einträge, die nicht von hier stammen, bucht sie nicht und meldet es. Beim Umbuchen löscht sie nur ihre eigenen Einträge. Pilotpersonen sollten nicht mehr parallel über den Assistenten buchen.</p>
+      <p className="muted text-sm">{o.settings.moco.mode === "ALLE" ? "Für alle" : o.settings.moco.mode === "PILOT" ? "Für die ausgewählten Personen" : "Wenn eingeschaltet,"} bucht die Anwendung bestätigte Timesheets je Tag in Moco – stellvertretend für die Person, nie doppelt: Stehen in Moco schon Einträge, die nicht von hier stammen, bucht sie nicht und meldet es. Beim Umbuchen löscht sie nur ihre eigenen Einträge. Wer hier bucht, sollte nicht mehr parallel über den Assistenten buchen.</p>
       <Feedback params={sp} />
       {!o.writeOn && <div className="callout" data-tone="warn"><div>Das Schreiben nach Moco ist auf dem Server ausgeschaltet – es wird nichts gebucht. Einschalten kann die Betriebsverwaltung; der Moco-Schlüssel braucht dafür Administrationsrechte, damit für andere Personen gebucht werden darf. <span className="muted text-xs" title="Servereinstellung MOCO_WRITE=on">Technik: Servereinstellung „MOCO_WRITE“.</span></div></div>}
 
       <section className="kpi-row" aria-label={`Stand ${monthLabel(month)}`}>
-        <div className="kpi"><div className="kpi-value">{o.counts.inPilot}</div><div className="kpi-label">Timesheets {monthLabel(month)} im Pilot{o.counts.offen ? ` · ${o.counts.offen} noch nicht bestätigt` : ""}</div></div>
+        <div className="kpi"><div className="kpi-value">{o.counts.inPilot}</div><div className="kpi-label">Timesheets {monthLabel(month)} mit Moco-Buchung{o.counts.offen ? ` · ${o.counts.offen} noch nicht bestätigt` : ""}</div></div>
         <div className="kpi"><div className="kpi-value" style={{ color: "#1f6b3a" }}>{o.counts.gebucht + o.counts.vorhanden}</div><div className="kpi-label">in Moco gebucht{o.counts.vorhanden ? ` (davon ${o.counts.vorhanden} standen schon drin)` : ""}</div></div>
         <div className="kpi"><div className="kpi-value" style={o.counts.konflikt + o.counts.fehler ? { color: "var(--danger)" } : undefined}>{o.counts.konflikt + o.counts.fehler}</div><div className="kpi-label">bestätigt, aber nicht gebucht</div></div>
         <div className="kpi"><div className="kpi-value">{open.length}</div><div className="kpi-label">offene Rückmeldungen · {passt}× „passt“</div></div>
@@ -56,7 +56,10 @@ export default async function PilotPage({ searchParams }: { searchParams: Search
               <label key={k} className="flex items-center gap-1"><input type="radio" name="mode" value={k} defaultChecked={o.settings.moco.mode === k} /> {v}</label>
             ))}
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-1 text-sm">
+          {/* Die Auswahl bleibt im Formular (sonst ginge sie beim Speichern verloren), ist aber nur bei „ausgewählte Personen“ aufgeklappt */}
+          <details open={o.settings.moco.mode === "PILOT"}>
+          <summary className="cursor-pointer text-sm">Auswahl der Personen ({o.settings.moco.pilot.length} gewählt) – gilt nur bei „nur die ausgewählten Personen“</summary>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-1 text-sm mt-2">
             {o.candidates.map((c) => (
               <label key={c.id} className="flex items-center gap-2">
                 <input type="checkbox" name="pilot" value={c.id} defaultChecked={o.settings.moco.pilot.includes(c.id)} />
@@ -64,7 +67,8 @@ export default async function PilotPage({ searchParams }: { searchParams: Search
               </label>
             ))}
           </div>
-          <p className="muted text-xs">Berater: ihre eigenen Timesheets. Backoffice: die Freelancer-Timesheets, die diese Person hochlädt oder bestätigt.</p>
+          <p className="muted text-xs mt-2">Berater: ihre eigenen Timesheets. Backoffice: die Freelancer-Timesheets, die diese Person hochlädt oder bestätigt.</p>
+          </details>
           <button className="btn btn-small" type="submit">Speichern</button>
         </form>
       </section>

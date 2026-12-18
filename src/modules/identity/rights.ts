@@ -55,6 +55,7 @@ export async function rightsOf(viewer: Actor, userId: string) {
   const add = (area: string, level: Capability["level"], text: string, reason: string) => caps.push({ area, level, text, reason });
 
   if (ceo || salesOps || wsPrincipal || coach) add("Kunden", "alle", coach && !ceo && !salesOps && !wsPrincipal ? "alle Kunden lesen" : "alle Kunden sehen", ceo ? "Geschäftsführung" : salesOps ? "Sales Operations" : wsPrincipal ? "Principal für alle Kunden" : "Coach");
+  else if (a.backoffice) add("Kunden", "alle", "alle Kunden, Projekte und Chancen lesen (Kommentare und Aufgaben möglich)", "Team Backoffice");
   else if (accountSet.size || setups.length) add("Kunden", "eigene", `${accountSet.size} Kunden direkt${setups.length ? `, dazu Kunden über ${setups.length} Projektmitgliedschaften` : ""}`, "Rolle am Kunden, zuständiger BD oder Mitglied im Projekt");
   else add("Kunden", "keine", "keine Kunden", "keine Rolle an einem Kunden und keine Projektmitgliedschaft");
 

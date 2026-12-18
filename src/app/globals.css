@@ -1173,3 +1173,8 @@ table.list td details > summary:not(.btn):hover, dd details > summary:not(.btn):
 /* leere Startseite ohne fachliche Rolle: Wegweiser statt grauer Zeile */
 .empty-guide { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .empty-guide strong { display: block; font-size: 1.02rem; }
+
+/* e191 Knopf-Rangfolge: im Aktenkopf haben der gefüllte Hauptknopf und die Umriss-Schaltflächen daneben dieselbe Höhe */
+.head-actions { align-items: center; }
+.head-actions > details[open] { align-self: flex-start; }
+.head-actions > details.head-action > summary.btn-small, .head-actions > a.btn-small { padding: .36rem .75rem; font-size: .85rem; border-radius: 8px; }

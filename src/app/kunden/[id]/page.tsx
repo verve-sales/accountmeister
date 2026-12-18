@@ -12,7 +12,7 @@ import { getAccount } from "@/modules/accounts/service";
 import { listSetupsForAccount } from "@/modules/setups/service";
 import { listOpportunitiesForAccount } from "@/modules/opportunities/service";
 import { canCreateSetup, canReassignResponsibility } from "@/modules/identity/authz";
-import { isReadOnlyFor, isSalesOps } from "@/modules/identity/actor";
+import { isSalesOps, viewsOnly } from "@/modules/identity/actor";
 import { ChancenUebersicht } from "@/components/ChancenUebersicht";
 import { topCandidatesForOpportunities } from "@/modules/staffing/service";
 import { canDeleteAccount } from "@/modules/accounts/deletion";
@@ -86,7 +86,7 @@ export default async function KundePage({ params, searchParams }: { params: Prom
   const ownerIds = [...new Set(opportunities.map((o) => o.ownerUserId))];
   const ownerNames = new Map(ownerIds.length ? (await db.query.users.findMany({ where: inArray(schema.users.id, ownerIds) })).map((u) => [u.id, u.displayName]) : []);
   const topCandidates = await topCandidatesForOpportunities(opportunities.map((o) => o.id)).catch(() => new Map());
-  const ro = isReadOnlyFor(actor, id);
+  const ro = viewsOnly(actor, id);
   const mayKeys = !ro && (hasRoleForAccountWrite(actor, account) || actor.roles.has("CEO"));
   const domainSuggestions = mayKeys ? await suggestedDomains(account.id, actor.workspaceId).catch(() => []) : [];
   const chanceRows = opportunities.map((o) => ({ id: o.id, title: o.title, status: o.status, kind: o.kind, ownerName: ownerNames.get(o.ownerUserId) ?? "?", setupName: o.setupName, version: ro ? undefined : o.version, candidate: topCandidates.get(o.id) ?? null }));

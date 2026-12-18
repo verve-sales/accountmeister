@@ -1,4 +1,4 @@
-import { isReadOnlyFor } from "@/modules/identity/actor";
+import { isReadOnlyFor, readsAlongOnly } from "@/modules/identity/actor";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db/client";
@@ -44,6 +44,7 @@ export async function createSos(actor: Actor, raw: unknown) {
   const i = parsed.data;
   const account = await getAccount(actor, i.accountId); // Kundenteam inkl. Kontaktpate über ihre Projekt-Beteiligung
   if (isReadOnlyFor(actor, account.id)) throw new ForbiddenError("Der Coach-Zugang ist nur lesend.");
+  if (readsAlongOnly(actor, account.id)) throw new ForbiddenError("Das Backoffice liest Kundenakten mit – ein SOS lösen BD, Kontaktpate, Principal oder Sales Operations aus.");
   if (i.setupId) {
     const s = await db.query.projectSetups.findFirst({ where: eq(schema.projectSetups.id, i.setupId) });
     if (!s || s.accountId !== account.id) throw new ValidationError("Das Projekt gehört nicht zu diesem Kunden.");

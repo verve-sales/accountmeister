@@ -105,7 +105,7 @@ export default async function VerwaltungPage({ searchParams }: { searchParams: S
                     <form action={renameUserAction} className="flex gap-1 mt-1">
                       <input type="hidden" name="userId" value={u.id} />
                       <input name="displayName" className="input" defaultValue={u.displayName} required minLength={2} aria-label={`Neuer Name für ${u.displayName}`} />
-                      <button className="btn btn-small" type="submit">Speichern</button>
+                      <button className="btn btn-secondary btn-small" type="submit">Speichern</button>
                     </form>
                   </details>
                 </td>
