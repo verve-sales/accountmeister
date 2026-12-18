@@ -3,6 +3,7 @@ import { Term } from "@/components/Term";
 import type { Actor } from "@/modules/identity/actor";
 import { listWorkForSubject, workKindLabel, workStatusLabel, workTargets, type WorkItemView } from "@/modules/work/service";
 import { canComment, listComments, type CommentSubject } from "@/modules/comments/service";
+import { ForbiddenError, NotFoundError } from "@/lib/errors";
 import { isReadOnlyFor } from "@/modules/identity/actor";
 import { resolveSubject } from "@/modules/work/subjects";
 import { addCommentAction, deleteCommentAction, editCommentAction } from "@/app/actions";
@@ -89,7 +90,16 @@ export async function WorkBlock({ actor, subjectType, subjectId, back, title = "
 
 /** Kommentare am Objekt mit @-Erwähnungen */
 export async function Comments({ actor, subjectType, subjectId, back }: { actor: Actor; subjectType: CommentSubject; subjectId: string; back: string }) {
-  const [list, mayComment] = await Promise.all([listComments(actor, subjectType, subjectId), canComment(actor, subjectType, subjectId)]);
+  // e190: Wer die Seite sehen darf, aber nicht das Objekt der Kommentare (Backoffice an der Einsatzakte: die Kommentare
+  // hängen an der Chance), bekommt den Block nicht – statt dass die ganze Seite mit einem Fehler abbricht.
+  let list: Awaited<ReturnType<typeof listComments>>;
+  let mayComment: boolean;
+  try {
+    [list, mayComment] = await Promise.all([listComments(actor, subjectType, subjectId), canComment(actor, subjectType, subjectId)]);
+  } catch (err) {
+    if (err instanceof NotFoundError || err instanceof ForbiddenError) return null;
+    throw err;
+  }
   const backTo = `${back.split("#")[0]}#kommentare`;
   return (
     <section className="card" id="kommentare">
